@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, ApiError } from "$lib/api/client";
@@ -12,6 +14,7 @@
   import Select from "$lib/components/ui/Select.svelte";
   import PageShell from "$lib/components/ui/PageShell.svelte";
   import RSSIMatrixSection from "$lib/components/signal/RSSIMatrixSection.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { loadLS, saveLS } from "$lib/utils";
 
@@ -57,9 +60,9 @@
     return "danger";
   }
 
-  // Battery colour thresholds follow the common battery-state-card
-  // convention: ≤20% red, ≤55% amber, otherwise green; a LOW_BAT flag is
-  // always red regardless of the reported level.
+  // Battery colours change at the levels the Home Assistant card
+  // battery-state-card uses by default: red up to 20 %, amber up to 55 %,
+  // green above. A LOW_BAT flag is always red, whatever the level.
   function batteryVariant(d: RSSIDevice): "success" | "warning" | "danger" | "muted" {
     if (d.low_battery) return "danger";
     if (d.battery_level == null) return "muted";
@@ -84,13 +87,13 @@
     subtitle={loading ? t("common.loading") : t("signal.count", { count: filtered.length })}
   >
     {#snippet actions()}
-      {#if centrals.length > 1}
+      {#if centrals.length > 1 || centralFilter}
         <Select
           class="w-auto"
           bind:value={centralFilter}
           options={[
             { value: "", label: t("common.all_ccus") },
-            ...centrals.map((c) => ({ value: c, label: c })),
+            ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
           ]}
         />
       {/if}

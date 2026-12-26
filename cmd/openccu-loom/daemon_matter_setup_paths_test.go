@@ -1,23 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
-
-// daemon_coverage2_test.go — additional coverage tests for daemon.go gaps:
-//   - startMatterBridge additional paths (DevRotateUniqueIDs, ConcurrentPairings,
-//     db-fail path, EphemeralWindow, nil/disabled)
-//   - buildRootClusters with non-nil store (AccessControl, OpCreds, GKM)
-//   - loadPersistentCaseIdentity with valid full identity + invalid privKey + FabricID match
-//   - loadAdditionalFabricsForCase with complete identity records + missing identity
-//   - buildPaseAdapterFromCreds with/without opCreds
-//   - loadTranslations: file path + empty path
-//   - loadEasymode / loadProfiles: embedded paths
-//   - buildTestAttestation: chain + CD
-//   - buildAggregatorClusters: full path
-//   - buildDevAttestation: non-zero IDs
-//   - daemonServe: Auth.Users, OIDC disabled
-//   - buildCaseAdapter: ephemeral path
-//   - deriveOperationalIPK: valid input
 
 import (
 	"context"

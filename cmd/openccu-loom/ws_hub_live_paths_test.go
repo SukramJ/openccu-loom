@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
-// daemon_coverage4_test.go — targeted coverage for ws_adapters.go hub methods
-// and GetParamsetDescription with a registered backend stub.
-//
-// Covered:
+// Tests of the hub methods in ws_adapters.go with a hub model present, and of
+// GetParamsetDescription with a registered backend stub:
 //   - ws_adapters.go wsHubQuery.AcknowledgeAlarmMessage   (h.Messages.Acknowledge)
 //   - ws_adapters.go wsHubQuery.AcknowledgeServiceMessage (h.ServiceMessages.Acknowledge)
 //   - ws_adapters.go wsHubQuery.TriggerBackup             (h.TriggerBackupRemote)
@@ -33,7 +31,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
 
-// ── minimal backends.Operations stub for daemon_coverage4_test.go ────────────
+// ── minimal backends.Operations stub ────────────
 
 // testBackendOps is a no-op stub that satisfies backends.Operations.
 // Only GetParamsetDescription returns something meaningful for the test.
@@ -120,7 +118,7 @@ func (t *testBackendOps) CreateSystemVariableFloat(_ context.Context, _ string, 
 	return nil, nil
 }
 
-func (t *testBackendOps) DetermineParameter(_ context.Context, _, _ string) (any, error) {
+func (t *testBackendOps) DetermineParameter(_ context.Context, _ string, _ hmenum.ParamsetKey, _ string) (any, error) {
 	return nil, nil
 }
 
@@ -280,14 +278,15 @@ func buildHubQueryWithLiveHub(t *testing.T) (*wsHubQuery, *hubmodel.Hub) {
 // ── AcknowledgeAlarmMessage with live hub ─────────────────────────────────────
 
 // TestWSHubQuery_AcknowledgeAlarmMessage_LiveHub_ReturnsError exercises the
-// non-nil hub path. The hub's Messages acknowledger is nil by default so
-// Acknowledge returns an error, but the call IS made — covering the line.
+// non-nil hub path. The hub has no acknowledger by default, and Acknowledge
+// says so.
 func TestWSHubQuery_AcknowledgeAlarmMessage_LiveHub_ReturnsError(t *testing.T) {
 	t.Parallel()
 	q, _ := buildHubQueryWithLiveHub(t)
-	// err is expected (nil acknowledger); the test goal is reaching the call site.
 	err := q.AcknowledgeAlarmMessage(context.Background(), "msg-1")
-	_ = err // error expected
+	if !errors.Is(err, hubmodel.ErrNoAlarmMessageAcknowledger) {
+		t.Errorf("error = %v, want ErrNoAlarmMessageAcknowledger", err)
+	}
 }
 
 // ── AcknowledgeServiceMessage with live hub ───────────────────────────────────
@@ -298,7 +297,9 @@ func TestWSHubQuery_AcknowledgeServiceMessage_LiveHub_ReturnsError(t *testing.T)
 	t.Parallel()
 	q, _ := buildHubQueryWithLiveHub(t)
 	err := q.AcknowledgeServiceMessage(context.Background(), "svc-1")
-	_ = err // error expected (nil acker)
+	if !errors.Is(err, hubmodel.ErrNoServiceMessageAcknowledger) {
+		t.Errorf("error = %v, want ErrNoServiceMessageAcknowledger", err)
+	}
 }
 
 // ── TriggerBackup with live hub ────────────────────────────────────────────────
@@ -357,13 +358,13 @@ func TestWSHubQuery_AcceptInboxDevice_LiveHub_ReturnsError(t *testing.T) {
 
 // TestWSHubQuery_ExecuteProgram_LiveHub_FoundProgram_NilWriter exercises the
 // p.Execute(ctx) call. The program has a nil Writer so Execute returns an
-// error, but the call IS made — covering the previously uncovered line.
+// error.
 func TestWSHubQuery_ExecuteProgram_LiveHub_FoundProgram_NilWriter(t *testing.T) {
 	t.Parallel()
 	q, h := buildHubQueryWithLiveHub(t)
 	// Register a program with nil Writer so Execute returns an error.
-	h.PutProgram(hubmodel.NewProgram("ccu-01", "prog-test-coverage4", "Coverage Test Program", "", false, nil))
-	_, err := q.ExecuteProgram(context.Background(), "prog-test-coverage4", false)
+	h.PutProgram(hubmodel.NewProgram("ccu-01", "PRG-1", "Night mode", "", false, nil))
+	_, err := q.ExecuteProgram(context.Background(), "PRG-1", false)
 	if err == nil {
 		t.Error("expected error from Program.Execute with nil Writer")
 	}
@@ -373,11 +374,11 @@ func TestWSHubQuery_ExecuteProgram_LiveHub_FoundProgram_NilWriter(t *testing.T) 
 
 // TestWSDeviceQuery_GetParamsetDescription_WithBackend_EmptyKey_DefaultMaster
 // exercises the full success path of GetParamsetDescription:
-//   - device found in registry (line 631)
-//   - backend found in writer (line 635)
-//   - psKey defaulted to MASTER (lines 639-641)
-//   - backend.GetParamsetDescription called (line 643)
-//   - structToMap called on result (line 648)
+//   - device found in registry
+//   - backend found in writer
+//   - psKey defaulted to MASTER
+//   - backend.GetParamsetDescription called
+//   - structToMap called on result
 func TestWSDeviceQuery_GetParamsetDescription_WithBackend_EmptyKey_DefaultMaster(t *testing.T) {
 	t.Parallel()
 	reg := buildTestRegistry(t, "ccu-01")
@@ -419,7 +420,7 @@ func TestWSDeviceQuery_GetParamsetDescription_WithBackend_EmptyKey_DefaultMaster
 }
 
 // TestWSDeviceQuery_GetParamsetDescription_NilRegistry_Errors exercises
-// the "ws: registry not wired" guard on line 624.
+// the "ws: registry not wired" guard.
 func TestWSDeviceQuery_GetParamsetDescription_NilRegistry_Errors(t *testing.T) {
 	t.Parallel()
 	paramsets := adapter.NewParamsetsDomain(nil, nil)
@@ -540,8 +541,7 @@ func TestWSDeviceQuery_GetParamsetDescription_DeviceNotFound_Continue(t *testing
 }
 
 // TestWSDeviceQuery_GetParamsetDescription_WithBackend_ExplicitMasterKey
-// exercises the non-empty psKey branch (lines 639-641 are NOT taken because
-// psKey != "").
+// exercises a non-empty psKey: the MASTER default does not apply.
 func TestWSDeviceQuery_GetParamsetDescription_WithBackend_ExplicitMasterKey(t *testing.T) {
 	t.Parallel()
 	reg := buildTestRegistry(t, "ccu-01")
@@ -635,8 +635,8 @@ func TestWSHubQuery_ListPrograms_LiveHub_WithExecutedProgram(t *testing.T) {
 }
 
 // TestWSHubQuery_SetSysvar_LiveHub_NilSetterReturnsError exercises the s.Set path
-// by placing a sysvar in the hub. Sysvar.Set with nil writer returns error,
-// but the call covers line 356.
+// by placing a sysvar in the hub. Sysvar.Set with a nil writer returns an
+// error.
 func TestWSHubQuery_SetSysvar_LiveHub_NilSetterReturnsError(t *testing.T) {
 	t.Parallel()
 	q, h := buildHubQueryWithLiveHub(t)
@@ -644,7 +644,9 @@ func TestWSHubQuery_SetSysvar_LiveHub_NilSetterReturnsError(t *testing.T) {
 	h.PutSysvar(hubmodel.NewSysvar("ccu-01", "sv-cov4", "", hmenum.HubValueTypeString, nil))
 
 	err := q.SetSysvar(context.Background(), "sv-cov4", "val")
-	_ = err // error expected from nil Writer
+	if err == nil {
+		t.Error("expected error when the sysvar has no writer")
+	}
 }
 
 // TestWSHubQuery_SetSysvar_LiveHub_UnsupportedValueType exercises the

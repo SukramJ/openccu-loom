@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for payload assembly (Info/Config/State) across all light types and
 // for the colour conversions and change notifiers in matter_color.go.

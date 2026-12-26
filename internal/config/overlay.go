@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package config
 
@@ -16,10 +16,8 @@ import (
 // for Kubernetes / docker deployments where most settings come from
 // the image and a handful are tenant-specific.
 //
-// Unrecognised variables are ignored (silent no-op). The recognised
-// set is intentionally narrow; extending it is a deliberate design
-// decision per CLAUDE.md "no koanf without an ADR" — full koanf
-// would pull in a heavy dependency tree we have not budgeted for.
+// Unrecognised variables are ignored (silent no-op). The recognised set is
+// intentionally narrow.
 //
 // Recognised variables:
 //
@@ -43,9 +41,7 @@ import (
 //
 // A recognised variable that is present but fails to parse (e.g.
 // OPENCCU_LOOM_CALLBACK_PORT=abc) is reported as an error naming the
-// offending variable rather than being silently dropped — mirroring the
-// strict-boot philosophy of [LoadEnvFile]: a typo must surface at boot,
-// not vanish into a quietly-kept default.
+// offending variable, like in [LoadEnvFile]: a typo must surface at boot.
 func (c *Config) OverlayFromEnv(getenv func(string) string) error {
 	if getenv == nil {
 		getenv = os.Getenv
@@ -64,14 +60,18 @@ func (c *Config) OverlayFromEnv(getenv func(string) string) error {
 		return err
 	}
 	overlayString(getenv, "OPENCCU_LOOM_REST_LISTEN", &c.North.REST.Listen)
-	overlayBoolPtr(getenv, "OPENCCU_LOOM_REST_OPENAPI_VALIDATE", &c.North.REST.OpenAPIValidate)
+	if err := overlayBoolPtr(getenv, "OPENCCU_LOOM_REST_OPENAPI_VALIDATE", &c.North.REST.OpenAPIValidate); err != nil {
+		return err
+	}
 	overlayString(getenv, "OPENCCU_LOOM_REST_OPENAPI_SPEC_PATH", &c.North.REST.OpenAPISpecPath)
 	overlayString(getenv, "OPENCCU_LOOM_MQTT_BROKER_URL", &c.North.MQTT.BrokerURL)
 	overlayString(getenv, "OPENCCU_LOOM_MQTT_TLS_CA_FILE", &c.North.MQTT.TLSCAFile)
 	if err := overlayBool(getenv, "OPENCCU_LOOM_MQTT_TLS_INSECURE_SKIP_VERIFY", &c.North.MQTT.TLSInsecureSkipVerify); err != nil {
 		return err
 	}
-	overlayBoolPtr(getenv, "OPENCCU_LOOM_UI_EMBEDDED", &c.North.UI.Embedded)
+	if err := overlayBoolPtr(getenv, "OPENCCU_LOOM_UI_EMBEDDED", &c.North.UI.Embedded); err != nil {
+		return err
+	}
 	// Validation rejects an unrecognised value at boot, so a typo here
 	// surfaces rather than silently reading as the default.
 	if v := strings.TrimSpace(getenv("OPENCCU_LOOM_UI_EMBEDDED_SCOPE")); v != "" {
@@ -150,9 +150,8 @@ func overlayInt(getenv func(string) string, key string, dst *int) error {
 }
 
 // overlayBool applies the bool-valued env override named key onto dst.
-// Unlike [overlayBoolPtr] a present-but-unparsable value is an error naming
-// key: the knobs it serves are security switches, where a typo silently
-// read as "keep the YAML value" is the wrong failure.
+// A present-but-unparsable value is an error naming key: a typo silently read
+// as "keep the YAML value" is the wrong failure for a switch.
 func overlayBool(getenv func(string) string, key string, dst *bool) error {
 	v := strings.TrimSpace(getenv(key))
 	if v == "" {
@@ -169,23 +168,17 @@ func overlayBool(getenv func(string) string, key string, dst *bool) error {
 	return nil
 }
 
-// overlayBoolPtr writes into a tri-state
-// `*bool` field — leaving the pointer nil when the env var is absent
-// or unparseable. Used by config knobs whose default depends on the
-// pointer being nil (see [NorthREST.OpenAPIValidate]).
-func overlayBoolPtr(getenv func(string) string, key string, dst **bool) {
-	v := strings.TrimSpace(getenv(key))
-	if v == "" {
-		return
+// overlayBoolPtr is [overlayBool] for a tri-state `*bool` field, whose nil
+// pointer stands for "not set" (see [NorthREST.OpenAPIValidate]). An absent
+// variable leaves the pointer as it is.
+func overlayBoolPtr(getenv func(string) string, key string, dst **bool) error {
+	if strings.TrimSpace(getenv(key)) == "" {
+		return nil
 	}
 	var b bool
-	switch strings.ToLower(v) {
-	case "1", "true", "yes", "on":
-		b = true
-	case "0", "false", "no", "off":
-		b = false
-	default:
-		return
+	if err := overlayBool(getenv, key, &b); err != nil {
+		return err
 	}
 	*dst = &b
+	return nil
 }

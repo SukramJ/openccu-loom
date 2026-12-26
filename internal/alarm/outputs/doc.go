@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package outputs implements the alarm output-driver layer
 // (notes/concepts/alarm-concept.md §7/§8): it turns the engine's abstract

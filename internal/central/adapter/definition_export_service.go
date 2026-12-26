@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -13,9 +13,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// DefinitionExportDomain produces a device-definition export (byte-compatible
-// with the Python reference's export_device_definition) for any device across the
-// configured centrals. It resolves the owning central + interface from the
+// DefinitionExportDomain produces a device-definition export for any device
+// across the configured centrals; its two JSON members are byte-compatible with
+// the Python reference's export_device_definition. It resolves the owning central + interface from the
 // device address, then drives the export over that interface's
 // order-preserving RPC caller.
 type DefinitionExportDomain struct {

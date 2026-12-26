@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package projection answers, for one device, how it stands on each
 // north-bound plane: what the plane publishes under which identifiers,

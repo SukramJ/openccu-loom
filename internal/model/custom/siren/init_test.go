@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package siren
 
@@ -97,25 +97,6 @@ func TestIPSoundPlayerConstructorReturnsSoundPlayer(t *testing.T) {
 	}
 }
 
-// TestIPSoundPlayerLedIsRegisteredInLightPackage verifies that the
-// IPSoundPlayerLed profile constructor is NOT registered in the siren
-// DefaultRegistry (it moved to the light package).
-func TestIPSoundPlayerLedIsRegisteredInLightPackage(t *testing.T) {
-	t.Parallel()
-
-	reg := custom.DefaultRegistry()
-	if _, ok := reg.Constructor(hmenum.DeviceProfileIPSoundPlayerLed); !ok {
-		// The light package's init() must have registered it; if not, that
-		// is a missing import in the test binary. The important assertion is
-		// that the SIREN package no longer registers this profile itself.
-		t.Skip("IPSoundPlayerLed constructor not present (light package not imported in this binary)")
-	}
-	// The constructor must be registered by the light package, not here.
-	// We can't introspect which package registered it, so we simply verify
-	// that ipSoundPlayerLedConstructor no longer exists in siren — which is
-	// guaranteed by the compilation succeeding without that function.
-}
-
 // TestSirenDataPointKeyCarriesChannelAddress verifies that the
 // DataPointKey returned by a Siren constructed from a real channel
 // carries the correct ChannelAddress and a non-empty InterfaceID.
@@ -183,9 +164,9 @@ func TestSirenConstructorsRegisteredInDefaultRegistry(t *testing.T) {
 }
 
 // TestSirenCapabilityPresets verifies that the named siren capability preset
-// Vars carry the correct flags — mirrors
-// BASIC_SIREN_CAPABILITIES / SMOKE_SENSOR_SIREN_CAPABILITIES /
-// SOUND_PLAYER_CAPABILITIES (capabilities/siren.py:44-61)./.
+// vars carry the flags of the reference's BASIC_SIREN_CAPABILITIES /
+// SMOKE_SENSOR_SIREN_CAPABILITIES / SOUND_PLAYER_CAPABILITIES
+// (capabilities/siren.py).
 func TestSirenCapabilityPresets(t *testing.T) {
 	t.Parallel()
 
@@ -232,7 +213,7 @@ func TestSirenCapabilityPresets(t *testing.T) {
 	}
 }
 
-// TestSmokeSirenAvailableLightsAndTonesReturnNil verifies that/:
+// TestSmokeSirenAvailableLightsAndTonesReturnNil verifies that
 // SmokeSiren.AvailableLights() and AvailableTones() must return nil because
 // the HmIP-SWSD has no configurable alarm-tone or light selection.
 func TestSmokeSirenAvailableLightsAndTonesReturnNil(t *testing.T) {

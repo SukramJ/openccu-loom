@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -9,9 +9,8 @@ import (
 )
 
 // NoopClient is a no-dependency [Client] implementation that records
-// every call. It is the default wired into the daemon when no MQTT
-// broker URL is configured; tests and the `/mqtt` UI use it to
-// exercise the bridge surface without a real broker.
+// every call. The daemon uses it when MQTT is enabled without a broker URL;
+// tests use it to exercise the bridge surface without a real broker.
 type NoopClient struct {
 	mu          sync.RWMutex
 	published   []Publication

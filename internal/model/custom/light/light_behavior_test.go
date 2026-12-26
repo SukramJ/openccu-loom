@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Tests for behavior branches across all light types: Light, ColorLight,
 // ColorTempLight, FixedColorLight, EffectLight, DRGDaliLight, RGBWLight,
@@ -84,7 +84,7 @@ func newRGBWLightRigCh(t *testing.T, address string, w Writer, channelNo int) *R
 	return r
 }
 
-// ─── Light: uncovered branches ──────────────────────────────────────────────
+// ─── Light──────────────────────────────────────────────
 
 // TestLightNamePostfix verifies the base Light.NamePostfix returns "".
 func TestLightNamePostfix(t *testing.T) {
@@ -355,7 +355,7 @@ func TestLightHAComponentAndTopicSlot(t *testing.T) {
 	}
 }
 
-// ─── ColorLight: uncovered branches ─────────────────────────────────────────
+// ─── ColorLight─────────────────────────────────────────
 
 // TestColorLightNamePostfix verifies ColorLight.NamePostfix returns "color".
 func TestColorLightNamePostfix(t *testing.T) {
@@ -400,7 +400,7 @@ func TestColorLightSetColorMissingDP(t *testing.T) {
 	}
 }
 
-// ─── ColorTempLight: uncovered branches ─────────────────────────────────────
+// ─── ColorTempLight─────────────────────────────────────
 
 // TestColorTempLightNamePostfix verifies the "color_temp" postfix.
 func TestColorTempLightNamePostfix(t *testing.T) {
@@ -438,7 +438,7 @@ func TestColorTempLightSetKelvinMissingDP(t *testing.T) {
 	}
 }
 
-// ─── FixedColorLight: uncovered branches ────────────────────────────────────
+// ─── FixedColorLight────────────────────────────────────
 
 // TestFixedColorLightNamePostfix verifies the "color" postfix.
 func TestFixedColorLightNamePostfix(t *testing.T) {
@@ -638,7 +638,7 @@ func TestHSToFixedColorMapping(t *testing.T) {
 }
 
 // TestHSToFixedColorBoundaries pins the exclusive-low / inclusive-high band
-// edges against hs_color_to_fixed_converter (light.py:824-834): a hue
+// edges of the reference's hs_color_to_fixed_converter (light.py): a hue
 // landing exactly on a boundary belongs to the band below it. Getting the
 // inequality direction backwards shifts every one of these six hues one
 // segment clockwise from what the reference reports — e.g. hue=330 would
@@ -699,7 +699,7 @@ func TestFixedColorLightSetColorMissingDP(t *testing.T) {
 	}
 }
 
-// ─── EffectLight: uncovered branches ────────────────────────────────────────
+// ─── EffectLight────────────────────────────────────────
 
 // TestEffectLightNamePostfix verifies the "effect" postfix.
 func TestEffectLightNamePostfix(t *testing.T) {
@@ -829,7 +829,7 @@ func TestEffectLightEffectsNil(t *testing.T) {
 	}
 }
 
-// ─── DRGDaliLight: uncovered branches ───────────────────────────────────────
+// ─── DRGDaliLight───────────────────────────────────────
 
 // TestDRGDaliLightNamePostfix verifies the "color_temp" postfix.
 func TestDRGDaliLightNamePostfix(t *testing.T) {
@@ -852,7 +852,7 @@ func TestDRGDaliLightSetEffectNoOp(t *testing.T) {
 	}
 }
 
-// ─── RGBWLight: uncovered branches ──────────────────────────────────────────
+// ─── RGBWLight──────────────────────────────────────────
 
 // TestRGBWLightNamePostfixAllModes verifies NamePostfix for each mode.
 func TestRGBWLightNamePostfixAllModes(t *testing.T) {
@@ -1042,7 +1042,7 @@ func TestRGBWLightSetColorModeCheck(t *testing.T) {
 	}
 }
 
-// ─── SoundPlayerLED: uncovered branches ─────────────────────────────────────
+// ─── SoundPlayerLED─────────────────────────────────────
 
 // TestSoundPlayerLEDAvailableOnTimesAndRepetitions verifies the accessor methods.
 func TestSoundPlayerLEDAvailableOnTimesAndRepetitions(t *testing.T) {
@@ -1237,7 +1237,7 @@ func TestSoundPlayerLEDTurnOnNilWriter(t *testing.T) {
 	}
 }
 
-// ─── topology.go: uncovered branches ────────────────────────────────────────
+// ─── topology.go────────────────────────────────────────
 
 // TestLightTopicSlotNoSplit verifies TopicSlot handles an address without a
 // colon (SplitChannelAddress returns ok=false).
@@ -1252,7 +1252,7 @@ func TestLightTopicSlotNoSplit(t *testing.T) {
 	}
 }
 
-// ─── matter.go: uncovered branches ──────────────────────────────────────────
+// ─── matter.go──────────────────────────────────────────
 
 // TestLightMatterDeviceType verifies MatterDeviceType returns the correct ID.
 func TestLightMatterDeviceType(t *testing.T) {

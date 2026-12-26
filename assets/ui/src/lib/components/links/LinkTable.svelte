@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { host } from "$lib/host/host";
   // The direct-link table, shared by the fleet-wide list and a device's

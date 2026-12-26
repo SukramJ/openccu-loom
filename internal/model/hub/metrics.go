@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hub
 
@@ -146,10 +146,8 @@ func TranslationKeyForMetric(kind MetricKind) string {
 // MetricSensorName returns the stable, locale-independent identifier for a
 // metric kind. Its one production reader is [NewMetricHubSensor], which
 // caches the result in [MetricHubSensor.Name] — the string
-// [MetricHubSensor.Signature] then renders. The relationship to
-// Signature is that indirection, not the direct read this comment used
-// to claim, and since no production code constructs a MetricHubSensor
-// the whole chain is reached only from tests.
+// [MetricHubSensor.Signature] then renders. No production code constructs
+// a MetricHubSensor, so the whole chain is reached only from tests.
 //
 // It is not the operator-visible name of these entities: MQTT discovery
 // resolves that through the i18n catalogues (keys discovery.system_health,

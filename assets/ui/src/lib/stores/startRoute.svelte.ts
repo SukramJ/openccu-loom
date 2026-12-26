@@ -1,10 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { api } from "$lib/api/client";
 import { foldedRouteTarget, isKnownLandingRoute, navSurfaceID } from "$lib/nav";
 import { authStore } from "./auth.svelte";
 import { surfacesStore } from "./surfaces.svelte";
 
 /**
- * The route the SPA opens after a login or a fresh page load (O03).
+ * The route the SPA opens after a login or a fresh page load.
  *
  * Stored server-side under the per-user preferences key rather than in
  * localStorage: "start page per user" means it follows the operator to
@@ -13,9 +16,9 @@ import { surfacesStore } from "./surfaces.svelte";
  * device-shaped (a wall tablet wants a different theme than a laptop).
  *
  * An empty value means "no preference" and leaves the router at its
- * default. A stored route is only honoured while it still resolves — a
- * view that has since been removed, or one the operator lost access to
- * when their role changed, must not strand them on an empty page.
+ * default. A stored route is only honoured while its view exists and the
+ * operator's surface profile shows it; `resolve` says why the capability
+ * and role gates do not apply.
  */
 const PREF_KEY = "start_route";
 

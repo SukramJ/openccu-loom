@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"mime"
 	"net"
 	"net/http"
 	"strconv"
@@ -20,213 +20,249 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/pairing"
 )
 
-// PairingService is the slice of internal/pairing the routes need.
+const (
+	// pairingScheme is the Authorization scheme that carries a request's
+	// poll secret.
+	pairingScheme = "Pairing"
+	// maxPairingBody bounds the anonymous ask far below the ceiling of the
+	// authenticated routes: every field of it is a short text.
+	maxPairingBody = 16 << 10
+)
+
+// PairingService is the client token pairing (ADR 0076) as the routes need
+// it. The refusals are the sentinel errors of the pairing package.
 type PairingService interface {
-	RequestFrom(a pairing.Ask, addr string) (pairing.Answer, error)
-	Poll(ctx context.Context, id, pollSecret, clientNonce string, wait time.Duration) (pairing.Result, error)
-	Withdraw(id, pollSecret string) error
+	// Open, Poll and Withdraw serve the asking program.
+	Open(ctx context.Context, host string, ask pairing.Ask) (pairing.Answer, error)
+	Poll(ctx context.Context, id, secret, clientNonce string, wait time.Duration) (pairing.Result, error)
+	Withdraw(ctx context.Context, id, secret string) error
+	// Pending, Approve and Reject serve the administrator. A decision
+	// returns the request it was about, a wrong code included.
 	Pending() []pairing.View
-	Approve(ctx context.Context, id, code, by string) (pairing.View, error)
-	Reject(id, by string) (pairing.View, error)
+	Approve(ctx context.Context, id, code string) (pairing.View, error)
+	Reject(ctx context.Context, id string) (pairing.View, error)
 }
 
-// pairingHost is the peer's address without the port. RemoteAddr on
-// purpose — see pairing.LocalHost.
-func pairingHost(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
+type pairingRequestList struct {
+	Items []pairing.View `json:"items"`
 }
 
-// pollSecretFrom reads the `Authorization: Pairing <secret>` header the
-// asking client authenticates its own request with. The scheme name
-// keeps it out of the Basic/Bearer resolvers' way, and a header (not a
-// query parameter) keeps the secret out of access logs.
-func pollSecretFrom(r *http.Request) string {
-	h := r.Header.Get("Authorization")
-	if v, ok := strings.CutPrefix(h, "Pairing "); ok {
-		return strings.TrimSpace(v)
-	}
-	return ""
+type pairingApproveRequest struct {
+	Code string `json:"code"`
 }
 
-// writePairingError maps the manager's sentinels onto problem responses
-// whose `code` an asking client can branch on without parsing prose.
-func writePairingError(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, pairing.ErrOff):
-		problem.Write(w, http.StatusServiceUnavailable,
-			problem.New(problem.TypePairingOff, r, "Pairing is switched off", err.Error()))
-	case errors.Is(err, pairing.ErrNotLocal):
-		problem.Write(w, http.StatusForbidden,
-			problem.New(problem.TypePairingNotLocal, r, "Pairing is local-network only", err.Error()))
-	case errors.Is(err, pairing.ErrSlowDown):
-		w.Header().Set("Retry-After", strconv.Itoa(int(pairing.Interval/time.Second)))
-		problem.Write(w, http.StatusTooManyRequests,
-			problem.New(problem.TypePairingSlowDown, r, "Poll less often", err.Error()))
-	case errors.Is(err, pairing.ErrLimit), errors.Is(err, pairing.ErrMuted):
-		problem.Write(w, http.StatusTooManyRequests,
-			problem.New(problem.TypeRateLimited, r, "Too many pairing requests", err.Error()))
-	case errors.Is(err, pairing.ErrUnknown):
-		problem.Write(w, http.StatusNotFound,
-			problem.New(problem.TypeNotFound, r, "No such pairing request", err.Error()))
-	case errors.Is(err, pairing.ErrPollAuth):
-		problem.Write(w, http.StatusUnauthorized,
-			problem.New(problem.TypeUnauthorized, r, "Not this request's poll secret", ""))
-	case errors.Is(err, pairing.ErrNotReady):
-		problem.Write(w, http.StatusConflict,
-			problem.New(problem.TypeConflict, r, "The client has not revealed its code half yet", err.Error()))
-	case errors.Is(err, pairing.ErrWrongCode):
-		problem.Write(w, http.StatusConflict,
-			problem.New(problem.TypeConflict, r, "Wrong code — the request is rejected", err.Error()))
-	case errors.Is(err, pairing.ErrInvalid):
-		problem.Write(w, http.StatusBadRequest,
-			problem.New(problem.TypeValidation, r, "Invalid pairing request", err.Error()))
-	default:
-		problem.WriteFromError(w, r, err)
-	}
-}
-
-// StartPairing serves POST /pairing: an unauthenticated client asks for
-// a token. The protocol carries its own limits; the shared login rate
-// limiter sits in front of the route.
-func StartPairing(svc PairingService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if svc == nil {
-			writePairingError(w, r, pairing.ErrOff)
+// StartPairing serves POST /pairing. A nil s means pairing is off.
+func StartPairing(s PairingService) http.HandlerFunc {
+	return pairingRoute(s, func(w http.ResponseWriter, r *http.Request) {
+		// The asking side is a program, never a page, yet any page a local
+		// browser visits can make it send requests here. The Origin rule
+		// stops pages, the one whose name was rebound to this daemon's
+		// address included, which is same-origin to the browser and needs
+		// no CORS answer. The content type stops forms and plain-text
+		// bodies on its own, a missing type included.
+		if len(r.Header.Values("Origin")) > 0 {
+			problem.Write(w, http.StatusForbidden,
+				problem.New(problem.TypeForbidden, r, "Not for web pages", "a request with an Origin header cannot ask for a token"))
+			return
+		}
+		if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+			problem.Write(w, http.StatusUnsupportedMediaType,
+				problem.New(problem.TypeUnsupported, r, "Unsupported content type", "send application/json"))
 			return
 		}
 		var ask pairing.Ask
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&ask); err != nil {
-			problem.Write(w, http.StatusBadRequest,
-				problem.New(problem.TypeValidation, r, "Invalid body", err.Error()))
+		r.Body = http.MaxBytesReader(w, r.Body, maxPairingBody)
+		if err := DecodeJSON(r, &ask); err != nil {
+			problem.Write(w, DecodeJSONStatus(err), problem.New(problem.TypeBadRequest, r, "Invalid JSON", err.Error()))
 			return
 		}
-		ans, err := svc.RequestFrom(ask, pairingHost(r))
+		// The peer of the connection, not X-Forwarded-For: anyone can write
+		// that header, and the limits and the local-network rule count on
+		// the address.
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		answer, err := s.Open(r.Context(), host, ask)
 		if err != nil {
 			writePairingError(w, r, err)
 			return
 		}
-		JSON(w, http.StatusAccepted, ans)
-	}
+		JSON(w, http.StatusAccepted, answer)
+	})
 }
 
-// PollPairing serves GET /pairing/{id}?client_nonce=&wait= with the
-// Pairing authorization header. wait long-polls, capped by the manager.
-func PollPairing(svc PairingService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if svc == nil {
-			writePairingError(w, r, pairing.ErrOff)
+// PollPairing serves GET /pairing/{id}.
+func PollPairing(s PairingService) http.HandlerFunc {
+	return pairingRoute(s, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		wait, ok := pairingWait(q.Get("wait"))
+		if !ok {
+			problem.Write(w, http.StatusBadRequest,
+				problem.New(problem.TypeBadRequest, r, "Invalid wait", "wait is a number of seconds"))
 			return
 		}
-		wait := 0
-		if v := r.URL.Query().Get("wait"); v != "" {
-			n, err := strconv.Atoi(v)
-			if err != nil || n < 0 {
-				problem.Write(w, http.StatusBadRequest,
-					problem.New(problem.TypeValidation, r, "Invalid wait", "wait is seconds"))
-				return
-			}
-			wait = n
-		}
-		res, err := svc.Poll(r.Context(), chi.URLParam(r, "id"), pollSecretFrom(r),
-			r.URL.Query().Get("client_nonce"), time.Duration(wait)*time.Second)
+		res, err := s.Poll(r.Context(), chi.URLParam(r, "id"), pairingSecret(r), q.Get("client_nonce"), wait)
 		if err != nil {
 			writePairingError(w, r, err)
 			return
 		}
 		JSON(w, http.StatusOK, res)
-	}
+	})
 }
 
-// WithdrawPairing serves DELETE /pairing/{id}: the asking client gives
-// up, authenticated by its poll secret.
-func WithdrawPairing(svc PairingService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if svc == nil {
-			writePairingError(w, r, pairing.ErrOff)
-			return
-		}
-		if err := svc.Withdraw(chi.URLParam(r, "id"), pollSecretFrom(r)); err != nil {
+// WithdrawPairing serves DELETE /pairing/{id}.
+func WithdrawPairing(s PairingService) http.HandlerFunc {
+	return pairingRoute(s, func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Withdraw(r.Context(), chi.URLParam(r, "id"), pairingSecret(r)); err != nil {
 			writePairingError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
-	}
+	})
 }
 
-type pairingRequestsResponse struct {
-	Items []pairing.View `json:"items"`
-}
-
-// ListPairingRequests serves the admin card: GET /pairing-requests.
-func ListPairingRequests(svc PairingService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if svc == nil {
-			JSON(w, http.StatusOK, pairingRequestsResponse{Items: []pairing.View{}})
-			return
+// ListPairingRequests serves GET /pairing-requests. With pairing off the
+// list is empty: the card that shows it stays mounted.
+func ListPairingRequests(s PairingService) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		list := pairingRequestList{Items: []pairing.View{}}
+		if s != nil {
+			list.Items = append(list.Items, s.Pending()...)
 		}
-		JSON(w, http.StatusOK, pairingRequestsResponse{Items: svc.Pending()})
+		w.Header().Set("Cache-Control", "no-store")
+		JSON(w, http.StatusOK, list)
 	}
-}
-
-type pairingApproveRequest struct {
-	// Code is the six digits the administrator read on the asking
-	// client and types here — the comparison IS the authentication.
-	Code string `json:"code"`
 }
 
 // ApprovePairing serves POST /pairing-requests/{id}/approve.
-func ApprovePairing(svc PairingService, rec audit.Recorder) http.HandlerFunc {
+func ApprovePairing(s PairingService, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if svc == nil {
-			writePairingError(w, r, pairing.ErrOff)
+		var body pairingApproveRequest
+		if err := DecodeJSON(r, &body); err != nil {
+			problem.Write(w, DecodeJSONStatus(err), problem.New(problem.TypeBadRequest, r, "Invalid JSON", err.Error()))
 			return
 		}
-		var req pairingApproveRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			problem.Write(w, http.StatusBadRequest,
-				problem.New(problem.TypeValidation, r, "Invalid body", err.Error()))
+		code := strings.TrimSpace(body.Code)
+		if code == "" {
+			// Nothing was typed, so nothing was compared: no wrong code.
+			problem.Write(w, http.StatusBadRequest, problem.New(problem.TypeValidation, r, "Missing code", "code is required"))
 			return
 		}
-		by := identityFromCtx(r.Context())
-		view, err := svc.Approve(r.Context(), chi.URLParam(r, "id"), req.Code, by)
-		if rec != nil {
-			action, note := audit.ActionPairingApprove, "app="+view.App+" instance="+view.Instance+" address="+view.Address+" role="+view.Role
-			if err != nil {
-				action, note = audit.ActionPairingReject, "reason="+err.Error()
-			}
-			audit.RecordFrom(r.Context(), rec, audit.Entry{User: by, Action: action, Note: note})
+		if s == nil {
+			writePairingError(w, r, pairing.ErrNotFound)
+			return
 		}
+		v, err := s.Approve(r.Context(), chi.URLParam(r, "id"), code)
 		if err != nil {
+			if errors.Is(err, pairing.ErrWrongCode) {
+				recordPairingDecision(r, rec, audit.ActionPairingReject, pairingNote(&v)+" reason=wrong_code")
+			}
 			writePairingError(w, r, err)
 			return
 		}
+		recordPairingDecision(r, rec, audit.ActionPairingApprove, pairingNote(&v)+" role="+v.Role)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 // RejectPairing serves POST /pairing-requests/{id}/reject.
-func RejectPairing(svc PairingService, rec audit.Recorder) http.HandlerFunc {
+func RejectPairing(s PairingService, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if svc == nil {
-			writePairingError(w, r, pairing.ErrOff)
+		if s == nil {
+			writePairingError(w, r, pairing.ErrNotFound)
 			return
 		}
-		by := identityFromCtx(r.Context())
-		view, err := svc.Reject(chi.URLParam(r, "id"), by)
+		v, err := s.Reject(r.Context(), chi.URLParam(r, "id"))
 		if err != nil {
 			writePairingError(w, r, err)
 			return
 		}
-		if rec != nil {
-			audit.RecordFrom(r.Context(), rec, audit.Entry{
-				User: by, Action: audit.ActionPairingReject,
-				Note: "app=" + view.App + " instance=" + view.Instance + " address=" + view.Address,
-			})
-		}
+		recordPairingDecision(r, rec, audit.ActionPairingReject, pairingNote(&v))
 		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// pairingRoute guards the three routes of the asking program: they answer
+// pairing_off without a service, and no cache keeps their secrets.
+func pairingRoute(s PairingService, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if s == nil {
+			problem.Write(w, http.StatusServiceUnavailable,
+				problem.New(problem.TypePairingOff, r, "Pairing is switched off", ""))
+			return
+		}
+		next(w, r)
+	}
+}
+
+// pairingSecret returns the poll secret of the request, "" without one.
+func pairingSecret(r *http.Request) string {
+	scheme, secret, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, pairingScheme) {
+		return ""
+	}
+	return strings.TrimSpace(secret)
+}
+
+// pairingWait reads the wait parameter. A longer wait than the protocol
+// allows is cut here, before the conversion to a duration could overflow.
+func pairingWait(v string) (time.Duration, bool) {
+	if v == "" {
+		return 0, true
+	}
+	secs, err := strconv.Atoi(v)
+	if err != nil || secs < 0 {
+		return 0, false
+	}
+	return time.Duration(min(secs, int(pairing.MaxWait/time.Second))) * time.Second, true
+}
+
+// pairingNote names the app, instance and address of a decided request. The
+// instance is free text of the program, so it is quoted: unquoted it could
+// add fields of its own to the note.
+func pairingNote(v *pairing.View) string {
+	note := "app=" + v.App
+	if v.Instance != "" {
+		note += " instance=" + strconv.Quote(v.Instance)
+	}
+	return note + " address=" + v.Address
+}
+
+func recordPairingDecision(r *http.Request, rec audit.Recorder, action audit.Action, note string) {
+	audit.RecordFrom(r.Context(), rec, audit.Entry{User: identityFromCtx(r.Context()), Action: action, Note: note})
+}
+
+// writePairingError maps a refusal of the service to its problem.
+func writePairingError(w http.ResponseWriter, r *http.Request, err error) {
+	write := func(status int, t problem.Type, title, detail string) {
+		problem.Write(w, status, problem.New(t, r, title, detail))
+	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		// The program hung up; there is nobody to answer.
+	case errors.Is(err, pairing.ErrInvalid):
+		write(http.StatusBadRequest, problem.TypeValidation, "Invalid pairing request", err.Error())
+	case errors.Is(err, pairing.ErrNotLocal):
+		write(http.StatusForbidden, problem.TypePairingNotLocal, "Not on a local network", "")
+	case errors.Is(err, pairing.ErrLimited):
+		write(http.StatusTooManyRequests, problem.TypeRateLimited, "Too many pairing requests", err.Error())
+	case errors.Is(err, pairing.ErrSlowDown):
+		write(http.StatusTooManyRequests, problem.TypePairingSlowDown, "Polled too fast", "poll at the announced interval, or use wait")
+	case errors.Is(err, pairing.ErrSecret):
+		w.Header().Set("WWW-Authenticate", pairingScheme)
+		write(http.StatusUnauthorized, problem.TypeUnauthorized, "Not this request's poll secret", "")
+	case errors.Is(err, pairing.ErrNotFound):
+		write(http.StatusNotFound, problem.TypeNotFound, "No such pairing request", "")
+	case errors.Is(err, pairing.ErrNotRevealed):
+		write(http.StatusConflict, problem.TypeConflict, "The program has not confirmed its half of the code yet", "")
+	case errors.Is(err, pairing.ErrWrongCode):
+		write(http.StatusConflict, problem.TypeConflict, "Wrong code, the request is rejected", "")
+	case errors.Is(err, pairing.ErrStrayToken):
+		writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal,
+			"The program withdrew, but its new token could not be revoked; revoke it in the tokens panel", err)
+	default:
+		writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Pairing failed", err)
 	}
 }

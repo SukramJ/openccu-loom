@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Home-Assistant theme bridge. When the SPA runs inside HA's Ingress
 // iframe (same-origin) it mirrors the user's live HA theme by copying
 // HA's CSS custom properties off the parent document onto our own

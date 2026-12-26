@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package alarm wires the alarm engine, its output-driver layer, and
 // the per-central event subscriptions into one daemon-level service
@@ -68,7 +68,7 @@ type Service struct {
 	// but — unlike health — it never triggers onPanelHealthEvent, so it
 	// cannot blanket-flip every panel's availability. The output
 	// manager's failures reach the panel projection exclusively through
-	// its zone-scoped ZoneHealth signal (K1).
+	// its zone-scoped ZoneHealth signal.
 	outputHealth outputs.HealthFunc
 
 	bus     *events.Bus
@@ -175,7 +175,7 @@ func NewService(deps Deps) (*Service, error) {
 		// on Service.outputHealth for why the two must stay distinct.
 		Health: s.outputHealth,
 		// ZoneHealth drives the alarm-control-panel projection's
-		// per-zone availability (K1): a failure scoped to one zone must
+		// per-zone availability: a failure scoped to one zone must
 		// not remove Home Assistant's disarm control from the others.
 		ZoneHealth:             s.onOutputZoneHealth,
 		Logger:                 logger,

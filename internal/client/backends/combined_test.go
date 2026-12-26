@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package backends
 
@@ -93,6 +93,25 @@ func TestParseCombinedParameter_Combined(t *testing.T) {
 		{
 			name:  "trailing comma yields empty pair → abort",
 			value: "L=50,",
+			want:  nil,
+			ok:    false,
+		},
+		{
+			// 101 is the WebUI's "ignore" choice: the level stays as it is.
+			name:  "ignored L leaves only L2",
+			value: "L=101,L2=50",
+			want:  map[string]any{"LEVEL_2": 0.5},
+			ok:    true,
+		},
+		{
+			name:  "ignored L2 leaves only L",
+			value: "L2=101,L=50",
+			want:  map[string]any{"LEVEL": 0.5},
+			ok:    true,
+		},
+		{
+			name:  "both levels ignored → empty result",
+			value: "L=101,L2=101",
 			want:  nil,
 			ok:    false,
 		},
@@ -297,18 +316,4 @@ func approx(v any, want float64) bool {
 		return false
 	}
 	return abs(f-want) < 1e-9
-}
-
-// TestConvertCpvLevelHmip exercises the HmIP decimal-parser directly.
-// The non-numeric path propagates failure up through parseCombined to (nil, false).
-func TestConvertCpvLevelHmip(t *testing.T) {
-	if got, ok := convertCpvLevelHmip("0"); !ok || got.(float64) != 0 {
-		t.Fatalf("0 → (%v, %v)", got, ok)
-	}
-	if got, ok := convertCpvLevelHmip("100"); !ok || got.(float64) != 1 {
-		t.Fatalf("100 → (%v, %v)", got, ok)
-	}
-	if _, ok := convertCpvLevelHmip("xyz"); ok {
-		t.Fatalf("non-numeric must return ok=false")
-	}
 }

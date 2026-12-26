@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package calculated hosts data points the daemon derives from one or
 // more wire-level parameters: climate-comfort sensors (dew point,
@@ -10,7 +10,7 @@
 // Two categories exist:
 //
 //  1. Pure formulas — stateless functions in this package that
-//     translate inputs into outputs. Formulas return an (ok, value)
+//     translate inputs into outputs. Formulas return a (value, ok)
 //     pair so callers can distinguish "unable to compute" from a
 //     real zero.
 //  2. Data-point wrappers — per-formula structs that cache the latest

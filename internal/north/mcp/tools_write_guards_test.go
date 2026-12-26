@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // tools_write_guards_test.go pins the two write-path guards the MCP tools
 // share with their REST/WS siblings: set_datapoint coerces the incoming

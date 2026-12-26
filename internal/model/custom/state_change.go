@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package custom
 
-// StateChangeArg enumerates the argument keys accepted by every
-// is_state_change implementation across custom data point types.
-// Values are lower-case string labels matching the Python StrEnum literals
-// exactly so that north-bound adapters can do string-based dispatch when
-// needed (e.g. MQTT payload → Go function call).
+// StateChangeArg names an argument a state-change check can be asked
+// about: whether a command that carries it would alter the data point.
+// The values are lower-case string labels, so a payload key can be compared
+// with them directly.
 type StateChangeArg string
 
-// StateChangeArg values. Grouped by domain for readability; all are part
-// of the single flat enum on the Python side.
+// StateChangeArg values, grouped by domain for readability.
 const (
 	// On/Off state — shared by Switch, Valve, Light, Siren.
 	StateChangeArgOn  StateChangeArg = "on"
@@ -40,19 +38,11 @@ const (
 	StateChangeArgVent         StateChangeArg = "vent"
 )
 
-// StateChangeArgs is a map of [StateChangeArg] keys to arbitrary values.
-// It mirrors the Python reference implementation's `StateChangeArg`
-// TypedDict (data_point.py:38) as a Go map — the type system is weaker
-// than TypedDict but the map can be passed around uniformly without
-// requiring per-type override signatures.
+// StateChangeArgs is a map of [StateChangeArg] keys to arbitrary values
+// (any, because each key has its own value type: bool, number, colour pair,
+// mode label).
 //
-// Usage:
-//
-//	if cover.IsStateChange(StateChangeArgs{
-//	    StateChangeArgPosition: 75,
-//	}) { /* command is a net state change */ }
-//
-// Most callers that already have Go-typed call sites should prefer the
-// strongly-typed per-method signatures (Cover.IsStateChange(float64), etc.)
-// and reserve this type for generic dispatch paths (MQTT → domain).
+// The profiles do not use it: their checks take typed arguments, either a
+// single target (the IsStateChange methods) or a struct of the package
+// (StateChangeArgs in cover and light).
 type StateChangeArgs map[StateChangeArg]any

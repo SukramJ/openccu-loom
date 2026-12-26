@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package rega
 
@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -1566,6 +1567,9 @@ func TestSetPositionAcceptsBoundaryValues(t *testing.T) {
 	}
 }
 
+// scientificNotation matches a number with an exponent.
+var scientificNotation = regexp.MustCompile(`\de[-+]\d`)
+
 // TestSetPositionFormatsSixDecimalPlaces verifies the wire format is
 // always fixed-point with six decimals, including values that Go's default
 // float formatting would otherwise render in scientific notation — a
@@ -1611,7 +1615,7 @@ func TestSetPositionFormatsSixDecimalPlaces(t *testing.T) {
 			if !strings.Contains(script, tc.wantLatLiteral) {
 				t.Errorf("script missing formatted latitude %q: %s", tc.wantLatLiteral, script)
 			}
-			if strings.Contains(script, "e-") || strings.Contains(script, "e+") {
+			if scientificNotation.MatchString(script) {
 				t.Errorf("script contains scientific notation: %s", script)
 			}
 		})

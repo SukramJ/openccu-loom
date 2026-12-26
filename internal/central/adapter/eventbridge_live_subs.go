@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -11,9 +11,9 @@ package adapter
 // pass is not a one-off: the MQTT lifecycle re-runs it on every broker
 // reconnect, each central re-runs it when its readiness gate clears, and a
 // hot-plugged device re-runs its own. Wiring the callback unconditionally on
-// every pass stacked one more subscription on the same object each time, so a
-// single value change fanned out N times to the broker after N reconnects and
-// the release list grew without bound until the bridge stopped.
+// every pass would stack one more subscription on the same object each time, so a
+// single value change would fan out N times to the broker after N reconnects and
+// the release list would grow without bound until the bridge stopped.
 //
 // The fix cannot key on the address alone. A mid-life re-ingest rebuilds the
 // Channel and everything hanging off it (see [DevicePipeline.Ingest], which

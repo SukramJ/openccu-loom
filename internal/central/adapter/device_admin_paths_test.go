@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // device_admin_paths_test.go covers the device-found paths in
 // DeviceAdminDomain: RenameDevice success, resolve with device-found

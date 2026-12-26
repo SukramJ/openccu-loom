@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -32,19 +32,16 @@ func NewText(cfg Spec) *Text {
 // Set sends v after validating writability.
 //
 // The descriptor's MAX is deliberately not consulted: on a STRING
-// parameter it is not a length. BidCos and wired publish it as the empty
-// string and check only that the value is a string at all
-// (libhsscomm HSSLogicalTypeString::GetDescription sets MIN and MAX to
-// "", and ::EnforceConstraints returns `val->getType()==TypeString`).
+// parameter it is not a length. BidCos and wired publish MIN and MAX as
+// empty strings and accept every value that is a string
+// (../OpenCCU-Base/src/libhsscomm/HSSLogicalTypeString.cpp:50-67).
 // HmIP publishes a character class instead — shapes like
 // "[0x20-0x7E]{16}" or a maximum lexical value ("2255_12_31 23:55") appear
 // verbatim as MAX in its paramset descriptions.
 //
-// So the code that read MAX as a length could only ever parse one of
-// those to zero, which is why the branch it guarded had never fired. The
-// real byte budget lives inside the HmIP server and is never published; an
-// over-long value is truncated device-side rather
-// than refused. Capping here would need a number no descriptor carries.
+// So there is no length here to cap against. That an over-long value is
+// truncated on the way to the device rather than refused is UNVERIFIED: no
+// descriptor and no readable source states a byte budget.
 func (t *Text) Set(ctx context.Context, v string, priority hmenum.CommandPriority) error {
 	if !t.IsWritable() {
 		return ErrNotWritable

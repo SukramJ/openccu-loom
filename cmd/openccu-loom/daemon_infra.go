@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -30,9 +30,7 @@ import (
 )
 
 // sharedInfra bundles the daemon-global stores, registries and adapters
-// constructed in the "shared infrastructure" phase of the composition
-// root. Every field is read further down daemonServeWithDeps; the
-// per-field call-site aliases keep the downstream wiring unchanged.
+// constructed in the "shared infrastructure" phase of the composition root.
 type sharedInfra struct {
 	metricsReg    *metrics.Registry
 	healthTracker *health.Tracker
@@ -57,22 +55,17 @@ type sharedInfra struct {
 	mqttWiring    *mqtt.Wiring
 }
 
-// wireSharedInfrastructure constructs the daemon-global stores,
-// registries, adapters and the MQTT supervisor that the rest of the
-// composition root consumes. It mirrors the original inline phase
-// verbatim: the SQLite-backed stores, the MQTT supervisor, the OTLP
-// exporter and the descriptor stores each contribute a shutdown step; they
-// are all folded into the returned teardown func, which runs them in a
-// fixed order (mqtt.Shutdown, OTLP exporter, values-cache WAL loop + store,
-// masterValuesStore, visibilityStore, descriptorDB). The caller defers
-// teardown.
+// wireSharedInfrastructure constructs the daemon-global stores, registries,
+// adapters and the MQTT supervisor that the rest of the composition root
+// consumes. The returned teardown, which the caller defers, stops them in a
+// fixed order: MQTT supervisor, OTLP exporter, values-cache WAL loop + store,
+// masterValuesStore, visibilityStore, descriptorDB.
 //
-// channelFlags carries the per-channel operator overrides (G12). It is a
-// parameter rather than a post-construction setter because the MQTT bridge
-// reads its hidden-channel gate once, at build time: installing the gate after
-// Start left the boot-built bridge — the one that lives for the whole daemon
-// lifetime — publishing channels the operator had hidden everywhere else. A
-// nil overlay leaves the gate off.
+// channelFlags carries the per-channel operator overrides. It is a parameter
+// rather than a post-construction setter because the MQTT bridge reads its
+// hidden-channel gate once, at build time: a gate installed after Start would
+// leave the boot-built bridge publishing channels the operator has hidden
+// everywhere else. A nil overlay leaves the gate off.
 func wireSharedInfrastructure(
 	ctx context.Context,
 	cfg *config.Config,
@@ -87,18 +80,16 @@ func wireSharedInfrastructure(
 	si.healthTracker = health.NewTracker()
 	si.catalogs, _ = i18n.NewCatalogs()
 
-	// Outbound visibility filter (ADR 0005): wrap the default registry
-	// as a filter.VisibilitySet so adapters never import the full
-	// visibility loading machinery. The registry uses built-in rules by
-	// default; operators can extend them via un-ignore files once that
-	// config knob is wired. A nil adapter is never produced here
-	// (NewRegistry always returns non-nil) but the Adapter is nil-safe.
+	// Outbound visibility filter (ADR 0005): wrap the default registry as a
+	// filter.VisibilitySet so adapters never import the full visibility
+	// loading machinery. The registry starts with the built-in rules;
+	// wireVisibilityUnIgnore applies the operator's patterns later.
 	si.visReg = visibility.NewRegistry()
-	// E.13: seed the required-parameter whitelist with every
-	// parameter referenced by the generated profile catalogue plus
-	// every Extended config. This is what protects required custom-DP
-	// parameters (e.g. SET_POINT_TEMPERATURE) from being filtered out
-	// by IGNORED_PARAMETERS during paramset hydration.
+	// Seed the required-parameter whitelist with every parameter referenced
+	// by the registered custom profiles plus every Extended config. This is
+	// what protects required custom-DP parameters (e.g.
+	// SET_POINT_TEMPERATURE) from being filtered out by IGNORED_PARAMETERS
+	// during paramset hydration.
 	si.visReg.SetRequiredParameters(custom.DefaultRegistry().RequiredParameters())
 	si.visFilter = filter.NewAdapter(si.visReg)
 
@@ -117,13 +108,11 @@ func wireSharedInfrastructure(
 	// adapter.WireDescriptorPersistence). Zero-value stores disable the
 	// feature when the DB cannot be opened.
 	si.descriptorStores, si.descriptorDB = wireDescriptorStores(cfg, logger) //nolint:contextcheck // wireDescriptorStores has no ctx parameter
-	// Start the periodic WAL checkpoint for the values-cache DB. Without
-	// this the WAL file can grow unbounded on embedded or busy ARM targets
-	// because the values-cache DB is a separate *sql.DB from the audit DB
-	// and therefore not covered by the audit-side checkpoint loop wired in
-	// daemon.go. The stop function runs one final checkpoint before the
-	// store is closed; it is called at the top of teardown so the
-	// checkpoint drains the WAL before Close releases the file handle.
+	// Start a periodic WAL checkpoint on the values-cache handle. The handle
+	// is a second *sql.DB on the shared openccu-loom.db, so it checkpoints
+	// the same WAL file as the loop daemon.go runs on the audit handle. The
+	// stop function runs one final checkpoint and is called in teardown
+	// before the store is closed.
 	stopValuesCacheWAL := sqlite.StartWALCheckpointLoop(si.valuesCacheStore.DB(), 0, logger) //nolint:contextcheck // StartWALCheckpointLoop creates its own daemon-lifetime context internally
 
 	si.wsHub = ws.NewHub()
@@ -171,9 +160,6 @@ func wireSharedInfrastructure(
 	// One daemon-wide MQTT counter series: the single shared bridge carries
 	// every central's traffic, so the counters are not per-central.
 	si.mqttCollector = metrics.NewMqttCollector(si.metricsReg)
-	// The `<base>/info` document names the live fleet, not the boot config: a
-	// CCU adopted through the SPA joins the registry without ever reaching
-	// cfg.Centrals.
 	wireMQTTSupervisor(ctx, cfg, logger, reg, si, channelFlags, deps.MQTTMaintenance())
 	// Late-bind the supervisor + the live config snapshot into the
 	// reload deps bag so the config-watcher's hot-reload handler can
@@ -228,7 +214,7 @@ func wireSharedInfrastructure(
 }
 
 // channelHiddenGate turns the per-channel operator overlay into the predicate
-// the MQTT bridge consults (G12). A nil overlay yields a nil predicate, which
+// the MQTT bridge consults. A nil overlay yields a nil predicate, which
 // disables the gate rather than hiding everything.
 func channelHiddenGate(overlay *channelflags.Overlay) func(centralName, channelAddress string) bool {
 	if overlay == nil {
@@ -239,13 +225,10 @@ func channelHiddenGate(overlay *channelflags.Overlay) func(centralName, channelA
 	}
 }
 
-// wireMQTTSupervisor builds the MQTT supervisor, installs the gates a
-// bridge captures at build time, and starts it.
-//
-// Extracted from [wireSharedInfrastructure] so the one ordering
-// constraint here has room to be stated: the channel-hidden gate has no
-// setter once a bridge holds it, so it must be installed before Start
-// builds the first one.
+// wireMQTTSupervisor builds the MQTT supervisor, installs what a bridge
+// captures at build time, and starts it. A bridge has no setter for the
+// channel-hidden gate, so it must be installed before Start builds the first
+// one.
 func wireMQTTSupervisor(
 	ctx context.Context,
 	cfg *config.Config,

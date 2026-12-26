@@ -223,8 +223,9 @@ Each addition comes with its bite proof:
     - Prune: `afterReconnect` deletes devices the system no longer lists,
       before the hub refresh and the reseed. An empty listing while
       devices are held prunes nothing (`wire.reconnect.empty_listing`).
-      rfd prunes nothing (`HSSManager.cpp:196-246`), the old lite
-      reconcile did.
+      rfd names a removed device with deleteDevices only when the
+      listDevices answer still contains it (`HSSManager.cpp:283-343`), and
+      Loom answers with an empty list; the old lite reconcile pruned.
     - go-hmrpc gap found and closed in v0.2.5 (go-hmrpc #33): the box
       proxy's tier refusal is fault -1, transient, so it was retried
       through the whole backoff since S1 (Loom's `WrapCaller` classified

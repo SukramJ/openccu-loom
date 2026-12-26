@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package handlers is the per-resource REST handler set. Each
 // handler file declares a narrow facade interface for the domain it
@@ -21,8 +21,8 @@ import (
 // maxRequestBodyBytes is the ceiling applied to every JSON request
 // body by [DecodeJSON]. 1 MiB covers all legitimate operator
 // payloads; exceeding it causes [DecodeJSON] to return a
-// *http.MaxBytesError that callers should surface as a 400 or 413
-// problem rather than allocating unbounded heap.
+// *http.MaxBytesError that callers surface as a 413 problem
+// ([DecodeJSONStatus]) rather than allocating unbounded heap.
 const maxRequestBodyBytes = 1 << 20 // 1 MiB
 
 // IsBodyTooLargeError reports whether err was produced by

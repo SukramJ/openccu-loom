@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -14,18 +14,16 @@ import (
 	"github.com/SukramJ/openccu-loom/tests/chiptool/harness"
 )
 
-// TestReceive_MeasurementAnalog is the RECEIVE-direction slice for the
-// analog measurement clusters that map onto a single float-valued CCU
-// parameter: TemperatureMeasurement (0x0402), RelativeHumidityMeasurement
-// (0x0405), IlluminanceMeasurement (0x0400), and the CO2 leg of
-// CarbonDioxideConcentrationMeasurement (0x040D). Every one of these
-// clusters is read-only on the Matter side — SEND is a NEGATIVE case
-// covered by send_stub_reject_test.go, not repeated here.
+// TestReceive_MeasurementAnalog covers the RECEIVE direction of the analog
+// measurement clusters that map onto a single float-valued CCU parameter:
+// TemperatureMeasurement (0x0402), RelativeHumidityMeasurement (0x0405),
+// IlluminanceMeasurement (0x0400) and CarbonDioxideConcentrationMeasurement
+// (0x040D). They are read-only on the Matter side; the rejected write is
+// send_stub_reject_test.go, with TemperatureMeasurement for all of them.
 //
-// HmIP-STHO (standalone temperature/humidity sensor), HmIP-SMI
-// (motion + illuminance), and HmIP-SCTH230 (CO2 + temperature/humidity)
-// are the representative godevccu fixtures; each covers one or two of
-// the rows below.
+// Of the shared fleet, HmIP-BWTH has temperature and humidity and HmIP-SMI
+// illuminance. No device of [harness.DefaultDevices] reports CO2, so that
+// cell skips on the shared bridge.
 func TestReceive_MeasurementAnalog(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
@@ -142,16 +140,16 @@ func TestReceive_MeasurementAnalog(t *testing.T) {
 		}
 	})
 
-	// PressureMeasurement (0x0403) and PM2.5/PM10 (0x042A / 0x042D) have
-	// no godevccu fixture exposing AIR_PRESSURE or
-	// MASS_CONCENTRATION_PM_{2_5,10}_24H — see
-	// notes/parity/by_design.md / matrix gap G8. Deferred until a fixture
-	// lands rather than silently omitted.
+	// PressureMeasurement (0x0403) and PM2.5/PM10 (0x042A / 0x042D) have no
+	// godevccu fixture exposing AIR_PRESSURE or
+	// MASS_CONCENTRATION_PM_{2_5,10}_24H; see
+	// notes/contributor/chiptool-send-receive-matrix.md. The skips keep the two
+	// rows visible.
 	t.Run("pressure", func(t *testing.T) {
-		t.Skip("no godevccu fixture exposes AIR_PRESSURE — deferred pending PressureMeasurement fixture (matrix gap G8)")
+		t.Skip("no godevccu fixture exposes AIR_PRESSURE — deferred pending PressureMeasurement fixture")
 	})
 	t.Run("pm2.5-pm10", func(t *testing.T) {
-		t.Skip("no godevccu fixture exposes MASS_CONCENTRATION_PM_2_5_24H/PM_10_24H — deferred pending PM2.5/PM10 fixture (matrix gap G8)")
+		t.Skip("no godevccu fixture exposes MASS_CONCENTRATION_PM_2_5_24H/PM_10_24H — deferred pending PM2.5/PM10 fixture")
 	})
 }
 

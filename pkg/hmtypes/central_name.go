@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmtypes
 
@@ -40,8 +40,8 @@ func ValidateCentralName(name string) error {
 }
 
 // IsValidCentralName reports whether name satisfies [ValidateCentralName].
-// Used by the callback router, which needs the predicate rather than the
-// reason.
+// For callers that need the predicate rather than the reason, such as the
+// config store.
 func IsValidCentralName(name string) bool {
 	return centralNameRE.MatchString(name)
 }

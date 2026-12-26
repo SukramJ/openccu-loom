@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package schedule
 
@@ -16,8 +16,8 @@ package schedule
 //
 // The name is the CCU's own. Its weekly-program editor offers a two-option
 // select per switch point, and choosing the first writes exactly this pair
-// (www/config/easymodes/js/HmIPWeeklyProgram.js: `if (parseInt(value) == 0) {
-// factorElm.val(31); baseElm.val(7); }`). Base 7 is the one-hour time base, so
+// (../OpenCCU-Base/src/webui/www/config/easymodes/js/HmIPWeeklyProgram.js:1187-1190).
+// Base 7 is the one-hour time base, so
 // the pair reads as 31 h — one step above the 30 x 3600 s that the time
 // parameters declare as their logical maximum, which is what leaves the value
 // free to mean something else.
@@ -25,7 +25,7 @@ package schedule
 // This is a property of the current encoding, not a permanent one: a device
 // declaring DURATION_FACTOR MAX above 31 would move it. It is declared here,
 // once, so that such a correction reaches the lock action table and the wire
-// converter together — they used to spell it separately.
+// converter together.
 const (
 	PermanentDurationBase   = 7 // HOUR_1
 	PermanentDurationFactor = 31

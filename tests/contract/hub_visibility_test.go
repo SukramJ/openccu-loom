@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -11,15 +11,14 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// V12 — pin Hub-DP visibility invariants (PR-33).
+// Hub-DP visibility invariants.
 //
 // hub.HubDataPoint embeds [datapoint.BaseDataPointFields] and shadows
 // [datapoint.BaseDataPointFields.EnabledByDefault] so the
 // EnabledDefault field wins when no forced usage is set, but a forced
 // usage delegates to the foundation logic.
 //
-// The audit (parity_v7) flagged that no contract test pinned this
-// chain — specifically that a `ForcedUsage=CDPSecondary` on a hub DP
+// The chain matters where a `ForcedUsage=CDPSecondary` on a hub DP
 // must hide the DP from north-bound surfaces (CDPSecondary marks an
 // internal helper owned by a parent; a sysvar / program never has a
 // parent, so this is a defensive guarantee for a future state we

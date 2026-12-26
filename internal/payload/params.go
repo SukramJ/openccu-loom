@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package payload
 
@@ -15,8 +15,7 @@ import (
 // Wrapped with the offending key name for diagnostics.
 //
 // It is an alias of [hapayload.ErrMissingParam], not a second sentinel:
-// the coercions moved into the shared module (ADR 0070's move-up
-// measurement, step C) and the error identity moved with them, so an
+// the coercions moved into the shared module (ADR 0070's move-up) and the error identity moved with them, so an
 // `errors.Is` written against either name matches an error produced by
 // either side. The daemon-local name stays because it is this package's
 // error vocabulary -- twenty-odd call sites across internal/model wrap

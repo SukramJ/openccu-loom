@@ -1,8 +1,10 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   AutoTile — generalised device tile that renders any channel based
   on the daemon's per-DP UI hints. Sits as the final fallback in the
   CdpTilesPanel dispatcher after CDP and CONTROL widgets. See
-  docs/ui/auto-tile-concept.md.
+  notes/concepts/ui/auto-tile-concept.md.
 
   Layout (driven by composer.ts output):
     header        device + channel label + reachability

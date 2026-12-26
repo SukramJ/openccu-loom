@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // cover_motion_channel_test.go pins the single binding of a Cover's motion
 // parameter across the two consumers that read it.

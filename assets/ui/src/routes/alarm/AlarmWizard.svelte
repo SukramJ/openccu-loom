@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { labelOf } from "$lib/taxonomy/tree";
   import { taxonomyStore } from "$lib/stores/taxonomy.svelte";
@@ -44,15 +46,13 @@
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
 
   import PickerFilters from "$lib/components/alarm/PickerFilters.svelte";
-  // Setup wizard (docs/alarm-concept.md §12.3), skeleton pattern borrowed
-  // from routes/Setup.svelte: step dots + Back/Skip/Next footer, one atomic
-  // write on the last step. Steps ②/③ used to be bare links into the
-  // sensor/output picker tabs — but those tabs require an existing zone,
-  // and the zone itself is only created on Finish, so a first-run operator
-  // hit a dead end and looped back to a reset wizard. Both steps now embed
-  // a simplified inline picker instead, collecting sensor/output rows in
-  // the same DTO shape the full pickers save, applied together with the
-  // zone on Finish. Step ⑤ (codes/users) stays a pointer at the Codes tab —
+  // Setup wizard (notes/concepts/alarm-concept.md §12.3), laid out like
+  // routes/Setup.svelte: step dots + Back/Skip/Next footer, nothing written
+  // before the last step. The sensor/output picker tabs require an existing
+  // zone, and the zone is only created on Finish, so steps ②/③ embed a
+  // simplified inline picker: it collects sensor/output rows in the DTO
+  // shape the full pickers save, and Finish writes zone, sensors and
+  // outputs one after the other. Step ⑤ (codes/users) stays a pointer at the Codes tab —
   // codes need a real zone id to attach to, same as the full picker tabs.
   // All collected state lives in alarmWizardStore so navigating away and
   // back preserves progress instead of resetting on unmount.
@@ -71,9 +71,8 @@
 
   // --- step 2: sensor picker ---------------------------------------
   // Mirrors AlarmSensors.svelte's confirmAdd defaults (§6.1 presets) —
-  // duplicated here because that page's add flow is component-local and
-  // out of scope for this file, but the wizard must enroll a sensor with
-  // the exact same sensible defaults.
+  // duplicated here because that page's add flow is component-local, while
+  // the wizard must enroll a sensor with the same defaults.
   function presetModes(type: AlarmSensorType): AlarmWizardMode[] {
     switch (type) {
       case "door":

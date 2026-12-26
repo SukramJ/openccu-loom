@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package datalock is the exclusive lock of a data directory: the daemon
 // holds it while it runs, and the offline commands that rewrite the

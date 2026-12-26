@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
@@ -8,12 +10,12 @@
 --   * a row exists with `(central_name, device_address, channel_no,
 --     dp_kind, dp_key)` matching the source, AND
 --   * `enabled = 1`, AND
---   * the cluster mapper (internal/north/matter/eligibility) classifies
---     the source as `mappable` or `partially_mappable`.
+--   * the cluster mapper classifies the source as `mappable` or
+--     `partially_mappable`.
 --
 -- Default state is empty: no rows = nothing exposed. This implements
 -- the §1 "Allowlist instead of Denylist" rule from
--- `docs/matter-ui-concept.md`.
+-- `notes/concepts/matter-ui-concept.md`.
 --
 -- The 5-tuple primary key matches the matter_endpoints table from
 -- migration 007 so endpoint_id assignment can JOIN cleanly when the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -30,12 +29,11 @@ const DriverName = "sqlite"
 // a snapshot. Capping MaxOpenConns at 16 keeps the writer queue from
 // stacking under burst-load (paramset persistence + audit batches +
 // goose migrations) while leaving headroom for concurrent reads.
-// Mirrors the operational expectations in SPECIFICATION §13.2.
+// SPECIFICATION §4.5 asks for explicit pool sizing.
 const (
 	// DefaultMaxOpenConns bounds total concurrent connections. SQLite
 	// serializes writes regardless, so going higher mostly grows the
-	// reader pool. Tuned to keep response p99 under 100 ms during
-	// migration windows.
+	// reader pool.
 	DefaultMaxOpenConns = 16
 	// DefaultMaxIdleConns keeps a warm pool to avoid connection churn
 	// on bursty REST workloads. Idle conns close after ConnMaxLifetime.
@@ -122,7 +120,8 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 	})
 }
 
-// applyPragmas sets the SPECIFICATION §13.2 recommended pragma set.
+// applyPragmas sets the pragmas SPECIFICATION §4.5 names (journal_mode,
+// synchronous, busy_timeout) plus foreign_keys, cache_size and temp_store.
 // In-memory databases skip WAL because SQLite rejects the combination.
 func applyPragmas(ctx context.Context, db *sql.DB) error {
 	// Journal mode: WAL for file-backed, MEMORY for in-memory.
@@ -155,8 +154,8 @@ func pragmaStatements(journalMode string) []string {
 }
 
 // isMemoryDSN returns true when the underlying connection looks like an
-// in-memory database. SQLite doesn't expose the DSN directly; we test
-// by asking whether journal_mode=WAL is even a valid target.
+// in-memory database. SQLite doesn't expose the DSN directly; the
+// current journal_mode tells.
 func isMemoryDSN(ctx context.Context, db *sql.DB) bool {
 	var mode string
 	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
@@ -166,10 +165,6 @@ func isMemoryDSN(ctx context.Context, db *sql.DB) bool {
 	// databases report "delete" / "truncate" / ... by default.
 	return mode == "memory"
 }
-
-// ErrMigrationFailed is returned when goose fails mid-way. Callers can
-// use [errors.Is] to detect it.
-var ErrMigrationFailed = errors.New("sqlite: migration failed")
 
 // SchemaVersion returns the highest applied goose migration version recorded
 // in db, i.e. the on-disk schema generation. Zero means no migrations have
@@ -200,7 +195,7 @@ func SchemaVersion(ctx context.Context, db *sql.DB) (int64, error) {
 // so its lock tolerance is an independent knob that happens to carry the same
 // number today. Changing the pool's value must not silently change this one.
 func SchemaVersionOfFile(ctx context.Context, path string) (int64, error) {
-	db, err := sql.Open(DriverName, "file:"+path+"?mode=ro&_pragma=busy_timeout(5000)")
+	db, err := sql.Open(DriverName, FileURI(path)+"?mode=ro&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return 0, fmt.Errorf("sqlite: open %q: %w", path, err)
 	}

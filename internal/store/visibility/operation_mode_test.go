@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package visibility_test
 
@@ -211,16 +211,16 @@ func TestApplyHiddenParameterMarksPreservesDataPointPromotion(t *testing.T) {
 
 	// The custom-DP promotion must survive the hidden-parameter pass.
 	if u, _ := dirDP.ForcedUsage(); u != hmenum.DataPointUsageDataPoint {
-		t.Errorf("G-47: DIRECTION ForcedUsage = %q after ApplyHiddenParameterMarks, want data_point", u)
+		t.Errorf("DIRECTION ForcedUsage = %q after ApplyHiddenParameterMarks, want data_point", u)
 	}
 	if dirDP.Usage() != hmenum.DataPointUsageDataPoint {
-		t.Errorf("G-47: DIRECTION Usage() = %q, want data_point", dirDP.Usage())
+		t.Errorf("DIRECTION Usage() = %q, want data_point", dirDP.Usage())
 	}
 	if u, _ := errDP.ForcedUsage(); u != hmenum.DataPointUsageDataPoint {
-		t.Errorf("G-47: ERROR ForcedUsage = %q after ApplyHiddenParameterMarks, want data_point", u)
+		t.Errorf("ERROR ForcedUsage = %q after ApplyHiddenParameterMarks, want data_point", u)
 	}
 	if errDP.Usage() != hmenum.DataPointUsageDataPoint {
-		t.Errorf("G-47: ERROR Usage() = %q, want data_point", errDP.Usage())
+		t.Errorf("ERROR Usage() = %q, want data_point", errDP.Usage())
 	}
 }
 
@@ -242,7 +242,7 @@ func TestApplyHiddenParameterMarksStillSuppressesNonPromotedHiddenParams(t *test
 	visibility.ApplyHiddenParameterMarks(dev)
 
 	if u, _ := dirDP.ForcedUsage(); u != hmenum.DataPointUsageIgnored {
-		t.Errorf("G-47: non-promoted DIRECTION ForcedUsage = %q, want ignored", u)
+		t.Errorf("non-promoted DIRECTION ForcedUsage = %q, want ignored", u)
 	}
 }
 

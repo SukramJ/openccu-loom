@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ccudata
 
@@ -17,10 +17,9 @@ import (
 // the snapshot's profiles/ directory, so a store can read them the same way
 // it read a local embed.
 //
-// It exists because the archives used to be duplicated: each profile store
-// carried its own copy of the same 65 files, which then aged independently
-// of the module. Reading through one filesystem keeps a single copy, and a
-// data refresh reaches every consumer at once.
+// The module's copy is the only one: a store that carried its own would age
+// independently of the module, while a data refresh reaches every reader of
+// this filesystem at once.
 //
 // The returned value satisfies [fs.ReadDirFS], which is what
 // [fs.ReadDir] needs to enumerate the catalogue without a directory walk.

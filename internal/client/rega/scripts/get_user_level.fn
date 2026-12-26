@@ -1,4 +1,6 @@
 !# openccu-loom — get_user_level
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: ##username## (CCU user name; the caller MUST sanitise this to a
 !#         safe character set before substitution — it is interpolated into
 !#         the script body)
@@ -6,9 +8,9 @@
 !#         0=None), or -1 when no such user exists.
 !#
 !# Reads the permission level of a CCU user object from the ID_USERS enum,
-!# the same UserLevel() the CCU WebUI uses to gate admin actions. Run with
-!# the daemon's privileged service session — enumerating ID_USERS requires
-!# admin rights, which the service account holds.
+!# the same UserLevel() the CCU WebUI uses to gate admin actions. It runs in
+!# the session of the account the daemon is configured with, not in one of
+!# the user being asked about.
 
 object oUser = dom.GetObject(ID_USERS).Get("##username##");
 if (oUser) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package custom
 
@@ -16,7 +16,7 @@ var (
 // unless they need an isolated instance (tests, alternate profile
 // sets).
 //
-// First call lazily registers every generated profile; subsequent
+// First call lazily registers every catalogued profile; subsequent
 // calls reuse the cached registry.
 func DefaultRegistry() *Registry {
 	defaultOnce.Do(func() {
@@ -27,17 +27,10 @@ func DefaultRegistry() *Registry {
 	return defaultRegistry
 }
 
-// registerDefaultBlacklist mirrors the per-module blacklist entries
-// Emitted by g.
-// `model/custom/climate.py:963 DeviceProfileRegistry.blacklist("HmIP-STHO")`).
-// The generator does not emit blacklist calls today, so the list is
-// kept here as a hand-curated extension. Closes gap
-// (`channel.group_no` drift on VCU4523900 / VCU8255833 caused
-// by openccu-loom still materialising a Climate custom DP for HmIP-STHO
-// While
-//
-// When a future
-// generator should pick it up; until then, append it below.
+// registerDefaultBlacklist names the models that get no custom data point
+// although a catalogued model name is a prefix of theirs. HmIP-STHO is an
+// outdoor sensor that the HmIP-STH thermostat entry would otherwise match
+// and turn into a Climate. The list is maintained by hand.
 func registerDefaultBlacklist(r *Registry) {
 	r.Blacklist(
 		// Climate

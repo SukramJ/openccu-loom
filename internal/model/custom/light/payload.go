@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package light
 
@@ -22,8 +22,8 @@ import (
 )
 
 // Compile-time guarantees that all top-level light types satisfy the
-// universal Source contract and the HA-Discovery payload builder
-// contract (ADR 0010). ADR-0007 step 5.
+// universal Source contract (ADR 0007) and the HA-Discovery payload builder
+// contract (ADR 0010).
 //
 // All types inherit ServiceRegistry from the *generic.Float chain:
 //
@@ -86,9 +86,8 @@ func (l *Light) Config() payload.ConfigPayload {
 // JSON-Schema shape: `state` carries "ON"/"OFF", `brightness` is the
 // integer 0..255 scaled from the CCU's 0..1 LEVEL float. Both keys are
 // always present so the schema_json parser never hits a missing key on
-// an unobserved channel — pre-observation state is "OFF".
-//
-// Mirrors HA's mqtt/light/schema_json.py expectations.
+// an unobserved channel — pre-observation state is "OFF". The reader is
+// homeassistant/components/mqtt/light/schema_json.py.
 func (l *Light) State() payload.StatePayload {
 	if l == nil {
 		return nil
@@ -373,9 +372,7 @@ func (l *Light) registerLightServices() {
 // light command means, shared by every plane that can send one: it backs
 // the `set_level` service method (the command_topic HA itself posts to)
 // and the REST / WebSocket / MQTT custom-DP invoke plane reaches the same
-// code through [payload.ServiceRegistry.Invoke]. Two copies of this
-// ladder used to exist and had drifted — the second one dropped colour,
-// colour temperature and effect on the floor.
+// code through [payload.ServiceRegistry.Invoke].
 //
 // `set_level` accepts several payload shapes, one object per user action:
 //
@@ -494,8 +491,8 @@ func (l *ColorLight) State() payload.StatePayload {
 	if hue, sat, ok := l.Color(); ok {
 		out.ColorMode = "hs"
 		// Color() reports HA-canonical 0..100 saturation (the wire 0..1
-		// fraction scaled by 100), matching the ColorHS contract and the
-		// reference stack's hs_color — emit verbatim.
+		// fraction scaled by 100), matching the ColorHS contract — emit
+		// verbatim.
 		out.Color = &payload.ColorHS{H: float64(hue), S: sat}
 	}
 	return out
@@ -505,8 +502,7 @@ func (l *ColorLight) State() payload.StatePayload {
 // of the base light service methods.
 func (l *ColorLight) registerColorLightServices() {
 	// set_color expects a JSON object {hue, saturation} in practice;
-	// "color" is the scalar-arg key for bare-scalar fallback (matching
-	// the original serviceMethodScalarArg table).
+	// "color" is the scalar-arg key for the bare-scalar fallback.
 	l.RegisterServiceWithArg("set_color", "color", func(ctx context.Context, params map[string]any, priority hmenum.CommandPriority) error {
 		hue, err := payload.ParamInt32(params, "hue")
 		if err != nil {
@@ -743,8 +739,7 @@ func (l *FixedColorLight) withSwitchOnAttributes(
 	if on, _ := l.commandedIsOn(); !on {
 		return nil
 	}
-	// A value that is already set is not written again, as the reference's
-	// state-change check suppresses it.
+	// A value that is already set is not written again.
 	if so.color != nil {
 		if current, ok := l.Color(); !ok || current != *so.color {
 			if err := l.SetColor(ctx, *so.color, priority); err != nil {
@@ -940,8 +935,8 @@ func (r *RGBWLight) Config() payload.ConfigPayload {
 //   - TunableWhite        → kelvin only, hs is dropped (color_mode "color_temp")
 //   - PWM / unknown       → no colour (color_mode "brightness")
 //
-// In RGBW mode both hs and kelvin are valid; we keep the more recent
-// reading and let HA pick one via color_mode.
+// In RGBW mode both hs and kelvin are valid; both are emitted, with
+// color_mode "hs".
 func (r *RGBWLight) State() payload.StatePayload {
 	if r == nil {
 		return nil
@@ -953,8 +948,7 @@ func (r *RGBWLight) State() payload.StatePayload {
 	out := &payload.RGBWLightState{LightState: base.LightState}
 	if r.colorTempCombined {
 		// HmIP-LSC: hs and colour temperature coexist; report the active axis
-		// (the inactive one carries an empty wire value). Mirrors the reference
-		// CustomDpIpRGBWColorTempLight.has_color_temperature.
+		// (the inactive one carries an empty wire value).
 		if r.colorTempKelvinActive() {
 			out.ColorMode = "color_temp"
 			if k, ok := r.Kelvin(); ok {
@@ -976,8 +970,8 @@ func (r *RGBWLight) State() payload.StatePayload {
 			out.ColorTempKelvin = &kv
 		}
 	case RGBWModeRGBW:
-		// hs already set by ColorLight; surface kelvin too so HA can
-		// switch color_mode dynamically when the user picks the white channel.
+		// The colour and its mode are ColorLight's; kelvin is reported beside
+		// them.
 		out.ColorMode = base.ColorMode
 		out.Color = base.Color
 		if k, ok := r.Kelvin(); ok {
@@ -1104,8 +1098,8 @@ func baseLightEntity(base hamodel.Entity) *lightEntity {
 // HADiscoveryEntity describes a plain dimmable or on/off Light on the shared
 // model.
 //
-// supported_color_modes follows the reference logic: "brightness" for a
-// dimmable light, "onoff" otherwise.
+// supported_color_modes is "brightness" for a dimmable light, "onoff"
+// otherwise.
 func (l *Light) HADiscoveryEntity() hamodel.Entity {
 	if l == nil {
 		return nil
@@ -1146,10 +1140,8 @@ func (l *ColorLight) HADiscoveryEntity() hamodel.Entity {
 		// state payload would never carry a colour.
 		return entity
 	}
-	// supported_color_modes is the whole declaration. This used to also set a
-	// bare `hs: true`, which Home Assistant's json light schema does not
-	// declare at all and therefore dropped on receipt; the picker was always
-	// driven by supported_color_modes alone.
+	// supported_color_modes is the whole declaration: it alone drives Home
+	// Assistant's colour picker, whose JSON light schema knows no `hs` key.
 	fields := entity.fields()
 	fields.SupportedColorModes = []string{"hs"}
 	entity.Fields = fields
@@ -1165,8 +1157,8 @@ func (l *ColorLight) HADiscoveryEntity() hamodel.Entity {
 //	min_mireds = 1_000_000 / MaxKelvin
 //	max_mireds = 1_000_000 / MinKelvin
 //
-// falling back to the reference constants _MIN_MIREDS=153 / _MAX_MIREDS=500
-// when a kelvin limit is zero or unknown.
+// falling back to 153 and 500 mireds, the range of the RF tunable-white
+// dimmers, when a kelvin limit is zero or unknown.
 func (l *ColorTempLight) HADiscoveryEntity() hamodel.Entity {
 	if l == nil {
 		return nil
@@ -1236,8 +1228,8 @@ func (l *EffectLight) HADiscoveryEntity() hamodel.Entity {
 	return entity
 }
 
-// HADiscoveryEntity describes a DRGDaliLight, which is a ColorTempLight and
-// carries no RGB, so HS is absent.
+// HADiscoveryEntity describes a DRGDaliLight as the ColorTempLight it
+// embeds: colour temperature is its one colour mode.
 func (l *DRGDaliLight) HADiscoveryEntity() hamodel.Entity {
 	if l == nil {
 		return nil
@@ -1263,10 +1255,8 @@ func (r *RGBWLight) HADiscoveryEntity() hamodel.Entity {
 
 	if r.colorTempCombined {
 		// HmIP-LSC: RGBW hardware without DEVICE_OPERATION_MODE advertises hs
-		// AND colour temperature at once; HA picks the active one via
-		// color_mode. Mirrors the reference CustomDpIpRGBWColorTempLight
-		// (_compute_capabilities sets hs_color and color_temperature both
-		// true).
+		// AND colour temperature at once; color_mode in the state names the
+		// active one.
 		fields.SupportedColorModes = []string{"color_temp", "hs"}
 		fields.ColorTempKelvin = new(true)
 		fields.MinKelvin = new(int(r.MinKelvin))

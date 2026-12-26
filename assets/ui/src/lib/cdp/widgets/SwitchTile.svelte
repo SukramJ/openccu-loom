@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CDP-aware switch tile. The simplest CDP shape: a single STATE
   parameter driven by turn_on / turn_off (toggle is composed

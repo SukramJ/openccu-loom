@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -138,11 +138,8 @@ type SecurityNotificationPayload struct {
 // SecuritySubscriber bridges the Security & Safety event bus onto the
 // WebSocket [*Hub].
 //
-// Like [AlarmPanelSubscriber] it binds to one daemon-level bus — the
-// domain aggregates across every central — so there is no per-central
-// fan-out. It exists because the domain's five events reached MQTT, the
-// webhook and the metrics collector but no WebSocket consumer, which
-// left every REST/WS client polling GET /security for a smoke alarm.
+// Like [AlarmPanelSubscriber] it binds to one daemon-level bus — the domain
+// aggregates across every central — so there is no per-central fan-out.
 type SecuritySubscriber struct {
 	bus    *events.Bus
 	hub    *Hub

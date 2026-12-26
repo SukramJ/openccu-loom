@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -291,16 +291,10 @@ func (p *SecurityMQTTPublisher) quiesce(ctx context.Context) error {
 	}
 }
 
-// publish hands one queued message to the [Bridge] publisher for its
-// kind.
-//
-// It used to reach past the bridge into the raw client. That made the
-// whole Security & Safety plane invisible to the bridge: its topics
-// never entered the retained-topic index, so no sweep and no retraction
-// could reach them, and its publishes were counted by neither
-// `messages_sent` nor `publish_errors` — the one plane whose entities
-// an operator cannot see failing was also the one plane whose publishes
-// no metric could see at all.
+// publish hands one queued message to the [Bridge] publisher for its kind.
+// Going through the bridge is what puts the topics into the retained-topic
+// index, where the sweeps and retractions find them, and the publishes into
+// `messages_sent` / `publish_errors`.
 func (p *SecurityMQTTPublisher) publish(ctx context.Context, m securityMsg) {
 	b := p.wiring.Bridge()
 	if b == nil {
@@ -370,19 +364,14 @@ func (b *Bridge) PublishSecurityEvent(ctx context.Context, topic string, val any
 // PublishSecurityAvailability publishes the plane's retained `online`
 // status item.
 //
-// QoS 1, not the state QoS. Availability is the one topic whose loss
-// cannot be repaired by the next publish: the plane writes it on a flip,
-// so a marker dropped at QoS 0 — which is what the state profile
-// resolves to in practice — leaves the entity in the state it last
-// carried until something flips it again. For the `offline` marker
-// written on shutdown, "something flips it again" is the next start, and
-// for a crash that suppresses the broker's last-will it is never: every
-// Security & Safety entity stays available, showing frozen values,
-// which is precisely the case this second availability source exists to
-// distinguish. [Bridge.PublishAvailability] and
-// [Bridge.PublishAlarmAvailability] already pin QoS 1 for the same
-// reason; the three availability topics of one daemon must not have
-// three different delivery guarantees.
+// QoS 1, not the state QoS. Availability is the one topic whose loss cannot
+// be repaired by the next publish: the plane writes it on a flip, so a marker
+// dropped at QoS 0 leaves the entity in the state it last carried until
+// something flips it again. For the `offline` marker written on shutdown that
+// is the next start; until then every Security & Safety entity would stay
+// available, showing frozen values, which is the case this second
+// availability source exists to distinguish. [Bridge.PublishAvailability] and
+// [Bridge.PublishAlarmAvailability] pin QoS 1 for the same reason.
 func (b *Bridge) PublishSecurityAvailability(ctx context.Context, topic string, online bool) error {
 	sent, err := b.publishOnline(ctx, topic, online)
 	if err != nil {
@@ -411,17 +400,13 @@ func (b *Bridge) RetractSecurityState(ctx context.Context, topic string) error {
 // queued — which is the alarm plane's policy, and the two planes of one
 // daemon must not disagree about what a full queue means.
 //
-// Dropping the oldest was the other way round and read as the safer
-// choice, because reconcile enqueues the per-class and per-zone states
-// last and losing those leaves the aggregate state disagreeing with the
-// classes it was folded from. It is not the safer choice, because not
-// every queued message is recoverable: a state is corrected by the next
-// reconcile, while a retraction has no next attempt — the class or zone
-// it evacuates is already out of the known-sets, so nothing will ever
-// enqueue it again and the retained topic stays on the broker for good,
-// feeding an entity for something that no longer exists. Reconcile
-// therefore enqueues its retractions first and the queue discards from
-// the end, so the messages at risk are the ones a later pass repairs.
+// Not every queued message is recoverable: a state is corrected by the next
+// reconcile, while a retraction has no next attempt — the class or zone it
+// evacuates is already out of the known-sets, so nothing will ever enqueue it
+// again and the retained topic stays on the broker for good, feeding an
+// entity for something that no longer exists. Reconcile therefore enqueues
+// its retractions first and the queue discards from the end, so the messages
+// at risk are the ones a later pass repairs.
 //
 // A drop is never silent: it is logged with the topic and counted in
 // `publish_errors`, because a message that never reaches the broker is
@@ -493,20 +478,11 @@ func (p *SecurityMQTTPublisher) onZoneChanged(hmevent.SecurityZoneChangedEvent) 
 // onFaultChanged republishes the retained half.
 //
 // It deliberately writes no event. The fault event topic has exactly one
-// producer — onNotification — because a consumer's event entity parses
-// one payload shape per topic, and this handler wrote a different one:
-// every raise and clear arrived twice, once as a ledger transition
-// (fault_id, open_count, no text) and once as a rendered report
-// (subject, message, sources, link, no id), so an automation reading
-// either field got it on half the messages.
-//
-// Nothing is lost by staying quiet. The ledger facts this used to carry
-// live in the retained `problem` attributes, which reconcile republishes
-// here with the full standing list, its ids, its count and its
-// acknowledgement flags.
-//
-// It also removes an acknowledgement announcing itself as `raised`,
-// which is what a consumer's automation would act on a second time.
+// producer — onNotification — because a consumer's event entity parses one
+// payload shape per topic. The ledger facts live in the retained `problem`
+// attributes, which reconcile republishes with the full standing list, its
+// ids, its count and its acknowledgement flags. An acknowledgement therefore
+// never announces itself as `raised`.
 func (p *SecurityMQTTPublisher) onFaultChanged(hmevent.SecurityFaultChangedEvent) {
 	p.markDomainReported()
 	p.signalReconcile()
@@ -514,12 +490,10 @@ func (p *SecurityMQTTPublisher) onFaultChanged(hmevent.SecurityFaultChangedEvent
 
 // onNotification publishes the rendered report.
 //
-// The duress policy is enforced here rather than at the source: the
-// domain renders the report either way, and each plane decides what it
-// is allowed to carry. A report the policy marks non-retainable is
-// still delivered on the event topic — it must reach a phone — but is
-// kept out of last_alarm, which would leave it readable on a screen an
-// attacker could reach long afterwards.
+// The duress policy is the domain's (see [SecuritySnapshotSource]). A report
+// the policy marks non-retainable is still delivered on the event topic — it
+// must reach a phone — but is kept out of last_alarm, which would leave it
+// readable on a screen an attacker could reach long afterwards.
 func (p *SecurityMQTTPublisher) onNotification(e hmevent.SecurityNotificationEvent) {
 	p.markDomainReported()
 	report := securityNotificationPayload(e)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package calculated tests internal subscribe helpers: composeUnsubs,
 // feedSink edge paths, and channelSubscribe nil-channel short-circuit.

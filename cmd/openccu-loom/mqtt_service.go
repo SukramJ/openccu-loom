@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -17,7 +17,7 @@ import (
 // EventBridge and HubMQTTPublisher are started early in the composition root
 // — BEFORE southbound hydration — because the boot-time initial snapshot of
 // retained CCU state must publish onto a live bridge (the PhaseEarly reason,
-// ADR 0047 §2). Their start also carries the mqttSup.OnConnect reconnect
+// ADR 0047 decision 2). Their start also carries the mqttSup.OnConnect reconnect
 // re-publish hooks. The broker supervisor (mqttSup) is genuinely shared
 // infrastructure with its own lifecycle and the config-watcher hot-reload
 // (Swap) path, so it stays in wireSharedInfrastructure; this Service owns the

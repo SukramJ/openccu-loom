@@ -51,6 +51,13 @@ contribution and every later one.
 8. **Notification.** You will tell the Owner if any representation above
    becomes inaccurate.
 
+Sections 1 to 4, 7 and 8 follow the Individual Contributor License
+Agreement of the Apache Software Foundation.
+
+The copyright line of the source files names the authors listed in
+[`AUTHORS`](./AUTHORS); a contributor adds the name they want to be known by
+in the pull request of their first contribution.
+
 How to agree: include the line `I have read and agree to CLA.md` in your
 first pull request's description. Every later pull request from the same
 account is covered. Contributions without the agreement are not merged.

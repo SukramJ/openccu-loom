@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package auth
 
@@ -14,7 +14,10 @@ import (
 
 type ctxKey string
 
-const keyIdentity ctxKey = "identity"
+const (
+	keyIdentity  ctxKey = "identity"
+	keySessionID ctxKey = "session-id"
+)
 
 // Middleware bundles Resolve and Require; construct via [NewMiddleware]
 // and wire both functions on the chi router.
@@ -152,6 +155,21 @@ func (m *Middleware) resolve(r *http.Request) (id Identity, ok, throttled, basic
 func IdentityFrom(ctx context.Context) (Identity, bool) {
 	id, ok := ctx.Value(keyIdentity).(Identity)
 	return id, ok
+}
+
+// SessionIDFrom returns the id of the session the request's identity was
+// resolved from. ok is false when it came from another credential, also when
+// the request carries a session cookie next to that.
+func SessionIDFrom(ctx context.Context) (sid string, ok bool) {
+	sid, ok = ctx.Value(keySessionID).(string)
+	return sid, ok
+}
+
+// ContextWithoutIdentity returns a copy of ctx that carries no identity, so
+// the resolvers can be asked about a request again. They leave a request
+// alone that already carries one.
+func ContextWithoutIdentity(ctx context.Context) context.Context {
+	return context.WithValue(ctx, keyIdentity, nil)
 }
 
 // ContextWithIdentity returns a copy of ctx with id attached under the

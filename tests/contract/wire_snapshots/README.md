@@ -9,10 +9,10 @@ This directory contains two independent snapshot layers:
 | Self-capture (regression lock) | `snapshots/` | Current Go implementation | Detect unintended changes to the wire encoding |
 | aiohomematic reference | `aiohomematic_reference/` | aiohomematic Python | Detect drift between Go and the reference implementation |
 
-**The reference layer is authoritative.** A green self-capture test
-combined with a red reference test means the Go implementation has
-a wire drift against aiohomematic that must be fixed in the production
-code — not by updating the reference snapshot.
+**For these setters the reference layer decides.** A green self-capture
+test combined with a red reference test means the Go implementation
+has a wire drift against the recorded aiohomematic calls; it is fixed in
+the production code, not by editing the reference snapshot.
 
 ## Self-capture snapshots (`snapshots/`)
 
@@ -48,9 +48,10 @@ test stays green.
 ## aiohomematic reference snapshots (`aiohomematic_reference/`)
 
 Files under `aiohomematic_reference/` are ground-truth records produced
-directly from the aiohomematic Python library. They capture what
-aiohomematic actually sends on the wire for each setter, making them
-the authoritative comparator for Go parity work.
+from the aiohomematic Python library. They hold the calls it makes for
+each setter; the `aiohomematic_version` field names the version.
+`ClimateIP__SetAway.json` is written by hand: the script does not
+generate it.
 
 ### Regenerate reference snapshots
 
@@ -71,32 +72,18 @@ make wire-compare
 go test -tags=wire_reference ./tests/contract/wire_snapshots/ -run TestReferenceCompare -v
 ```
 
-This test runs under the `wire_reference` build tag (excluded from
-`make test`) because it deliberately fails for every known drift until
-the production code is corrected.
+This test runs under the `wire_reference` build tag, so `make test` and
+`make contract` do not run it.
 
 **Do not skip or xfail failing cases in `reference_compare_test.go`.**
-The failing tests ARE the drift list. Fix the production code, then
+A failing case is the record of a drift. Fix the production code, then
 re-run.
 
-### Current drift status
+### Current status
 
-As of the initial reference snapshot generation, 11 of 17 covered
-setters have wire drifts against aiohomematic:
-
-| Setter | Drift class |
-|---|---|
-| DRGDaliLight/SetEffect | EFFECT sent as INT index; aiohomematic sends STRING |
-| RGBWLight/SetEffect | EFFECT sent as INT index; aiohomematic sends STRING |
-| RGBWLight/SetColor | 2 SetValues instead of 1 PutParamset (atomicity) |
-| ColorLight/SetColor | 2 SetValues instead of 1 PutParamset (atomicity) |
-| ClimateRF/SetProfile | 3 SetValues instead of 1 PutParamset (atomicity) |
-| Siren/TurnOff | Empty string instead of DP-default for alarm selection |
-| Siren/TurnOn | Missing DURATION in paramset |
-| SoundPlayer/PlaySound | Extra DURATION_UNIT/DURATION_VALUE in paramset |
-| Blind/SetCombined | Unconditional STOP; aiohomematic omits on first call |
-| Blind/SetTilt | Same STOP drift as SetCombined |
-| TextDisplay/WriteRows | 10 SetValues instead of per-row PutParamsets |
+Every case registered in `reference_compare_test.go` matches its
+reference file. `Hood__SetFanSpeed.json` has a reference file but no
+case in the test.
 
 ## How do I review a wire drift?
 
@@ -127,10 +114,8 @@ setters have wire drifts against aiohomematic:
   more complex backend surface (e.g. direct CCU JSON-RPC calls
   outside the Writer interface) are not covered here.
 
-- The Climate fixture covers the IP kind only. RF and SimpleRF
-  thermostats have a different wire shape for `SetMode` /
-  `SetProfile` and can be added as separate snapshot entries if
-  needed.
+- The climate setters are recorded for the IP and the RF kind, not for
+  SimpleRF thermostats.
 
 - Setter invocations that are suppressed by a state-change gate
   (e.g. `Switch.TurnOn` when the switch is already on) produce an

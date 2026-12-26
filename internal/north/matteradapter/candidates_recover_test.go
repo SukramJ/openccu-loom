@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package matteradapter_test
 
@@ -30,10 +30,10 @@ func (p *panickingCustomDP) Name() string {
 // structurally-broken device does not crash the whole exposable enumeration:
 // it is skipped, and every healthy device in the same batch still surfaces.
 //
-// Regression for a custom colour light whose LEVEL data point never
-// materialised (a nil embedded *generic.Float): its promoted Name() panicked
-// inside CollectCandidates, so GET /api/v1/matter/exposable returned 500 and
-// the Matter bridge came up with no bridged endpoints at all.
+// The device it stands for is a custom colour light whose LEVEL data point
+// never materialised: Name(), promoted from a nil embedded *generic.Float,
+// panics. Unrecovered inside CollectCandidates, that would take the whole
+// selection list with it.
 func TestCollectCandidates_SkipsPanickingDevice(t *testing.T) {
 	t.Parallel()
 

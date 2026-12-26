@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- diagnostic_reports keeps the CCU diagnostic reports (ADR 0098): one row
 -- per report, the full variant as JSON in body. The public variant is

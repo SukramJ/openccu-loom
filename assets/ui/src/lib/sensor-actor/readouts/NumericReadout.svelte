@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   NumericReadout — number value + unit, optional icon, optional age
   stamp + state-color tint. Used by AutoTile for both the headline

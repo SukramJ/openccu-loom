@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -56,9 +56,8 @@ type CentralAdminService interface {
 // Gating the routes instead would break them, so the row is narrowed and
 // the routes stay open.
 //
-// An absent identity means authentication is switched off entirely; there
-// is no viewer to distinguish from an admin then, so the full row is
-// returned.
+// Without an identity in ctx (no auth gate mounted) there is no viewer to
+// tell from an admin, and the full row is returned.
 //
 // password_env holds only the env-variable NAME (not a secret) and stays
 // visible for an admin so the operator can see which variable is
@@ -86,6 +85,7 @@ func maskCentralRow(ctx context.Context, row sqlite.CentralRow) sqlite.CentralRo
 		row.TLSInsecureSkipVerify = false
 		row.APITokenEnv = ""
 		row.APITokenPlain = ""
+		row.APITokenFile = ""
 		row.TLSFingerprint = ""
 	}
 	return row
@@ -98,20 +98,18 @@ func maskCentralRow(ctx context.Context, row sqlite.CentralRow) sqlite.CentralRo
 //
 // The distinction is load-bearing on the update path: [CentralAdminService.Put]
 // is an unconditional full-row upsert, and every field in [sqlite.CentralRow]
-// besides name/host/interfaces/enabled is optional per the published schema.
+// besides name/host/interfaces/enabled is optional for a client.
 // A client that only means to change one field — flip `enabled`, rotate
 // `username` — omits the rest, and those keys must decode to the value
 // already on disk, not the Go zero value. [UpdateCentral] uses the presence
 // set to overlay only the fields the payload actually carried onto the
 // stored row.
 //
-// password_plain carries one extra rule: GET masks the stored credential to
-// [maskSentinel] and never returns it in the clear, so a client following
-// the published schema has no way to echo the real password back. An
-// explicit `null` therefore means "unchanged" exactly like an absent key —
-// present["password_plain"] is false for both — matching the contract the
-// config section editor implements in [restoreMaskedSecrets]; only an
-// explicit empty string clears the password.
+// password_plain and api_token_plain carry one extra rule: GET masks the
+// stored credential to [maskSentinel], so a client cannot echo the real one
+// back. An explicit `null` therefore means "unchanged" exactly like an
+// absent key — present is false for both; only an explicit empty string
+// clears the credential.
 func decodeCentralRow(r *http.Request) (row sqlite.CentralRow, pairingID string, present map[string]bool, err error) {
 	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxRequestBodyBytes))
 	if err != nil {
@@ -293,7 +291,7 @@ func GetCentral(svc CentralAdminService) http.HandlerFunc {
 }
 
 // CreateCentral handles POST /admin/centrals. The request body is a
-// [sqlite.CentralRow] JSON object. Returns 201 on success.
+// [centralWriteRequest]. Returns 201 on success.
 func CreateCentral(svc CentralAdminService, rec audit.Recorder, onboarding CentralOnboarding) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req centralWriteRequest
@@ -370,7 +368,7 @@ func CreateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 }
 
 // UpdateCentral handles PUT /admin/centrals/{name}. Merges on omit: a
-// field the body never mentions keeps its stored value, except
+// field the body never mentions keeps its stored value, except `host`,
 // `enabled` and `interfaces`, which the body must always supply.
 // Returns 204 on success.
 func UpdateCentral(svc CentralAdminService, rec audit.Recorder, onboarding CentralOnboarding) http.HandlerFunc {
@@ -422,18 +420,15 @@ func UpdateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 				problem.New(problem.TypeValidation, r, "Missing interfaces", "interfaces must be supplied: it has no stored value to fall back to"))
 			return
 		}
-		// Every other field in sqlite.CentralRow is optional per the
-		// published schema, so a key the payload never mentioned must keep
-		// its stored value rather than decode to the Go zero value and
-		// disappear on this unconditional upsert — the same reasoning
-		// [decodeCentralRow] already documents for password_plain, applied
-		// to the whole row.
+		// Every other field is optional: a key the payload never mentioned
+		// must keep its stored value rather than disappear on this
+		// unconditional upsert (see [decodeCentralRow]).
 		existing, err := svc.Get(r.Context(), name)
 		if err != nil && !errors.Is(err, sqlite.ErrCentralNotFound) {
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Central lookup failed", err)
 			return
 		}
-		overlayOmittedCentralFields(&row, existing, present)
+		overlayOmittedCentralFields(&row, existing, present, pairingID != "")
 		if !takePairing(w, r, onboarding, pairingID, &row) {
 			return
 		}
@@ -465,12 +460,14 @@ func UpdateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 	}
 }
 
-// overlayOmittedCentralFields keeps the stored value of every optional field
+// overlayOmittedCentralFields keeps the stored value of the optional fields
 // the update payload did not carry — [CentralAdminService.Put] is an
 // unconditional upsert, so an omitted key would otherwise decode to the Go
 // zero value and disappear. The masked secrets follow their own rule: the
 // mask, an absent key and null all mean "unchanged" (see [decodeCentralRow]).
-func overlayOmittedCentralFields(row *sqlite.CentralRow, existing sqlite.CentralRow, present map[string]bool) {
+// pairing reports that the token of an approved pairing replaces the stored
+// credential.
+func overlayOmittedCentralFields(row *sqlite.CentralRow, existing sqlite.CentralRow, present map[string]bool, pairing bool) {
 	if !present["serial"] {
 		row.Serial = existing.Serial
 	}
@@ -510,8 +507,17 @@ func overlayOmittedCentralFields(row *sqlite.CentralRow, existing sqlite.Central
 	if !present["system_type"] {
 		row.SystemType = existing.SystemType
 	}
-	if !present["api_token_env"] {
+	// Where the token is read, the variable wins over the stored token and the
+	// file over both. A payload that supplies a token therefore moves the
+	// central off the variable, and one that supplies a token or names a new
+	// variable moves it off the file.
+	newToken := pairing || (row.APITokenPlain != "" && row.APITokenPlain != maskSentinel)
+	if !present["api_token_env"] && !newToken {
 		row.APITokenEnv = existing.APITokenEnv
+	}
+	newTokenSource := newToken || (row.APITokenEnv != "" && row.APITokenEnv != existing.APITokenEnv)
+	if !present["api_token_file"] && !newTokenSource {
+		row.APITokenFile = existing.APITokenFile
 	}
 	if !present["tls_fingerprint"] {
 		row.TLSFingerprint = existing.TLSFingerprint
@@ -571,6 +577,9 @@ func dropOtherSystemFields(row *sqlite.CentralRow, existing sqlite.CentralRow, p
 		}
 		if !present["api_token_env"] {
 			row.APITokenEnv = ""
+		}
+		if !present["api_token_file"] {
+			row.APITokenFile = ""
 		}
 	}
 	if !has.CertificatePin && !present["tls_fingerprint"] {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package builtins blank-imports every built-in custom data-point
 // sub-package so each package's `init()` block runs against the
@@ -12,7 +12,7 @@
 // always materialises custom data points.
 //
 // Tests that exercise the materializer end-to-end against the
-// generated profile registry can also blank-import this package; it
+// profile registry can also blank-import this package; it
 // is side-effect-only and exposes no symbols.
 package builtins
 

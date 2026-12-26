@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package journal is the domain facade over the alarm-journal store:
 // it stamps and serializes engine journal entries, persists them, and

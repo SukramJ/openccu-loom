@@ -1,16 +1,15 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
 -- Add CASE Authenticated Tags (CATs) column to matter_resumption.
 -- CATs are carried in the initiator's NOC subject and allow the
 -- responder to grant fabric-scoped privilege to a set of case-session
--- peers beyond the single NodeID. Per Matter Core Spec §4.13.2
--- and matter.js packages/protocol/src/session/case/ the CATs are
--- derived from the resumption context and must survive across
--- session restarts so resumed sessions can re-apply the same ACL.
+-- peers beyond the single NodeID. They must survive restarts so a
+-- resumed session re-applies the same ACL.
 --
--- Stored as JSON (e.g. [1099511627777, 2199023255554]) for portability;
--- NULL and '[]' are both treated as "no CATs" by the load path.
+-- Stored as a JSON array of numbers; '[]' means no CATs.
 ALTER TABLE matter_resumption
     ADD COLUMN case_authenticated_tags BLOB NOT NULL DEFAULT '[]';
 

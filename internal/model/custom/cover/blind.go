@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package cover
 
@@ -30,7 +30,7 @@ const (
 	BlindKindIP
 )
 
-// commandLockTimeout mirrors cover.py:37 — the maximum time a Blind
+// commandLockTimeout is the maximum time a Blind
 // command waits for an in-flight motion before proceeding without the
 // lock.
 const commandLockTimeout = 5 * time.Second
@@ -51,17 +51,14 @@ func tiltChanged(a, b float64) bool {
 // angle, 1.0 = fully open). Both axes can be commanded individually
 // or jointly via the device's COMBINED parameter.
 //
-// Mirrors `CustomDpBlind` (cover.py:284-551) and `CustomDpIpBlind`
-// (cover.py:553-581).
-//
 // Concurrency: Blind serialises every motion command through
 // [commandLock] (channel-based mutex with [commandLockTimeout]) —
 // when a second command arrives while a first one is still in flight,
 // the second waits up to 5 s for the first to complete. The lock
-// also detects the "currently moving" condition: if a non-zero
-// target is staged, the blind is sent a STOP first because the
-// actuator hardware ignores new coordinates while moving (mirrors
-// cover.py:539).
+// also covers the "currently moving" condition: while a write of the
+// axis the command does not name is unconfirmed, the blind is sent a
+// STOP first, because the actuator hardware ignores new coordinates
+// while moving.
 type Blind struct {
 	*Cover
 
@@ -232,9 +229,10 @@ func (b *Blind) SetGroupLevel2(dp custom.GroupLevelDataPoint) {
 // STOP before it accepts new coordinates.
 //
 // The held level itself comes from the written channel
-// ([Cover.writtenPosition]), not from the group channel: with virtual
-// channels the group level would overwrite the own channel. Only while
-// the own channel is unobserved does [Blind.Position] stand in. The own
+// ([Cover.writtenPosition]), not from the group channel: the group value
+// combines several virtual channels, and sending it back would change this
+// one. Only while the own channel is unobserved does [Blind.Position]
+// stand in. The own
 // channel's value already blends (highest priority first) an active
 // optimistic write, the
 // CCU-unconfirmed value [Blind.sendCombined] stages on every combined
@@ -279,9 +277,7 @@ func (b *Blind) tiltForCommand() (tilt float64, pending bool) {
 //
 // Always routes through [sendCombined] so the command-processing
 // lock and the "currently moving → STOP first" detection apply
-// Uniformly.
-// single dispatch point regardless of whether tilt is staged
-// (cover.py:495).
+// whether or not a tilt value is staged.
 func (b *Blind) SetPosition(ctx context.Context, target float64, priority hmenum.CommandPriority) error {
 	if !b.IsStateChangeArgs(StateChangeArgs{Position: &target}) {
 		return nil
@@ -308,11 +304,8 @@ func (b *Blind) SetTilt(ctx context.Context, target float64, priority hmenum.Com
 // acquireCommandLock blocks until the command-processing lock is
 // free or `commandLockTimeout` elapses. Returns a release closure
 // when acquired (must be deferred); returns nil + `false` when the
-// lock could not be acquired in time — the caller proceeds without
-// the lock and emits a warning in production code paths.
-//
-// — callers will start logging on the false case once the warn-channel
-// is wired.
+// lock could not be acquired in time. The callers then proceed without
+// the lock and do not report it.
 //
 //nolint:unparam // `acquired` is part of the public command-lock contract
 func (b *Blind) acquireCommandLock(ctx context.Context) (release func(), acquired bool) {
@@ -346,10 +339,8 @@ func (b *Blind) acquireCommandLock(ctx context.Context) (release func(), acquire
 // wasMoving reports that one of the two axes carried a CCU-unconfirmed
 // write the caller did not command itself, i.e. the blind is still moving
 // towards a coordinate nobody asked to change. Blind actuators ignore new
-// coordinates while in motion, so those are stopped first — mirroring
-// cover.py:538-540, where STOP fires exactly when the axis fell back to
-// `_target_level` / `_target_tilt_level` rather than to the observed
-// group level. A command that names both axes never stops.
+// coordinates while in motion, so those are stopped first. A command that
+// names both axes never stops.
 func (b *Blind) sendCombined(ctx context.Context, level, tilt float64, wasMoving bool, priority hmenum.CommandPriority) error {
 	// The [0, 1] bound is the one custom.Position defines; restating it
 	// here would be a second copy of the same rule.
@@ -437,7 +428,7 @@ func (b *Blind) SetCombined(ctx context.Context, level, tilt float64, priority h
 	level = custom.NewPosition(level).Level()
 	tilt = custom.NewPosition(tilt).Level()
 	// Both axes are named, so neither falls back to a pending target and
-	// the STOP guard never fires (cover.py:513-535).
+	// the STOP guard never fires.
 	return b.sendCombined(ctx, level, tilt, false, priority)
 }
 
@@ -537,8 +528,6 @@ func (b *Blind) IsStateChange(targetLevel, targetTilt float64) bool {
 // args would amount to a position-axis or tilt-axis change. Blinds
 // recognise all parent Cover axes plus the tilt-specific
 // TiltOpen / TiltClose / TiltPosition.
-//
-// Mirrors `CustomDpBlind.is_state_change(**kwargs)` (cover.py:381-390).
 func (b *Blind) IsStateChangeArgs(args StateChangeArgs) bool {
 	if b.Cover.IsStateChangeArgs(args) {
 		return true
@@ -550,9 +539,8 @@ func (b *Blind) IsStateChangeArgs(args StateChangeArgs) bool {
 	if !wantsTilt {
 		return false
 	}
-	// Dropped only when the written channel and the reported tilt (the
-	// group channel when it is used) both show the target, as the position
-	// axis in [Cover.IsStateChangeArgs].
+	// The written channel and the reported tilt are both compared, for the
+	// reason given for the position axis in [Cover.IsStateChangeArgs].
 	written, observed := b.CurrentChannelTiltPosition()
 	if !observed {
 		return true

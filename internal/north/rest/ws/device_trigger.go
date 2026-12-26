@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -78,11 +78,6 @@ func (s *DeviceTriggerSubscriber) Start() {
 // StartCentral attaches this subscriber to a single central's event bus and
 // returns the unwire (nil when there was nothing to attach). It is the
 // observer the registry runs per central.
-//
-// Start used to walk the registry as it stood at boot, so pressing a
-// button on a device of a central adopted at runtime published a
-// DeviceTriggerEvent nobody consumed: no `device.trigger` frame was ever
-// emitted, and every client keying on it stayed silent until a restart.
 func (s *DeviceTriggerSubscriber) StartCentral(u *central.Unit) func() {
 	if s == nil || s.reg == nil || s.hub == nil || u == nil {
 		return nil

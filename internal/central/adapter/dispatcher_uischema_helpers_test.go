@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // dispatcher_uischema_helpers_test.go covers pure helpers in
 // custom_dp_dispatcher.go (extractRow, paramString, paramStringOptional)

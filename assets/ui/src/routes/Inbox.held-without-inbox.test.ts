@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 //
 // A system without a CCU inbox (openccu-lite) never offers the hub.inbox
@@ -20,6 +23,10 @@ const { mockListInbox, mockAcceptInboxDevice } = vi.hoisted(() => ({
 const LITE = vi.hoisted(() => ({
   name: "lite",
   features: { "hub.inbox": { available: false, reason: "unsupported" } },
+}));
+
+vi.mock("$lib/stores/auth.svelte", () => ({
+  authStore: { identity: { role: "admin" } },
 }));
 
 vi.mock("$lib/stores/centrals.svelte", () => ({

@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
@@ -5,8 +7,7 @@
 -- older serialisation pipeline can be detected and wiped on boot.
 -- Existing rows default to 0 (pre-versioning); the daemon's
 -- WipeOutdatedSections helper removes them on first start with a
--- schema_version mismatch, falling back to defaults so the operator
--- re-saves via the SPA.
+-- schema_version mismatch, and the operator re-saves via the SPA.
 ALTER TABLE config_sections ADD COLUMN schema_version INTEGER NOT NULL DEFAULT 0;
 
 -- +goose StatementEnd

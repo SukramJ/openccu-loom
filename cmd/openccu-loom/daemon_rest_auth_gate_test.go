@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -60,7 +60,7 @@ func TestWireRESTHonoursAuthSchemeGates(t *testing.T) {
 				t.Fatalf("seed user: %v", perr)
 			}
 			sqTokens := sqlitestore.NewTokenStore(db)
-			if _, perr := sqTokens.Import(ctx, secret, "test-token", auth.RoleAdmin); perr != nil {
+			if _, perr := sqTokens.SeedFromConfig(ctx, map[string]string{secret: "admin"}, "test-token"); perr != nil {
 				t.Fatalf("seed token: %v", perr)
 			}
 

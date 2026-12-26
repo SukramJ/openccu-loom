@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Skip-path tests for the central-scheduler jobs: each refresh slot
 // (firmware, client-data, program, sysvar) must be a no-op when its

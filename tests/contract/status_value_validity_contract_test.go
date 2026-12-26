@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // status_value_validity_contract_test.go locks the invariant that the
 // north-bound `available` flag is gated on the full IsValid() chain:
 // refreshed + STATUS valid + value type ok + value in range.
 //
-// STATUS validity follows reference parity (issues #2630 and #2634):
+// STATUS validity follows reference parity:
 // NORMAL and UNKNOWN are both treated as valid for ALL parameters.
 // There is no measured-vs-control discriminator.
 //
-// The spurious 0.0/0°C reading after a CCU restart (issue #3228) is
+// The spurious 0.0/0°C reading after a CCU restart is
 // prevented at the seed-script source
 // (internal/client/rega/scripts/fetch_all_device_data.fn), which skips
 // empty numeric values instead of coercing them to "0". The status gate
@@ -32,7 +32,7 @@ import (
 )
 
 // TestStatusValidityContract_ControlLevelUnknownStaysValid guards the
-// general UNKNOWN rule (reference issue #2630): any data point with
+// general UNKNOWN rule: any data point with
 // STATUS=UNKNOWN must remain valid and north-bound available. The
 // actuator position is real even when the CCU init-phase placeholder
 // status has not yet resolved to NORMAL.
@@ -52,7 +52,7 @@ func TestStatusValidityContract_ControlLevelUnknownStaysValid(t *testing.T) {
 	dp.UpdateStatus(hmenum.ParameterStatusUnknown)
 
 	if !dp.IsStatusValid() {
-		t.Fatalf("LEVEL + STATUS=UNKNOWN: IsStatusValid() = false; want true (#2630 regression)")
+		t.Fatalf("LEVEL + STATUS=UNKNOWN: IsStatusValid() = false; want true")
 	}
 
 	st, ok := dp.State().(*payload.GenericDataPointState)
@@ -60,7 +60,7 @@ func TestStatusValidityContract_ControlLevelUnknownStaysValid(t *testing.T) {
 		t.Fatalf("State() did not return *payload.GenericDataPointState")
 	}
 	if !st.Available {
-		t.Fatalf("LEVEL + STATUS=UNKNOWN: st.Available = false; want true (#2630 regression)")
+		t.Fatalf("LEVEL + STATUS=UNKNOWN: st.Available = false; want true")
 	}
 }
 
@@ -96,8 +96,8 @@ func TestStatusValidityContract_MeasuredTemperatureNormalIsValid(t *testing.T) {
 
 // TestStatusValidityContract_MeasuredTemperatureUnknownStaysValid asserts
 // that ACTUAL_TEMPERATURE + STATUS=UNKNOWN is valid and available. This is
-// reference parity (#2630): UNKNOWN is valid for all parameters. The
-// spurious 0.0 after a CCU restart (#3228) is prevented at the seed script
+// reference parity: UNKNOWN is valid for all parameters. The
+// spurious 0.0 after a CCU restart is prevented at the seed script
 // (fetch_all_device_data.fn), not by the status gate — so the status gate
 // must NOT suppress an UNKNOWN-status temperature value.
 func TestStatusValidityContract_MeasuredTemperatureUnknownStaysValid(t *testing.T) {

@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from shadcn-svelte, Copyright 2023 Hunter Johnston, 2023 CokaKoala, 2023 shadcn, MIT.
+
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { host } from "$lib/host/host";
 
 /**
- * Tailwind class composition helper — pattern lifted from shadcn.
+ * Tailwind class composition helper, the `cn` of shadcn/ui and shadcn-svelte.
  * Allows conditional classes with `clsx` and resolves conflicts
  * (e.g. `bg-red-500 bg-blue-500` → `bg-blue-500`) via tailwind-merge.
  */
@@ -11,15 +14,6 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
-/**
- * Build a case-insensitive text predicate over a free-text search term.
- *
- * When the term is a valid regular expression it matches by regex, which
- * lets power users search device lists by patterns like `BidCos-RF\.MEQ`
- * or `MEQ|HEQ`. An invalid pattern (e.g. an unbalanced paren mid-typing)
- * falls back to a plain case-insensitive substring match, so the input is
- * never "broken" while it is being typed. An empty term matches everything.
- */
 /**
  * Read a string from the host's storage (localStorage in the SPA), returning `fallback` when the key is
  * absent or storage is unavailable. Pair with {@link saveLS} to persist a
@@ -42,6 +36,15 @@ export function saveLS(key: string, value: string): void {
   }
 }
 
+/**
+ * Build a case-insensitive text predicate over a free-text search term.
+ *
+ * A text matches when it contains the term literally or, where the term is a
+ * valid regular expression, when that expression matches; so a device list
+ * can be searched by patterns like `BidCos-RF\.MEQ` or `MEQ|HEQ`. An invalid
+ * pattern (e.g. an unbalanced paren mid-typing) leaves the literal match
+ * alone. An empty term matches everything.
+ */
 export function makeTextMatcher(term: string): (text: string) => boolean {
   const q = term.trim();
   if (!q) return () => true;

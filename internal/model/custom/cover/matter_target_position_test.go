@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package cover
 
@@ -153,7 +153,7 @@ func (failingWriter) SetValue(context.Context, string, hmenum.Parameter, any, hm
 // is the behavioural core: TargetPositionLiftPercent100ths (0x000B) is
 // the commanded destination the server stores before it calls the
 // Mover, distinct from CurrentPositionLiftPercent100ths (0x000E) — the
-// position the CCU confirmed (WindowCoveringServer.ts:578 sets the
+// position the CCU confirmed (WindowCoveringServer.ts:580 sets the
 // target on GoToLiftPercentage; :142 is the mirror-when-unset default).
 //
 // The server learns the position only from confirmed LEVEL reports: the
@@ -327,13 +327,12 @@ func TestCoverTargetPosition_DeferredWriteFailureKeepsCommandedTarget(t *testing
 	})
 }
 
-// TestBlindTargetPosition_GoToLiftAndTilt_TrackAxesIndependently is the
-// clearest demonstration of the fix: [Blind.SetPosition] / [Blind.SetTilt]
-// write LEVEL/LEVEL_2 through [Blind.sendCombined], which never touches
-// the underlying data points' optimistic-write machinery. So unlike plain
-// Cover, a Blind's CurrentPosition genuinely stays put the instant a
-// GoTo*Percentage invoke returns — Target and Current diverge without any
-// extra CCU echo required.
+// TestBlindTargetPosition_GoToLiftAndTilt_TrackAxesIndependently covers
+// both axes of a Blind. [Blind.SetPosition] / [Blind.SetTilt] write
+// LEVEL/LEVEL_2 through [Blind.sendCombined], which never touches the
+// underlying data points' optimistic-write machinery. As with a plain Cover,
+// CurrentPosition stays at the last confirmed value when a GoTo*Percentage
+// invoke returns, and each axis carries its own Target.
 func TestBlindTargetPosition_GoToLiftAndTilt_TrackAxesIndependently(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

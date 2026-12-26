@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package middleware
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -14,13 +15,13 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
 
-// IdempotencyTTL is how long a cached response stays fresh. Spec §16.2
-// pins this at 5 minutes.
+// IdempotencyTTL is how long a cached response stays fresh. The
+// IdempotencyKey parameter of assets/openapi.yaml states the 5 minutes.
 const IdempotencyTTL = 5 * time.Minute
 
 const (
 	// idempotencyCacheCap bounds the number of live cache slots. The key
-	// is `METHOD path subject Idempotency-Key` and the header value is
+	// is `METHOD path query subject Idempotency-Key` and the header value is
 	// client-chosen, so a caller minting a fresh UUID per request would
 	// otherwise add one full cached response body per request for the
 	// lifetime of the process. The TTL alone governs replay freshness,
@@ -39,15 +40,17 @@ const (
 	idempotencyBodyLimit = 64 << 10
 )
 
-// Idempotency caches the last response per (method + path + resolved
-// identity + Idempotency-Key) tuple. Only mutating methods are
-// cached; GET falls through.
+// Idempotency caches the last response per (method + path + query +
+// resolved identity + Idempotency-Key) tuple. Only mutating methods are
+// cached; GET falls through. The query counts because it can name the
+// target, `?central=` above all; it is compared as sent, so another order
+// of its parameters is another request.
 //
 // The identity is folded into the cache key because the
 // Idempotency-Key header value is caller-chosen and not guaranteed
 // unique across users: without the identity component, two different
 // users issuing the same method+path+key would replay each other's
-// cached response. [Router.NewRouter] mounts this middleware after
+// cached response. NewRouter (internal/north/rest) mounts this after
 // AuthResolve so [auth.IdentityFrom] can resolve the caller before
 // the key is computed.
 //
@@ -80,7 +83,7 @@ func idempotencyMiddleware(cache *idempotencyCache) func(http.Handler) http.Hand
 				next.ServeHTTP(w, r)
 				return
 			}
-			id := cacheKey(r.Method, r.URL.Path, identitySubject(r), key)
+			id := cacheKey(r.Method, r.URL.Path, r.URL.RawQuery, identitySubject(r), key)
 			entry, state := cache.reserve(id)
 			switch state {
 			case cacheStateHit:
@@ -152,8 +155,10 @@ func isMutating(method string) bool {
 	return false
 }
 
-func cacheKey(method, path, subject, key string) string {
-	return method + " " + path + " " + subject + " " + key
+// cacheKey joins the parts of a slot key. Each is quoted, because a path, a
+// user name and the header value may all contain the separator.
+func cacheKey(method, path, query, subject, key string) string {
+	return fmt.Sprintf("%q %q %q %q %q", method, path, query, subject, key)
 }
 
 type idempotentEntry struct {
@@ -251,9 +256,10 @@ func (c *idempotencyCache) sweepLocked(now time.Time) {
 // is empty on the anonymous mutating routes — the login POST above all — so a stored
 // Set-Cookie would be replayed verbatim to whoever presents the same key
 // next — handing out a live session. Re-running the login is the correct
-// answer to that retry.
+// answer to that retry. The same goes for a credential in the body, which the
+// handler marks with Cache-Control: no-store — the pairing ask's poll secret.
 func (c *idempotencyCache) complete(id string, e idempotentEntry) {
-	if !isReplayableStatus(e.status) || len(e.body) > idempotencyBodyLimit || carriesCredential(e.header) {
+	if !isReplayableStatus(e.status) || len(e.body) > idempotencyBodyLimit || carriesCredential(e.header) || forbidsStorage(e.header) {
 		c.release(id)
 		return
 	}
@@ -281,6 +287,19 @@ func isReplayableStatus(status int) bool {
 // caller the first caller's credential.
 func carriesCredential(h http.Header) bool {
 	return len(h.Values("Set-Cookie")) > 0
+}
+
+// forbidsStorage reports whether the handler marked its response as not to be
+// kept by any cache. This table is one.
+func forbidsStorage(h http.Header) bool {
+	for _, v := range h.Values("Cache-Control") {
+		for directive := range strings.SplitSeq(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(directive), "no-store") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // release drops a pending reservation without recording a result —
@@ -315,8 +334,12 @@ func (r *recorder) WriteHeader(status int) {
 	r.ResponseWriter.WriteHeader(status)
 }
 
+// Write passes p on and keeps at most one byte more than a slot may retain:
+// enough for complete to see that the response is too large to replay.
 func (r *recorder) Write(p []byte) (int, error) {
-	r.body.Write(p)
+	if room := idempotencyBodyLimit + 1 - r.body.Len(); room > 0 {
+		r.body.Write(p[:min(room, len(p))])
+	}
 	return r.ResponseWriter.Write(p)
 }
 

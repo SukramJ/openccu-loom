@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build e2e
 
@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -616,21 +617,26 @@ func waitForHealth(t *testing.T, restAddr string, deadline time.Duration, exited
 	defer expire.Stop()
 
 	hc := &http.Client{Timeout: 1 * time.Second}
+	var last string
 	for {
 		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, url, http.NoBody)
 		// Health is mounted unauthenticated; no auth header needed.
 		resp, err := hc.Do(req)
-		if err == nil {
+		if err != nil {
+			last = err.Error()
+		} else {
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
 				return nil
 			}
+			last = fmt.Sprintf("%s %s", resp.Status, body)
 		}
 		select {
 		case <-tick.C:
 			continue
 		case <-expire.C:
-			return errors.New("startup deadline elapsed")
+			return fmt.Errorf("startup deadline elapsed; last answer of %s: %s", url, last)
 		case <-exited:
 			return errors.New("daemon exited before becoming healthy")
 		}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -147,7 +147,7 @@ func TestEventBridgeSlowBrokerOverflowDropsAndCounts(t *testing.T) {
 	}
 }
 
-// TestEventBridgeStartIsIdempotent pins the finding-4 fix: a second Start must
+// TestEventBridgeStartIsIdempotent pins that a second Start does
 // not double-subscribe. It asserts both the handler count on the bus and that a
 // single value change produces a single MQTT fan-out (not two).
 func TestEventBridgeStartIsIdempotent(t *testing.T) {

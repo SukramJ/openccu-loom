@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // cover_functions_test.go — unit tests for internal helpers and unexported
 // functions across cover.go, blind.go, garage.go, payload.go, topology.go,
@@ -940,7 +940,7 @@ func TestCoverTypeFor(t *testing.T) {
 
 // TestCoverEndProductTypeFor pins the variant → EndProductType mapping.
 // EndProductType uses its own enum (matter.js
-// window-covering-cluster.element.ts:166-192) — it must never reuse
+// window-covering-cluster.element.ts) — it must never reuse
 // the TypeEnum code the same variant maps to in coverTypeFor.
 func TestCoverEndProductTypeFor(t *testing.T) {
 	cases := []struct {

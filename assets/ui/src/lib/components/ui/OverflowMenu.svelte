@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // A "⋯" button that opens a short list of secondary actions — the place
   // for what a toolbar needs reachable but not in view (export, import).

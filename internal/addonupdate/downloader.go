@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package addonupdate
 
@@ -25,9 +25,9 @@ import (
 const DefaultStagePath = "/usr/local/tmp/new_addon.tar.gz"
 
 // maxDownloadBytes bounds both the add-on tarball and checksums.txt
-// downloads. The real tarball bundles three architectures' binaries
-// plus the embedded SPA; this ceiling is generous but finite so a
-// misbehaving or compromised endpoint cannot exhaust disk.
+// downloads. The real tarball bundles the binaries of both architectures
+// (arm64, amd64), each with the embedded SPA; this ceiling is generous but
+// finite so a misbehaving or compromised endpoint cannot exhaust disk.
 const maxDownloadBytes = 512 << 20 // 512 MiB
 
 // Sentinel errors surfaced by [Downloader.DownloadAndStage].
@@ -89,7 +89,7 @@ func (d *Downloader) stagePath() string {
 // to the stage path, verifies its SHA256, and only then renames it
 // onto StagePath. A failure at any step (network, missing checksum
 // line, mismatch) leaves the stage path untouched — verify-before-move
-// is the atomicity guarantee ADR 0057's consequence #1 documents.
+// is the atomicity guarantee ADR 0057 names under Consequences.
 func (d *Downloader) DownloadAndStage(ctx context.Context, info ReleaseInfo) error {
 	sum, err := d.fetchChecksum(ctx, info)
 	if err != nil {

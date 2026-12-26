@@ -253,7 +253,7 @@ on central B.
 What the per-central key does buy: each central owns its own list, so
 the SPA edits one at a time and the audit trail names which list changed,
 and removing a central withdraws its patterns from the union
-(`DeleteForCentral`). Making the effect per-central as well would mean a
+(`sqlite.DeleteCentralState`). Making the effect per-central as well would mean a
 per-central decider rather than the shared one, which is an
 architectural change and would silently narrow every un-ignore rule an
 operator has already saved — not a documentation fix.

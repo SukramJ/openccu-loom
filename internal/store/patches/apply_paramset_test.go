@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for ChannelNo field scoping, ApplyParamset behaviour,
 // device-type pre-filter, and built-in HM-CC-VG-1 patch correctness.
@@ -182,12 +182,12 @@ func TestBuiltInHMCCVG1Patch(t *testing.T) {
 		t.Fatal("HM-CC-VG-1 patch must fire")
 	}
 	pd := ps["SET_TEMPERATURE"]
-	// The bounds the CCU declares for the group — groupdefinitions.xml:504.
-	if string(pd.Min) != "5.0" {
-		t.Fatalf("MIN=%s want 5.0", pd.Min)
+	// The bounds the CCU declares for the group — groupdefinitions.xml:504-505.
+	if string(pd.Min) != "4.5" {
+		t.Fatalf("MIN=%s want 4.5", pd.Min)
 	}
-	if string(pd.Max) != "30.0" {
-		t.Fatalf("MAX=%s want 30.0", pd.Max)
+	if string(pd.Max) != "30.5" {
+		t.Fatalf("MAX=%s want 30.5", pd.Max)
 	}
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -68,25 +68,23 @@ type ccuFeatureInput struct {
 }
 
 // ccuFeatures is what a CCU offers: everything the daemon has always done
-// against one, so no CCU code path consults a feature it would find absent.
-// A few keys are not unconditional. Rooms and functions are flat on a CCU, so
+// against one, so no CCU code path consults a feature it would find absent. A
+// few keys are not unconditional. Rooms and functions are flat on a CCU, so
 // nested taxonomy nodes are not supported. Recovery mode, the system backup
-// and the system update exist on OpenCCU firmware only: get_backend_info
-// classifies anything that is not a stock CCU or debmatic as "OpenCCU", and
-// an empty model means the product is not resolved yet, which must read as
-// "not offered" rather than "offered". The backup is created by the
-// create_backup_start script, which runs the createBackup.sh that OpenCCU
-// ships; restoring is withheld together with it, so a system is never
-// offered half of the function. The update check and install run the
-// checkFirmwareUpdate.sh that only OpenCCU ships
-// (trigger_firmware_update.fn); on the Home Assistant app the Supervisor
-// installs updates, so the install is not offered there. Pushed system
-// variable values depend on the CCU's ValueChange methods, which only a
-// probe reveals: on OpenCCU with the listener switched on, the set leaves
-// the key open (not ready) for its probe result
+// and the system update are offered on OpenCCU firmware only:
+// get_backend_info classifies anything that is not a stock CCU or debmatic as
+// "OpenCCU", and an empty model means the product is not resolved yet, which
+// must read as "not offered" rather than "offered". Restoring is withheld
+// together with the backup, so a system is never offered half of the
+// function. The update check and install run the checkFirmwareUpdate.sh that
+// only OpenCCU ships (trigger_firmware_update.fn); on the Home Assistant app
+// the Supervisor installs updates, so the install is not offered there.
+// Pushed system variable values depend on the CCU's ValueChange methods,
+// which only a probe reveals: on OpenCCU with the listener switched on, the
+// set leaves the key open (not ready) for its probe result
 // ([central.Unit.RecordFeatureProbe]); with the listener off it is not
-// configured, and on a stock CCU it is withheld with the other
-// OpenCCU-only keys.
+// configured, and on a stock CCU it is withheld with the other OpenCCU-only
+// keys.
 func ccuFeatures(in ccuFeatureInput) central.Features {
 	states := make(map[hmenum.Feature]central.FeatureState, len(hmenum.AllFeatures()))
 	for _, k := range hmenum.AllFeatures() {
@@ -241,11 +239,10 @@ func (t *ccuTransports) JSONCaller() backends.Caller {
 
 // ConfigureBackend implements [InterfaceTransports].
 func (t *ccuTransports) ConfigureBackend(unit *central.Unit, _ hmenum.Interface, b backends.Operations) {
-	// Wire the ReGa script runner and the plain-HTTP transport into the CCU
-	// backend so the operations that need them (CreateBackupAndDownload and
-	// the group editor) are reachable in production. Both setters are no-ops
-	// on non-CCU backends; the type assertion ensures we only call them when
-	// the concrete type is *backends.CcuBackend.
+	// Wire the ReGa script runner (the operations that run a ReGa script) and
+	// the plain-HTTP transport (CreateBackupAndDownload and the group editor)
+	// into the CCU backend. Only [backends.CcuBackend] has the two setters,
+	// hence the type assertion.
 	if ccuBackend, ok := b.(*backends.CcuBackend); ok {
 		if t.runner != nil {
 			ccuBackend.SetScriptRunner(t.runner)
@@ -296,10 +293,10 @@ func (t *ccuTransports) ConfigureBackend(unit *central.Unit, _ hmenum.Interface,
 			}
 			return dispatchRename(ctx, renameBackend, address, iseID, name)
 		})
-		// A device rename that carries its channels resolves the whole set
-		// in one Device.listAllDetail instead of one listing per address —
-		// the CCU has no address→ise-id method, so every resolve fetches
-		// the complete inventory.
+		// A device rename that carries its channels resolves the whole set in
+		// one Device.listAllDetail instead of one listing per address: this
+		// path looks an ise id up in the complete inventory, so every single
+		// resolve would fetch it again.
 		unit.SetRenameDeviceBatchFn(func(ctx context.Context, rename central.DeviceRename) error {
 			addresses := make([]string, 0, len(rename.Channels)+1)
 			addresses = append(addresses, rename.Device.Address)
@@ -384,15 +381,14 @@ func decodeFetchAllDeviceData(values map[string]json.RawMessage) map[string]map[
 		if err := json.Unmarshal(raw, &v); err != nil {
 			continue
 		}
-		// String-valued data points are wrapped in UriEncode() by the
-		// script (fetch_all_device_data.fn) so an embedded quote or
-		// control character cannot break the surrounding JSON envelope —
-		// only booleans and numbers are emitted unencoded. That encoding
-		// survives json.Unmarshal untouched (it is just the string's
-		// content), so a string value must be decoded here the same way
-		// the key already is above; skipping it left values such as an
-		// IP_ADDRESS data point's "192.0.2.40" seeded into the model as
-		// the literal "172%2E18%2E4%2E40".
+		// String-valued data points are wrapped in UriEncode() by the script
+		// (fetch_all_device_data.fn) so an embedded quote or control
+		// character cannot break the surrounding JSON envelope; only booleans
+		// and numbers are emitted unencoded. That encoding survives
+		// json.Unmarshal untouched (it is just the string's content), so a
+		// string value must be decoded here the same way the key already is
+		// above. Undecoded, an IP_ADDRESS data point's "192.0.2.40" would be
+		// seeded into the model as the literal "192%2E0%2E2%2E40".
 		//
 		// Decoding goes through the package's canonical ReGa decoder, not a
 		// bare unescape: the CCU emits ISO-8859-1, so "Sp%FCle" unescapes to

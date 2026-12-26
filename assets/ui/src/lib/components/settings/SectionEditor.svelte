@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, ApiError } from "$lib/api/client";
@@ -202,7 +204,7 @@
 
   // humanize turns a snake_case identifier into a readable label.
   // `broker_url` → "Broker URL", `tls_insecure_skip_verify` → "TLS
-  // insecure skip verify". Acronyms are upper-cased on word
+  // Insecure Skip Verify". Acronyms are upper-cased on word
   // boundaries when they live in a tiny built-in list — everything
   // else just capitalises the first letter so the daemon does not
   // need to ship a translation row per config field.
@@ -241,9 +243,9 @@
 
   // secretEnvName maps a secret-class field path to the canonical
   // environment-variable name the daemon resolves at runtime.
-  // Returns "" when no env override is supported for the field;
-  // mirrors internal/configstore/store.go::resolveEnvSecrets and
-  // the per-central password_env path on centrals[].
+  // Returns "" when no env override is supported for the field; the
+  // two names are those of resolveEnvSecrets in
+  // internal/configstore/store.go.
   function secretEnvName(path: string): string {
     switch (path) {
       case "north.mqtt.password":
@@ -449,9 +451,9 @@
     ];
   }
 
-  // Go duration helpers — mirror time.ParseDuration / String().
-  // Accepts ns, us, µs, ms, s, m, h. Returns int (nanoseconds);
-  // throws on parse failure so the caller can surface the error.
+  // Reads an unsigned Go duration ("1h30m", "250ms") with the units ns,
+  // us, µs, ms, s, m and h. Returns nanoseconds; throws on parse failure
+  // so the caller can surface the error.
   function parseDurationString(s: string): number {
     const trimmed = s.trim();
     if (trimmed === "" || trimmed === "0") return 0;
@@ -473,8 +475,8 @@
     return Math.round(total);
   }
 
-  // Inverse of parseDurationString — produces the most compact
-  // human form, mirroring Go's Duration.String().
+  // Renders nanoseconds as a whole number of the largest unit that
+  // divides them ("90s", not "1m30s"); 0 renders empty.
   function formatDuration(ns: number): string {
     if (!ns || !Number.isFinite(ns)) return "";
     let n = Math.abs(ns);

@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { describe, it, expect } from "vitest";
-import { parseSBOM, searchRows } from "./sbom";
+import { parseSBOM } from "./sbom";
 
 describe("parseSBOM", () => {
   it("parses a realistic small CycloneDX document into rows", () => {
@@ -142,47 +145,5 @@ describe("parseSBOM", () => {
   it("uses a positional fallback key when name and purl are both absent", () => {
     const rows = parseSBOM({ components: [{}, {}] });
     expect(rows.map((r) => r.key)).toEqual(["component-0", "component-1"]);
-  });
-});
-
-describe("searchRows", () => {
-  const rows = parseSBOM({
-    components: [
-      {
-        name: "vite",
-        version: "5.4.0",
-        author: "Evan You",
-        licenses: [{ license: { id: "MIT" } }],
-      },
-      {
-        name: "thingfabric.dev/go-fabric",
-        version: "v0.0.0",
-      },
-    ],
-  });
-
-  it("returns every row for an empty query", () => {
-    expect(searchRows(rows, "")).toHaveLength(2);
-    expect(searchRows(rows, "   ")).toHaveLength(2);
-  });
-
-  it("matches by name case-insensitively", () => {
-    expect(searchRows(rows, "VITE")).toEqual([rows[0]]);
-  });
-
-  it("matches by license", () => {
-    expect(searchRows(rows, "mit")).toEqual([rows[0]]);
-  });
-
-  it("matches by author", () => {
-    expect(searchRows(rows, "evan")).toEqual([rows[0]]);
-  });
-
-  it("matches by version", () => {
-    expect(searchRows(rows, "0.0.0")).toEqual([rows[1]]);
-  });
-
-  it("returns no rows when nothing matches", () => {
-    expect(searchRows(rows, "does-not-exist")).toEqual([]);
   });
 });

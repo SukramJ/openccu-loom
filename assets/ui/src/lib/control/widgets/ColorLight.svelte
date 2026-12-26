@@ -1,9 +1,12 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the RGBW_COLOR / RGB_COLOR families. Tile +
-  hue slider on the COLOR slot. The CCU encodes COLOR as an
-  integer hue index (0–199 typical for HmIP-RGBW); the slider's
-  range adapts when MIN/MAX are surfaced via the REST DTO in a
-  future commit.
+  hue slider and a white button on the COLOR slot. RGBW_COLOR.COLOR
+  (HM-LC-RGBW-WM) is an integer the device describes as 0–255, but only
+  0–199 is the hue circle: 200 selects white, and the CCU's own colour
+  dialog treats every value above 199 as that white. The slider therefore
+  covers the hue part of the data point's range and never offers the rest.
 -->
 <script lang="ts">
   import type { ResolvedChannel } from "../resolver";
@@ -11,8 +14,15 @@
   import ControlTileIcon from "../tile/ControlTileIcon.svelte";
   import ControlTileInfo from "../tile/ControlTileInfo.svelte";
   import ControlHueSlider from "../controls/ControlHueSlider.svelte";
+  import ControlButtonGroup from "../controls/ControlButtonGroup.svelte";
+  import ControlButton from "../controls/ControlButton.svelte";
   import { resolveTileColor } from "../state-color";
   import { t } from "$lib/i18n";
+
+  /** Last index of the hue circle. */
+  const HUE_MAX = 199;
+  /** Index that selects white. */
+  const WHITE = 200;
 
   type Props = {
     resolved: ResolvedChannel;
@@ -30,20 +40,33 @@
 
   const tileColor = $derived(resolveTileColor(resolved.family, hue, observed));
 
+  const min = $derived(typeof colorDP?.min === "number" ? colorDP.min : 0);
+  const max = $derived(typeof colorDP?.max === "number" ? colorDP.max : HUE_MAX);
+  const hueMax = $derived(Math.min(max, HUE_MAX));
+  const isWhite = $derived(observed && hue > HUE_MAX);
+
   // Hue index → CSS hsl preview. The CCU's exact mapping is
   // device-dependent; for the tile-icon preview a uniform mapping
   // is good enough.
-  const hueDeg = $derived(observed ? Math.round((hue / 199) * 360) : 0);
+  const hueDeg = $derived(observed ? Math.round((hue / HUE_MAX) * 360) : 0);
 
-  const computedSecondary = $derived(
-    secondary ?? (observed ? `${t("control.hue")} ${hue}` : "—"),
-  );
+  const stateText = $derived.by(() => {
+    if (!observed) return "—";
+    return isWhite ? t("light.mode.white") : `${t("control.hue")} ${hue}`;
+  });
+
+  const computedSecondary = $derived(secondary ?? stateText);
 </script>
 
 <ControlTile {tileColor}>
   {#snippet icon()}
     <ControlTileIcon active={observed} label={title}>
-      <span aria-hidden="true" style="color: hsl({hueDeg} 100% 50%);">●</span>
+      {#if isWhite}
+        <!-- An outline: a white dot vanishes on the light theme's tile. -->
+        <span aria-hidden="true">○</span>
+      {:else}
+        <span aria-hidden="true" style="color: hsl({hueDeg} 100% 50%);">●</span>
+      {/if}
     </ControlTileIcon>
   {/snippet}
   {#snippet info()}
@@ -52,11 +75,24 @@
   {#snippet features()}
     {#if colorDP}
       <ControlHueSlider
-        value={hue}
+        value={Math.min(hue, hueMax)}
+        {min}
+        max={hueMax}
         disabled={!writable}
         label={t("control.hue")}
         onChange={(v) => onSetSlot("COLOR", v)}
       />
+      {#if max >= WHITE}
+        <ControlButtonGroup>
+          <ControlButton
+            active={isWhite}
+            color={tileColor}
+            disabled={!writable}
+            label={t("light.mode.white")}
+            onClick={() => onSetSlot("COLOR", WHITE)}
+          >{t("light.mode.white")}</ControlButton>
+        </ControlButtonGroup>
+      {/if}
     {/if}
   {/snippet}
 </ControlTile>

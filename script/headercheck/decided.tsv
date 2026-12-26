@@ -1,0 +1,13 @@
+# path	work	what was read
+assets/ui/src/lib/control/widgets/Lock.test.ts	OpenCCU-Base	one fact, the value each of the two buttons writes; the cases are own
+internal/central/adapter/backup_restorer_contract_test.go	OpenCCU-Base	two addresses and the form of the query the CCU accepts; the test is own
+internal/model/custom/climate/matter_schedule_test.go	matter.js	read whole: own; names the model go-fabric serves
+internal/model/custom/light/transition_service_test.go	Home Assistant	one fact, that a transition of 0 is an instant change; the cases are own
+internal/model/weekprofile/rawconvert.go	OpenCCU-Base	read whole: values the CCU stores, cited at the line; both conversions are own family
+internal/north/matteradapter/topology_golden_test.go	matter.js	names it for the way a hexadecimal id is written
+internal/north/mqtt/discovery_bundle_contain_test.go	Home Assistant	one fact, that a component without unique_id refuses the document; the test is own
+internal/store/visibility/visfw_rules_test.go	OpenCCU-Base	cites where the CCU labels two parameters; no text of it
+pkg/hmenum/firmware_installable_test.go	OpenCCU-Base	cites the states for which the CCU offers an update; the cases are own
+tests/contract/closed_firmware_citation_test.go	matter.js	names it in a line the check must let pass
+tests/contract/matter_schema_sync_test.go	matter.js	names it as the source of the snapshot whose copies it compares
+tests/contract/siren_ha_command_roundtrip_test.go	Home Assistant	the shape of the message the platform publishes, which the protocol sets; the test is own

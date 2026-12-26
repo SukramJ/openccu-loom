@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -138,7 +138,7 @@ type AlarmSink interface {
 	Arm(ctx context.Context, zoneID string, mode hmenum.AlarmMode, code string) error
 	Disarm(ctx context.Context, zoneID, code string) error
 	Silence(ctx context.Context, zoneID, code string) error
-	// Panic fires the engine's loud panic path for an zone (the HA
+	// Panic fires the engine's loud panic path for a zone (the HA
 	// TRIGGER command, notes/concepts/alarm-concept.md §7).
 	Panic(ctx context.Context, zoneID string) error
 	// Master verbs act on every zone at once and stay code-free — a single
@@ -157,9 +157,8 @@ type AlarmSink interface {
 // daemon-level CCU add-on self-updater (ADR 0057). The composition
 // root wires it over *addonupdate.Updater; when nil the subscriber
 // drops the HA `update` entity's INSTALL command with a debug
-// breadcrumb. Unlike every other sink this one is daemon-level (no
-// central/interface/device scoping) — mirrors [AlarmSink]'s
-// central-less command topic.
+// breadcrumb. Like [AlarmSink] it is daemon-level: its command topic
+// carries no central, interface or device.
 type AddonUpdateSink interface {
 	// TriggerInstall starts the download/verify/stage/install
 	// sequence. Mirrors [addonupdate.Updater.InstallAsync] — it
@@ -196,8 +195,8 @@ type CDPInvocationSink interface {
 		priority hmenum.CommandPriority) error
 }
 
-// CDPInvokePayload is the JSON body expected on the CustomDPInvoke
-// topic. `params` is forwarded verbatim to the CustomDPWriter;
+// CDPInvokePayload is the JSON body expected on the custom-DP operation
+// item. `params` is forwarded verbatim to [CDPInvocationSink.InvokeCustomDP];
 // `priority` defaults to "high" when absent or empty.
 type CDPInvokePayload struct {
 	Params   map[string]any `json:"params"`
@@ -221,19 +220,19 @@ type CDPInvokePayload struct {
 // worker's queue full is refused, logged once per overflow
 // (`publisher.command.overflow`) and counted by the router.
 
-// CommandSubscriber wires the bridge's inbound /set and /invoke topics
+// CommandSubscriber wires the bridge's inbound `set` topics
 // back into the domain. It owns the typed sinks, the central-name
 // resolution, the payload coercion and the metrics the shared module
 // deliberately left to its consumers; the subscriptions, the routing and the
 // worker pool underneath it are [hapublisher.CommandRouter]'s.
 //
-// It registers one wildcard route per inbound shape EXCEPT three — the
-// week-profile, combined-DP and schedule-switch shapes have no filter of
-// their own and are dispatched from inside the data-point handler, because a
-// filter of their length would overlap one of that handler's two catch-alls
-// (see [CommandSubscriber.routes]). The routes are sysvars, programs (enable
-// and trigger), install mode, custom-DP invoke, service methods, alarm
-// commands and add-on updates, all under the `set` function (ADR 0083):
+// It registers one route per inbound shape except two: the combined-DP and
+// custom-DP operation shapes have no filter of their own and are dispatched
+// from inside the data-point handler, because a filter of their length would
+// overlap that handler's catch-all (see [CommandSubscriber.routes]). The
+// other routes are week profiles, service methods, schedule switches,
+// sysvars, programs (enable and trigger), install mode, alarm commands and
+// add-on updates. All sit under the `set` function (ADR 0083), for example:
 //
 //	<base>/set/<central>/<interface>/<device>/<channel>/<bucket>/<parameter>
 //	<base>/set/<central>/hub/sysvars/<name>
@@ -629,22 +628,19 @@ func (c *CommandSubscriber) WithLifecycleContext(ctx context.Context) *CommandSu
 	return c
 }
 
-// The literal segments the two data-point handlers dispatch on instead of
-// treating as a CCU parameter or bucket name.
+// The literal segments that tell a command shape apart from a data-point
+// write. The ones of the shapes with a filter of their own are part of that
+// filter (see [CommandSubscriber.routes]); [CommandSubscriber.handleDataPoint]
+// dispatches on segCombined, segDevices and segCDPs, and the receiving
+// handlers rely on that dispatch.
 //
-// They are constants shared by the dispatch in
-// [CommandSubscriber.handleDataPoint] and by the validation in each
-// receiving handler, because the two have to agree exactly: the dispatch
-// decides which handler a topic reaches and the handler re-checks the same
-// segment before indexing around it.
-//
-// Why these shapes have no subscription of their own: the data-point plane
+// Why those last shapes have no subscription of their own: the data-point plane
 // needs a wildcard catch-all — `<base>/set/+/+/+/+/+/+`, six levels below
 // the function — and every command shape of the same length is therefore
 // matched by it. MQTT has no exclusion wildcard, so a narrower sibling
 // filter cannot subtract itself from a catch-all: it only adds a second
-// matching subscription. A broker then sends one copy per matching
-// subscription (MQTT 3.1.1 §4.7.3 / 5.0 §3.3.4) and the client re-matches
+// matching subscription. A broker may then send one copy per matching
+// subscription (MQTT 3.1.1 §3.3.5 / 5.0 §3.3.4) and the client re-matches
 // every copy against its whole local filter list, so the two fan-outs
 // multiply and one operator action runs the handler N times. Dispatching
 // from inside the catch-all is the only shape that resolves the overlap
@@ -705,35 +701,6 @@ type commandRoute struct {
 	handler hapublisher.CommandHandler
 }
 
-// routes is the exact, ordered command-filter set this plane answers on.
-//
-// Order here is DECLARATION order, and since go-hamqtt v0.30.0 it is no
-// longer the order anything goes out in:
-// [hapublisher.CommandRouter.Start] sorts most specific first — most literal
-// segments before fewest — and it is that order the router subscribes in,
-// rolls back in, and reports an ambiguous pair in. The order really
-// registered is pinned by TestCommandFilterSetIsPinned, which records the
-// router's order and says why the two differ.
-//
-// The sort is a no-op for this plane's behaviour, because the set is
-// pairwise disjoint and no route outranks another; it matters for a plane
-// whose filters overlap, which this one deliberately is not. So this list
-// stays grouped by topology — the two data-point catch-alls together, then
-// the hub planes, then the daemon-level planes — because that is what a
-// reader needs to see, and duplicating the router's sort here would be a
-// second copy of a rule the router owns.
-//
-// The set is pairwise disjoint, and that is a property of the set rather than
-// a coincidence of it. The data-point plane needs two wildcard catch-alls at
-// six and seven segments below the base, so any sibling filter of the same
-// length overlaps one of them; MQTT has no exclusion wildcard, so a narrower
-// filter cannot subtract itself from a catch-all — it only adds a second
-// matching subscription, and the broker's per-subscription copy then
-// multiplies with the client's local re-match. The week-profile, combined-DP
-// and schedule-switch shapes therefore have no filter of their own;
-// [CommandSubscriber.handleDataPoint] dispatches them off the segment the
-// filter used to carry. See the segWeekProfile / segCombined / segSchedule
-// block, and TestCommandFiltersArePairwiseDisjoint.
 // commandFilters is the filter half of [CommandSubscriber.routes], as a pure
 // function of the topic base.
 //
@@ -763,6 +730,36 @@ func (c *CommandSubscriber) routeSet(base string) []commandRoute {
 	return c.routes(base)
 }
 
+// routes is the exact, ordered command-filter set this plane answers on.
+//
+// Order here is DECLARATION order, and since go-hamqtt v0.30.0 it is no
+// longer the order anything goes out in:
+// [hapublisher.CommandRouter.Start] sorts most specific first — most literal
+// segments before fewest — and it is that order the router subscribes in,
+// rolls back in, and reports an ambiguous pair in. The order really
+// registered is pinned by TestCommandFilterSetIsPinned, which records the
+// router's order and says why the two differ.
+//
+// The sort is a no-op for this plane's behaviour, because the set is
+// pairwise disjoint and no route outranks another; it matters for a plane
+// whose filters overlap, which this one deliberately is not. So this list
+// stays grouped by topology — the channel shapes together, then
+// the hub planes, then the daemon-level planes — because that is what a
+// reader needs to see, and duplicating the router's sort here would be a
+// second copy of a rule the router owns.
+//
+// The set is pairwise disjoint, and that is a property of the set rather than
+// a coincidence of it. The data-point plane needs a wildcard catch-all six
+// levels below `set`, so any sibling filter of that length overlaps it; MQTT
+// has no exclusion wildcard, so a narrower filter cannot subtract itself from
+// the catch-all — it only adds a second matching subscription, and the
+// broker's per-subscription copy then multiplies with the client's local
+// re-match. The combined-DP and custom-DP operation shapes have that length
+// and therefore no filter of their own; [CommandSubscriber.handleDataPoint]
+// dispatches them. The week-profile (five levels), schedule-switch and
+// service-method (seven) shapes keep a filter each, told apart from their
+// neighbours by their length or a literal level. See the segWeekProfile block, and
+// TestCommandFiltersArePairwiseDisjoint.
 func (c *CommandSubscriber) routes(base string) []commandRoute {
 	set := strings.Trim(base, "/") + "/" + hatopic.FunctionSet
 	return []commandRoute{
@@ -1054,8 +1051,7 @@ func (c *CommandSubscriber) handleWeekProfile(ctx context.Context, cmd hapublish
 // not the transport's.
 //
 // Reached only from [CommandSubscriber.handleDataPoint]'s bucket branch,
-// which has already established the [segCombined] literal — see the note on
-// [CommandSubscriber.handleScheduleSwitch].
+// which has already established the [segCombined] literal.
 func (c *CommandSubscriber) handleCombinedDP(ctx context.Context, cmd hapublisher.Command) {
 	topic := cmd.Topic
 	w, ok := c.routeWildcards(cmd, 6)
@@ -1354,7 +1350,7 @@ type alarmCommandPayload struct {
 }
 
 // handleAlarmCommand routes a payload from `<base>/set/alarm/<zone>/panel`
-// into the alarm sink. The <zone> segment is an zone ID or the reserved
+// into the alarm sink. The <zone> segment is a zone ID or the reserved
 // "master" token; the payload is either a bare HA command string
 // (ARM_HOME / ARM_AWAY / … / DISARM, plus the SILENCE extension) or the
 // JSON {"action":…,"code":…} envelope. Unknown payloads are logged and

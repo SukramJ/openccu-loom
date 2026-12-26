@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package hmui carries the data-point UI classification catalogue
 // the daemon serves through `DataPointSummary.UIHint`. The SPA's
@@ -61,8 +61,8 @@ func HintFor(parameter, unit, paramType string, valueList []string) Hint {
 
 // enumShapeHint inspects an ENUM's value_list and returns an
 // alarm-state hint when the values look like an alarm taxonomy
-// (`IDLE_OFF` + at least one `*_ALARM*` entry — matches HmIP-SWSD,
-// HmIP-SAM, smoke detectors, water leak detectors).
+// (`IDLE_OFF` + at least one `*_ALARM*` entry, the shape of
+// SMOKE_DETECTOR_ALARM_STATUS on HmIP-SWSD).
 func enumShapeHint(paramType string, valueList []string) (Hint, bool) {
 	if !strings.EqualFold(paramType, "ENUM") || len(valueList) < 2 {
 		return Hint{}, false
@@ -82,9 +82,8 @@ func enumShapeHint(paramType string, valueList []string) (Hint, bool) {
 	return Hint{}, false
 }
 
-// parameterHint maps boolean-typed or untyped DPs to a semantic by
-// recognising parameter-name substrings. Rules are ordered most-
-// specific first; the first match wins.
+// parameterHint maps a parameter name to a semantic, whatever its type: the
+// exact-match table first, then the substring table, whose first match wins.
 func parameterHint(parameter string) (Hint, bool) {
 	if parameter == "" {
 		return Hint{}, false
@@ -97,7 +96,7 @@ func parameterHint(parameter string) (Hint, bool) {
 	}
 
 	// Substring table for prefix / suffix / family matches. Order
-	// matters — more specific tokens come first.
+	// matters: a row behind one whose token it contains never matches.
 	for _, rule := range parameterSubstrings {
 		if strings.Contains(p, rule.match) {
 			return rule.hint, true
@@ -159,6 +158,8 @@ var parameterSubstrings = []struct {
 	{"BRIGHTNESS", Hint{Icon: "mdi:brightness-6", Semantic: "brightness"}},
 	{"COLOR_TEMPERATURE", Hint{Icon: "mdi:thermometer-lines", Semantic: "color_temperature"}},
 	{"COLOR", Hint{Icon: "mdi:palette", Semantic: "color"}},
+	// FILLING_LEVEL contains LEVEL, so its row has to come first.
+	{"FILLING_LEVEL", Hint{Icon: "mdi:gauge", Semantic: "fill_level"}},
 	{"LEVEL", Hint{Icon: "mdi:percent", Semantic: "level"}},
 	{"POWER", Hint{Icon: "mdi:flash", Semantic: "power"}},
 	{"VOLTAGE", Hint{Icon: "mdi:flash-outline", Semantic: "voltage"}},
@@ -167,7 +168,6 @@ var parameterSubstrings = []struct {
 	{"WIND_SPEED", Hint{Icon: "mdi:weather-windy", Semantic: "wind_speed"}},
 	{"RAIN_COUNTER", Hint{Icon: "mdi:weather-pouring", Semantic: "rain_volume"}},
 	{"AIR_PRESSURE", Hint{Icon: "mdi:gauge", Semantic: "pressure"}},
-	{"FILLING_LEVEL", Hint{Icon: "mdi:gauge", Semantic: "fill_level"}},
 	{"VAPOR", Hint{Icon: "mdi:water-opacity", Semantic: "vapor"}},
 	{"DEW_POINT", Hint{Icon: "mdi:water-thermometer", Semantic: "dew_point"}},
 	{"CO2_CONCENTRATION", Hint{Icon: "mdi:molecule-co2", Semantic: "co2"}},
@@ -194,13 +194,21 @@ func unitHintFor(unit string) (Hint, bool) {
 	if h, ok := unitHints[unit]; ok {
 		return h, true
 	}
-	// Stripped trailing whitespace + lowercase fallback so e.g.
-	// "% rF" matches when the descriptor ships " % rF" or "% RF".
-	if h, ok := unitHints[strings.ToLower(strings.TrimSpace(unit))]; ok {
-		return h, true
-	}
-	return Hint{}, false
+	// Fallback for a stray blank or another spelling of the case; the device
+	// files hold " V" next to "V".
+	h, ok := unitHintsLower[strings.ToLower(strings.TrimSpace(unit))]
+	return h, ok
 }
+
+// unitHintsLower is [unitHints] under lower-cased keys. No two keys differ only
+// in case, so no entry replaces another.
+var unitHintsLower = func() map[string]Hint {
+	out := make(map[string]Hint, len(unitHints))
+	for unit, h := range unitHints {
+		out[strings.ToLower(unit)] = h
+	}
+	return out
+}()
 
 var unitHints = map[string]Hint{
 	"°C":    {Icon: "mdi:thermometer", Semantic: "temperature", StateColorRule: "temp_heat"},

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // Pure-TS composer for AutoTile. Given a channel + its DPs, produces
 // a `ComposedTile` data structure that AutoTile.svelte stamps out.
@@ -9,7 +10,8 @@
 //
 // Resolution order:
 //   1. Find the primary DP (channel-type → parameter table from
-//      primary.ts, then first read+event DP, then first DP).
+//      primary.ts, then first read+event DP, then first readable DP,
+//      then first DP).
 //   2. Bucket remaining DPs into roles (secondary readout / toggle
 //      setting / numeric setting / action / action-with-value)
 //      via classify.ts.
@@ -17,12 +19,14 @@
 //      type + min/max range:
 //        bool                       → TogglePill
 //        number with min+max        → ControlSlider (range known)
-//        number without bounds      → NumericInputFeature (free input)
-//        ENUM ≤ 4 entries           → ControlButtonGroup
-//        ENUM > 4 entries           → ControlEnumSelect (dropdown)
+//        number without bounds      → "free-input", drawn as a
+//                                     NumericActionFeature
+//        ENUM ≤ 4 entries           → "button-group"
+//        ENUM > 4 entries           → "dropdown"
+//      AutoTile draws both ENUM kinds as a ControlEnumSelect.
 //   4. Choose the right action primitive per write-only DP:
-//        ACTION-typed / typeless    → ActionButton (one-tap fire)
-//        value-typed                → NumericActionFeature (inline expand + Send)
+//        ACTION / BOOL / typeless   → ActionButton (one-tap fire)
+//        every other type           → NumericActionFeature (inline expand + Send)
 //   5. Emit density token (comfortable / compact at 7+ readouts) and
 //      grid-span hint (2 cells at ≥ 9 readouts) for the panel.
 //   6. Roll up the lifecycle to a tile-tint signal so the AutoTile

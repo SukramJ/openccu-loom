@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package visibility
 
@@ -29,11 +29,9 @@ type CandidateModelScope struct {
 }
 
 // CandidateGroup collects every occurrence of one hidden parameter in
-// one paramset across the fleet. It replaces the flat candidate list as
-// the picker's primary shape: a 399-device fleet yields ~2800 flat
-// pattern strings but only ~45 groups, because the flat list is the
-// cross-product of parameter × model × channel in three redundant
-// formats.
+// one paramset across the fleet. It is the picker's primary shape; the flat
+// candidate list is the cross-product of parameter × model × channel in
+// three redundant formats.
 type CandidateGroup struct {
 	// Parameter is the bare parameter name, e.g. "LOW_BAT".
 	Parameter string
@@ -61,7 +59,7 @@ type CandidateGroup struct {
 }
 
 // CandidateCollector accumulates hidden-parameter occurrences and emits
-// both the grouped shape and the legacy flat pattern list. Both come
+// both the grouped shape and the flat pattern list. Both come
 // from the same accumulated state so the two representations cannot
 // drift — a candidate reachable in one is reachable in the other.
 //
@@ -192,7 +190,7 @@ func (c *CandidateCollector) Groups() []CandidateGroup {
 	return out
 }
 
-// Patterns returns the flat candidate list in the legacy format: for
+// Patterns returns the flat candidate list: for
 // VALUES the simple name, the per-model wildcard and the per-channel
 // form; for MASTER the per-channel form only. Sorted, deduplicated.
 func (c *CandidateCollector) Patterns() []string {

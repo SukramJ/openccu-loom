@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # Goreleaser v2 configuration for openccu-loom.
-# Exit criteria Phase 0: `goreleaser --snapshot` produces a binary.
 version: 2
 
 project_name: openccu-loom
@@ -77,6 +78,7 @@ archives:
       - LICENSE
       - NOTICE
       - THIRD-PARTY-NOTICES.md
+      - licenses/*
       - README.md
       - assets/openapi.yaml
   - id: hmcli
@@ -92,6 +94,7 @@ archives:
       - LICENSE
       - NOTICE
       - THIRD-PARTY-NOTICES.md
+      - licenses/*
       - README.md
   - id: openccu-loom-remote
     ids: [openccu-loom-remote]
@@ -103,6 +106,7 @@ archives:
       - LICENSE
       - NOTICE
       - THIRD-PARTY-NOTICES.md
+      - licenses/*
       - README.md
 
 checksum:
@@ -133,6 +137,10 @@ dockers:
       - "--label=org.opencontainers.image.licenses=Apache-2.0"
     extra_files:
       - assets/openapi.yaml
+      - LICENSE
+      - NOTICE
+      - THIRD-PARTY-NOTICES.md
+      - licenses
 
 # Dev builds are restricted to linux/amd64 — the arm64 image block
 # was removed here to save resources. The manifests below carry the single

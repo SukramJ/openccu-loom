@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -7,7 +7,6 @@ package chiptool
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +16,7 @@ import (
 // TestAdminCommissioning_WindowStatus_Closed reads
 // AdministratorCommissioning.WindowStatus. After commissioning the
 // fabric is established and the commissioning window must be
-// closed (status 0 per Matter §11.18.6.1).
+// closed (status 0, Matter Core §11.19.7.1).
 func TestAdminCommissioning_WindowStatus_Closed(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -36,51 +35,47 @@ func TestAdminCommissioning_WindowStatus_Closed(t *testing.T) {
 	}
 }
 
-// TestAdminCommissioning_RESTOpenWindow opens a commissioning
-// window via the REST API and asserts the read-back window-status
-// reflects the open state. Closes the window again afterwards so
-// subsequent tests see WindowStatus=Closed.
-//
-// Mirrors the production flow `POST /api/v1/node/pairing/window`.
-func TestAdminCommissioning_RESTOpenWindow(t *testing.T) {
+// TestAdminCommissioning_RESTWindowIsNotAControllersWindow opens a
+// commissioning window with `POST /api/v1/node/pairing/window`, as the SPA
+// does. The REST status must show it open, and WindowStatus must still read
+// WindowNotOpen: the attribute reports a window an administrator opened with a
+// command of the cluster, not one the node opened itself (go-fabric
+// cluster/core/administrator_commissioning.go, AnyWindowReporter). The window
+// is closed again afterwards.
+func TestAdminCommissioning_RESTWindowIsNotAControllersWindow(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	// Open a window. The handler accepts only `duration_seconds`;
-	// the bridge picks a fresh passcode + discriminator internally.
-	// Matter §5.5.1 caps the window to 180..900s (3..15 min); the
-	// daemon enforces the same range, so the test must pick a value
-	// inside it.
+	// Open a window. The daemon chooses the credentials: the configured
+	// ones, or fresh ones with `ephemeral_window: true`. It takes a
+	// duration of 180 to 900 s (Matter Core §11.19.8.1).
 	body := map[string]any{
 		"duration_seconds": 180,
 	}
 	resp, status := b.RESTPost(t, "/api/v1/node/pairing/window", body)
 	if status < 200 || status >= 300 {
-		// Some daemon builds gate this endpoint behind the
-		// "ephemeral_window" config flag (off by default). Treat 4xx
-		// as a soft skip rather than a hard failure so the rest of
-		// the suite stays green on a default-configured bridge.
-		t.Skipf("open commissioning window not supported on this daemon build: status=%d body=%s", status, resp)
+		t.Fatalf("open commissioning window: status=%d body=%s", status, resp)
+	}
+	t.Cleanup(func() { _, _ = b.RESTPost(t, "/api/v1/node/pairing/window/close", nil) })
+
+	if st := b.MatterStatus(t); !st.WindowOpen {
+		t.Errorf("the REST status shows no open window after the open call: %+v", st)
 	}
 
-	// chip-tool sees the window open.
 	out, err := b.SharedCtl.ReadAttr(ctx, t, "administratorcommissioning", "window-status", 0)
 	if err != nil {
 		t.Fatalf("read window-status: %v", err)
 	}
-	if !strings.Contains(out, "WindowStatus") {
-		t.Errorf("WindowStatus marker missing after open:\n%s", out)
+	if v, ok := harness.FindAttrUint(out, "WindowStatus"); !ok || v != 0 {
+		t.Errorf("WindowStatus = %d (parsed %t) for a window the node opened, want 0:\n%s", v, ok, out)
 	}
-
-	// Cleanup: close the window so the next test sees WindowStatus=0.
-	_, _ = b.RESTPost(t, "/api/v1/node/pairing/window/close", nil)
 }
 
-// TestAdminCommissioning_AdminFabricIndex_AfterOpen reads
-// AdminFabricIndex. Closed window → 0 / NULL; open window via this
-// fabric → the fabric's index.
-func TestAdminCommissioning_AdminFabricIndex_AfterOpen(t *testing.T) {
+// TestAdminCommissioning_AdminFabricIndex_WindowClosed reads
+// AdminFabricIndex with the window closed, where the value is null
+// (Matter Core §11.19.7.2).
+func TestAdminCommissioning_AdminFabricIndex_WindowClosed(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -89,14 +84,13 @@ func TestAdminCommissioning_AdminFabricIndex_AfterOpen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read admin-fabric-index: %v", err)
 	}
-	if !harness.AttrReadOK(out) {
-		t.Errorf("admin-fabric-index read did not succeed:\n%s", out)
+	if v, ok := harness.FindAttrString(out, "AdminFabricIndex"); !ok || v != "null" {
+		t.Errorf("AdminFabricIndex = %q (parsed %t) with the window closed, want null:\n%s", v, ok, out)
 	}
 }
 
-// TestAdminCommissioning_AdminVendorID reads AdminVendorID — the
-// vendor ID of the controller that last opened a commissioning
-// window. Read must succeed; value is implementation-defined.
+// TestAdminCommissioning_AdminVendorID reads AdminVendorId with the
+// window closed, where the value is null (Matter Core §11.19.7.3).
 func TestAdminCommissioning_AdminVendorID(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -106,7 +100,7 @@ func TestAdminCommissioning_AdminVendorID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read admin-vendor-id: %v", err)
 	}
-	if !harness.AttrReadOK(out) {
-		t.Errorf("admin-vendor-id read did not succeed:\n%s", out)
+	if v, ok := harness.FindAttrString(out, "AdminVendorId"); !ok || v != "null" {
+		t.Errorf("AdminVendorId = %q (parsed %t) with the window closed, want null:\n%s", v, ok, out)
 	}
 }

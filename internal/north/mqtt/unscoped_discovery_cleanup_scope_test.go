@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -16,14 +16,11 @@ import (
 //
 // The payload-keyed sweep is judged on `origin` and `unique_id` and on
 // nothing else, and the fixture set that covered it was sensor/switch/event
-// only: three components that all carry a `state_topic`. The cross-repo audit
-// of 2026-09 found a sibling bridge whose ownership rule had silently
-// collapsed onto a shared namespace prefix for exactly the payloads that
-// carry none, and its `sensor`-only fixtures could not see it — a real
-// operator's *Open Door* and *Pause Program* buttons were deleted from Home
-// Assistant for a release. This repo is immune by construction rather than by
-// test, so the fixture set is widened to the two components that would expose
-// the regression if it ever stopped being true:
+// only: three components that all carry a `state_topic`. An
+// ownership rule that collapses onto a shared namespace prefix for exactly
+// the payloads that carry none deletes another daemon's entities, and such
+// fixtures cannot see it. The fixture set therefore holds the two components
+// that expose it:
 //
 //   - `button` has a `command_topic` and NO state topic at all;
 //   - `climate` has a `json_attributes_topic` and no `state_topic` either.
@@ -345,11 +342,11 @@ func TestUnscopedDiscoveryCleanupCoversEverySecondaryCentral(t *testing.T) {
 // TestUnscopedDiscoveryCleanupHonoursTheUnscopedOptIn pins the one half of
 // this pass where `north.mqtt.discovery_retract_unscoped` still governs.
 //
-// The node-id scope introduced by #817 means a daemon on a non-default
+// The node-id scope means a daemon on a non-default
 // `topic_base` wrote its OWN pre-scope configs under the bare
 // `<central-slug>_` spelling — and that spelling is byte-for-byte what a
-// default-base sibling publishes live. #826's finding is that the two cannot
-// be told apart by any predicate, which is why claiming them is the
+// default-base sibling publishes live. The two cannot be told apart by any
+// predicate, which is why claiming them is the
 // operator's decision and not the daemon's.
 //
 // That reasoning survives intact here and is threaded through

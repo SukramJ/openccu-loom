@@ -1,10 +1,9 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
--- users: SQLite-backed user store replacing the in-memory + YAML
--- bootstrap path. password_hash is bcrypt (Wave E will populate via
--- the live-edit handlers; the bootstrap path seeds entries from
--- BootstrapConfig.* env when the table is empty on first start).
+-- users: SQLite-backed user store. password_hash is bcrypt.
 CREATE TABLE users (
     subject       TEXT NOT NULL PRIMARY KEY,
     password_hash TEXT NOT NULL,
@@ -14,9 +13,9 @@ CREATE TABLE users (
     last_seen_at  TIMESTAMP
 );
 
--- tokens: API tokens stored as bcrypt hashes so the plaintext is
--- never recoverable post-creation. fingerprint is the last six
--- characters of the original token, used for UI display.
+-- tokens: API tokens stored as SHA-256 hashes so the plaintext is
+-- never recoverable post-creation. fingerprint is a prefix of the hash,
+-- used for UI display.
 CREATE TABLE tokens (
     fingerprint TEXT NOT NULL PRIMARY KEY,
     token_hash  TEXT NOT NULL,
@@ -71,7 +70,7 @@ CREATE TABLE config_sections (
 
 -- Down is destructive: every user account and API token is deleted, along
 -- with every configured central and every saved config section.
--- password_hash and token_hash are bcrypt hashes with no plaintext stored
+-- password_hash and token_hash are hashes with no plaintext stored
 -- anywhere — by design they cannot be reconstructed, so this is not a
 -- reversible operation for accounts or tokens, only a data-loss event.
 -- +goose Down

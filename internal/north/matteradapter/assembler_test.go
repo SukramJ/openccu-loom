@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package matteradapter_test
 
@@ -302,14 +302,14 @@ func TestAssemble_CustomDP_EndpointSource(t *testing.T) {
 	// The assembler states no VendorID or ProductID for a bridged device,
 	// and the node no longer fills in its own pair: matter.js's bridged
 	// server backfills only the UniqueID
-	// (packages/node/src/behaviors/bridged-device-basic-information/BridgedDeviceBasicInformationServer.ts:39-43).
+	// (packages/node/src/behaviors/bridged-device-basic-information/BridgedDeviceBasicInformationServer.ts).
 	if got := bridged.BridgedBasicInformation.VendorId; got != nil {
 		t.Errorf("bridged VendorId=0x%04X, want unstated", *got)
 	}
 	if got := bridged.BridgedBasicInformation.ProductId; got != nil {
 		t.Errorf("bridged ProductId=0x%04X, want unstated", *got)
 	}
-	// chip bridge-app/linux/main.cpp:276 sets parentEndpointId=1
+	// chip bridge-app/linux/main.cpp sets parentEndpointId=1
 	// (Aggregator) for every bridged endpoint via the call to
 	// `emberAfSetDynamicEndpoint(..., parentEndpointId=1)`. Pin the
 	// invariant so the assembler can never accidentally orphan a

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -19,7 +19,7 @@ import (
 // coercionGoldenDoc is the runtime-coercion parity golden emitted from the
 // reference CCU library at HEAD. The typed value is the reference's real
 // model/support.py convert_value output; in_range is a faithful transcription
-// of model/data_point.py:900-934 is_value_in_range (pure MIN/MAX + enum
+// of is_value_in_range in model/data_point.py (pure MIN/MAX + enum
 // membership, with NO SPECIAL bypass). The fixture is self-contained — the Go
 // test below re-runs loom's wire→typed conversion (parameter.ConvertReadValue)
 // and range check (validateRange) over the identical inputs and asserts
@@ -58,9 +58,8 @@ type coercionGoldenCase struct {
 // For declared SPECIAL sentinel values the fixture marks compare_in_range=false:
 // the reference is_value_in_range applies pure MIN/MAX (so a special below MIN
 // reads as out-of-range), whereas loom deliberately bypasses MIN/MAX for a
-// declared special on every range-checking path (the CCU server itself keeps
-// declared specials unclamped — the reference CCU simulator ccu.py
-// _clamp_numeric_value). Those cases assert loom's bypass explicitly.
+// declared special on every range-checking path, as the CCU simulator does
+// (godevccu internal/ccu/rpcfunctions.go, clampNumeric). Those cases assert loom's bypass explicitly.
 func TestRuntimeCoercionParityGolden(t *testing.T) {
 	t.Parallel()
 

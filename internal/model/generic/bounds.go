@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -91,8 +91,7 @@ func parseFloatOr(raw json.RawMessage, fallback any) any {
 //     declared
 //   - float types: numeric MIN / MAX
 //
-// nil values are accepted (vacuously valid) — matches the Python behaviour
-// where `_value is None` short-circuits the check.
+// nil values are accepted (vacuously valid): there is nothing to check.
 func validateRange(desc hmproto.ParameterData, v any) error {
 	if v == nil {
 		return nil

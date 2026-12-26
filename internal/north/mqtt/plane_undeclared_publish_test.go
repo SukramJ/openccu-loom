@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -8,14 +8,13 @@ import (
 )
 
 // TestCarriedWithoutDeclarationExemptionsAreAllStillCarried is the anti-rot
-// guard on [carriedWithoutDeclaration], and the thing that makes finding
-// **F11**'s fix an assertion rather than a second, quieter log line.
+// guard on [carriedWithoutDeclaration], and the thing that makes the
+// check of an undeclared topic an assertion rather than a log line.
 //
-// F11 was that `planeRoundTrip` reported a carried-but-undeclared topic with
-// `t.Logf`. That direction is the one nobody sees from outside: the broker
-// accepts the publish, Home Assistant never subscribes because no config
-// names the topic, and no log anywhere says a plane is writing into the void.
-// It now fails — but an assertion with an exemption list is only as good as
+// `planeRoundTrip` fails on a carried-but-undeclared topic. That direction is
+// the one nobody sees from outside: the broker accepts the publish, Home
+// Assistant never subscribes because no config names the topic, and no log
+// anywhere says a plane is writing into the void. But an assertion with an exemption list is only as good as
 // the list, and an exemption list nothing checks is a blanket exemption with
 // extra steps. So every entry here has to be earned on every run: a shape
 // that is no longer carried by any plane fails, which forces the entry out.
@@ -49,7 +48,7 @@ func TestCarriedWithoutDeclarationExemptionsAreAllStillCarried(t *testing.T) {
 		{"security", runSecurityPlane(t, "gh")},
 		{"addon-update", runAddonUpdatePlane(t)},
 	} {
-		// Per plane, and over the plane's OWN topics (finding **F5**): the
+		// Per plane, and over the plane's OWN topics: the
 		// merged `len(carried) == 0` guard this replaces was satisfied by the
 		// bridge announce alone, so four of the five runners could contribute
 		// nothing and the exemption below would still read as earned.
@@ -78,9 +77,9 @@ func TestCarriedWithoutDeclarationExemptionsAreAllStillCarried(t *testing.T) {
 	}
 }
 
-// TestUndeclaredPublishIsAFailureNotALogLine is the falsifiability check on
-// F11's fix: it drives [planeRoundTrip] directly with a carried topic nothing
-// declares and asserts the guard reports a failure.
+// TestUndeclaredPublishIsAFailureNotALogLine is the falsifiability check on the
+// undeclared-publish direction: it drives [planeRoundTrip] directly with a
+// carried topic nothing declares and asserts the guard reports a failure.
 //
 // It exists because the fix is one `t.Logf` → `t.Errorf` edit, and an
 // assertion that cannot fail is worse than the log line it replaced — an
@@ -103,7 +102,7 @@ func TestUndeclaredPublishIsAFailureNotALogLine(t *testing.T) {
 		planeRoundTrip(sub, "probe", declared,
 			map[string]bool{"gh/x/state": true, "gh/x/nobody-declares-this": true}, nil, nil)
 		if !sub.Failed() {
-			t.Fatal("planeRoundTrip passed with a carried topic nothing declares — F11's fix is inert, " +
+			t.Fatal("planeRoundTrip passed with a carried topic nothing declares — that direction is unguarded, " +
 				"and a plane writing into a topic no entity references is silent again")
 		}
 	})

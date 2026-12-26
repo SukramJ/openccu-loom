@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Package pairing lets an external client obtain an API token without
-// anybody copying a secret: the client asks unauthenticated, both sides
-// independently derive the same six-digit code (internal/pairingcode), an
-// administrator compares and TYPES that code in the Config UI, and the
-// waiting client receives its token exactly once. The protocol mirrors the
-// occulited pairing this daemon already speaks as a client
-// (go-hmrpc's occulited package), with loom's role model in place of
-// scope areas; the wire contract is documented in
-// docs/adr/0076-client-pairing.md.
+// Package pairing answers the client token pairing of
+// docs/adr/0076-client-pairing.md: a program on the local network asks for
+// an API token, both sides derive the same six digits, and an administrator
+// turns the request into a token by typing them.
+//
+// A request is pending until it is approved, rejected or expired. Only the
+// pending ones whose program has revealed its nonce are shown to the
+// administrator. Everything lives in memory; a restart voids it.
 package pairing
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -21,93 +21,113 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"regexp"
-	"sort"
+	"maps"
+	"net/netip"
+	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/pairingcode"
 )
 
-// Protocol limits. They are the contract's own throttle — the HTTP layer
-// adds the shared login rate limiter in front, but these hold even for a
-// caller that gets past it.
+// The limits of the protocol.
 const (
-	// Lifetime is how long a request waits for the administrator.
+	// Lifetime is how long a request waits for its decision.
 	Lifetime = 5 * time.Minute
-	// MaxPending bounds the requests waiting at once, across all callers.
-	MaxPending = 5
-	// PerHour bounds the requests one address may open per hour.
-	PerHour = 10
-	// MuteFor silences an (address, app) pair after a rejection.
-	MuteFor = 10 * time.Minute
-	// Interval is the minimum spacing between plain polls.
-	Interval = 2 * time.Second
-	// MaxWait caps one long poll.
+	// RevealTime is how long a request may stay without its nonce. Nobody
+	// sees such a request, so it must not hold its place for long.
+	RevealTime = 30 * time.Second
+	// PollInterval is the least distance between two polls that do not wait.
+	PollInterval = 2 * time.Second
+	// MaxWait is the longest a poll waits for a change.
 	MaxWait = 30 * time.Second
-	// finishedLinger keeps a decided request for the client's last poll.
-	finishedLinger = time.Minute
-	maxPurposeLen  = 200
+	// MuteTime is how long a rejected (address, app) pair may not ask again.
+	MuteTime = 10 * time.Minute
+
+	maxPending = 5
+	// maxPerNetwork keeps one host from filling the table with requests
+	// that nobody sees because they are never revealed.
+	maxPerNetwork = 3
+	maxPerHour    = 10
+	// maxNetworks bounds the table behind the hourly limit.
+	maxNetworks = 1024
+
+	// settledFor is the least time a decided request stays readable. It
+	// spans a full long poll plus the pause to the next one, so a program
+	// that keeps to the protocol cannot miss its decision.
+	settledFor = time.Minute
+	// issuerTimeout bounds one call to the token store that no request
+	// context bounds.
+	issuerTimeout = 15 * time.Second
+
+	minClientNonce = 16
+	serverNonce    = 32
+
+	maxApp      = 48
+	maxVersion  = 32
+	maxInstance = 64
+	maxName     = 64
+	maxPurpose  = 200
 )
 
-// The states a poll reports. They mirror the occulited protocol this
-// daemon speaks as a client, so both pairings feel identical.
-const (
-	StatePending  = "pending"
-	StateApproved = "approved"
-	StateRejected = "rejected"
-	StateExpired  = "expired"
-)
+// SubjectPrefix starts the subject of every paired token. No new local
+// account may take a name that starts with it.
+const SubjectPrefix = "paired:"
 
-// Errors the HTTP layer maps to problem responses.
+// Why a call was refused. None of them carries anything the caller sent.
 var (
-	ErrOff       = errors.New("pairing is switched off: an administrator enables it in the API tokens panel, or creates a token there")
-	ErrNotLocal  = errors.New("pairing is open to the local networks only")
-	ErrLimit     = errors.New("too many pairing requests")
-	ErrMuted     = errors.New("a request of this app from this address was rejected a moment ago")
-	ErrInvalid   = errors.New("invalid pairing request")
-	ErrUnknown   = errors.New("no such pairing request (any more)")
-	ErrPollAuth  = errors.New("not this request's poll secret")
-	ErrSlowDown  = errors.New("slow down")
-	ErrWrongCode = errors.New("the code is not this request's")
-	ErrNotReady  = errors.New("the client has not revealed its half of the code yet")
+	// ErrInvalid marks an ask, or a revealed nonce, of the wrong shape. The
+	// wrapping error names the field.
+	ErrInvalid = errors.New("pairing: invalid request")
+	// ErrNotLocal refuses a caller outside the local networks.
+	ErrNotLocal = errors.New("pairing: caller is not on a local network")
+	// ErrLimited refuses an ask over a limit, or one that is muted.
+	ErrLimited = errors.New("pairing: too many requests")
+	// ErrNotFound marks a request that does not exist, no longer exists, or
+	// (towards the administrator) is no longer pending.
+	ErrNotFound = errors.New("pairing: no such request")
+	// ErrSecret refuses a caller that does not hold the poll secret.
+	ErrSecret = errors.New("pairing: wrong poll secret")
+	// ErrSlowDown refuses a poll that follows the last one too soon.
+	ErrSlowDown = errors.New("pairing: polled too fast")
+	// ErrNotRevealed refuses to approve a request that has no code yet.
+	ErrNotRevealed = errors.New("pairing: the program has not revealed its nonce")
+	// ErrWrongCode reports that the typed code did not match. The request
+	// is rejected by then.
+	ErrWrongCode = errors.New("pairing: wrong code, request rejected")
+	// ErrStrayToken reports a token that was minted for a request that
+	// ended meanwhile and could not be revoked. The administrator has to
+	// remove it by hand.
+	ErrStrayToken = errors.New("pairing: a token nobody holds could not be revoked")
 )
 
-// RoleFor validates the requested role. Pairing hands out everyday
-// access only: viewer and operator. An admin token — users, tokens,
-// config, system actions — is never minted from a network request an
-// administrator merely compares six digits for; it is created
-// deliberately in the tokens panel.
-func RoleFor(role string) (auth.Role, error) {
-	switch auth.Role(role) {
-	case auth.RoleViewer:
-		return auth.RoleViewer, nil
-	case auth.RoleOperator:
-		return auth.RoleOperator, nil
-	case auth.RoleAdmin:
-		return "", fmt.Errorf("%w: the admin role cannot be paired — create an admin token in the tokens panel", ErrInvalid)
-	default:
-		return "", fmt.Errorf("%w: role is viewer or operator", ErrInvalid)
-	}
-}
+// State is where a request stands.
+type State string
 
-// Ask is a client's request.
+// The states a program can read.
+const (
+	StatePending  State = "pending"
+	StateApproved State = "approved"
+	StateRejected State = "rejected"
+	StateExpired  State = "expired"
+)
+
+// Ask is what a program sends to open a request.
 type Ask struct {
 	App        string `json:"app"`
-	AppVersion string `json:"app_version"`
-	Instance   string `json:"instance"`
-	Name       string `json:"name"`
+	AppVersion string `json:"app_version,omitempty"`
+	Instance   string `json:"instance,omitempty"`
+	Name       string `json:"name,omitempty"`
 	Role       string `json:"role"`
-	Purpose    string `json:"purpose"`
-	// Commit is the hex SHA-256 of the client's nonce, revealed with its
-	// first poll.
-	Commit string `json:"commit"`
+	Purpose    string `json:"purpose,omitempty"`
+	Commit     string `json:"commit"`
 }
 
-// Answer is the accepted request: what the client needs to derive the
-// code and to poll. Poll is a secret; it never appears in a URL.
+// Answer is what the program gets back. Poll is a secret.
 type Answer struct {
 	ID          string `json:"id"`
 	Poll        string `json:"poll"`
@@ -117,18 +137,16 @@ type Answer struct {
 	Fingerprint string `json:"fingerprint"`
 }
 
-// Result is a poll's answer. Token is present exactly once, on the
-// first poll that sees the approval; the request is gone afterwards.
+// Result is the answer to a poll. Token is a secret and set on one answer
+// only.
 type Result struct {
-	State   string `json:"state"`
+	State   State  `json:"state"`
 	Token   string `json:"token,omitempty"`
 	Subject string `json:"subject,omitempty"`
 	Role    string `json:"role,omitempty"`
 }
 
-// View is one pending request as the admin card renders it — never the
-// poll secret, and only after the client revealed its nonce, because
-// before that no code exists to compare.
+// View is a request as the administrator sees it.
 type View struct {
 	ID          string    `json:"id"`
 	App         string    `json:"app"`
@@ -142,489 +160,738 @@ type View struct {
 	Fingerprint string    `json:"fingerprint,omitempty"`
 	Created     time.Time `json:"created"`
 	Expires     time.Time `json:"expires"`
-	// LookAlike marks a second pending request from the same address or
-	// the same app+instance — "compare the code carefully".
-	LookAlike bool `json:"look_alike,omitempty"`
+	LookAlike   bool      `json:"look_alike,omitempty"`
 }
 
-// Minter turns an approved request into a real API token. The production
-// implementation wraps the sqlite token store; the subject arrives
-// pre-slugged from the app and instance.
-type Minter interface {
+// TokenIssuer creates the token of an approved request and takes it back
+// when its program never fetched it.
+type TokenIssuer interface {
+	// MintPairedToken creates a token. fingerprint is its public handle.
 	MintPairedToken(ctx context.Context, subject string, role auth.Role) (token, fingerprint string, err error)
+	// RevokePairedToken removes a token by its handle. A token that is gone
+	// already is no error.
+	RevokePairedToken(ctx context.Context, subject, fingerprint string) error
 }
 
-type request struct {
-	id          string
-	pollHash    [32]byte
-	nonce       []byte
-	commit      []byte
-	clientNonce []byte
-	fingerprint []byte
-	ask         Ask
-	role        auth.Role
-	address     string
-	created     time.Time
-	expires     time.Time
-	state       string
-	result      Result
-	lastPoll    time.Time
-	// changed is closed and replaced on every state change so long polls
-	// wake immediately.
-	changed chan struct{}
-}
-
-// Manager keeps the pending requests. All state is in memory: a request
-// lives five minutes, and a daemon restart voiding it is exactly what an
-// operator expects of an unapproved credential request.
-type Manager struct {
-	// Minter mints the token of an approved request. Required.
-	Minter Minter
-	// Enabled gates the whole surface; nil means enabled.
-	Enabled func() bool
-	// Local reports whether a remote address (host without port) is on a
-	// local network. Nil accepts every address.
-	Local func(host string) bool
-	// Fingerprint returns the SHA-256 of the certificate DER this daemon
-	// currently serves, or nil over plain HTTP / behind a TLS-terminating
-	// proxy. Nil means no fingerprint.
+// Config wires a [Manager].
+type Config struct {
+	// Tokens issues the tokens. Required.
+	Tokens TokenIssuer
+	// Fingerprint is the SHA-256 of the certificate the daemon serves right
+	// now, nil over plain HTTP. A nil func means plain HTTP.
 	Fingerprint func() []byte
-	// OnChange runs after every change of the pending list (outside the
-	// lock) — the WS broadcast hangs here.
-	OnChange func()
-	Log      *slog.Logger
-
-	mu      sync.Mutex
-	reqs    map[string]*request
-	mutes   map[string]time.Time
-	perHour map[string][]time.Time
+	// OnChange is told after every change of what [Manager.Pending] shows,
+	// with the length of the list. Calls never overlap, no lock is held
+	// during one, and the last call always carries the latest length;
+	// changes that fall together may share a call.
+	OnChange func(pending int)
+	// Log defaults to [slog.Default].
+	Log *slog.Logger
 }
 
-func (m *Manager) log() *slog.Logger {
-	if m.Log != nil {
-		return m.Log
-	}
-	return slog.Default()
+// Manager holds the requests. Build it with [NewManager]. It runs no
+// goroutine of its own: every request carries one timer that ends it.
+type Manager struct {
+	cfg Config
+
+	mu       sync.Mutex
+	requests map[string]*request
+	// asked holds the times of the last hour's requests by network.
+	asked map[string][]time.Time
+	// muted holds until when a rejected origin stays mute.
+	muted map[origin]time.Time
+	// changed and notifying serialize the OnChange calls: whoever finds
+	// notifying set leaves its change to the call in progress.
+	changed   bool
+	notifying bool
 }
 
-var (
-	appIDRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$`)
-	hex64Re   = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	noCtrlRe  = regexp.MustCompile(`^[^\x00-\x1f\x7f]*$`)
-	slugDrop  = regexp.MustCompile(`[^a-z0-9._-]+`)
-	slugSquee = regexp.MustCompile(`--+`)
-)
+// origin is one program at one address, as far as the limits can tell.
+type origin struct{ address, app string }
 
-func randBytes(n int) (asHex string, raw []byte, err error) {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return "", nil, err
-	}
-	return hex.EncodeToString(b), b, nil
+// request is one pairing request. The fields above the blank line never
+// change, apart from the view's Code, which stays empty until the nonce is
+// revealed. Manager.mu guards that Code and every field below the line.
+type request struct {
+	view        View
+	from        origin
+	network     string // what the hourly budget and the pending cap count by
+	subject     string
+	secretHash  [sha256.Size]byte
+	commit      [sha256.Size]byte
+	nonce       []byte
+	fingerprint []byte
+
+	state State
+	// minting marks a pending request whose approval waits for the token
+	// store. Nothing but its own withdrawal can end it meanwhile; a lifetime
+	// that runs out sets overdue and leaves the end to the approval.
+	minting bool
+	overdue bool
+	// token and tokenHandle are set while an approved request waits for
+	// its program.
+	token       string
+	tokenHandle string
+	lastPlain   time.Time
+	// turn counts the polls. Only the latest may wait, so one request
+	// occupies one waiting caller at most and a caller that hangs on a dead
+	// connection cannot take the token from its successor.
+	turn uint64
+	// wake is closed, and replaced, whenever a waiting poll has to look.
+	wake  chan struct{}
+	timer *time.Timer
 }
 
-func clip(s string, n int) string {
-	s = strings.TrimSpace(s)
-	if len(s) > n {
-		s = s[:n]
-	}
-	return s
+func (r *request) listed() bool { return r.state == StatePending && r.view.Code != "" }
+
+func (r *request) wakePolls() {
+	close(r.wake)
+	r.wake = make(chan struct{})
 }
 
-// Subject derives the token subject from app and instance: lower-case
-// slug, at most 28 characters so a numbering suffix still fits the
-// canonical subject rules.
-func Subject(app, instance string) string {
-	s := strings.ToLower(app)
-	if instance != "" {
-		s += "-" + strings.ToLower(instance)
+// NewManager returns a Manager without requests.
+func NewManager(cfg Config) *Manager {
+	if cfg.Log == nil {
+		cfg.Log = slog.Default()
 	}
-	s = slugDrop.ReplaceAllString(s, "-")
-	s = slugSquee.ReplaceAllString(s, "-")
-	s = strings.Trim(s, "-._")
-	if len(s) > 28 {
-		s = strings.Trim(s[:28], "-._")
-	}
-	if len(s) < 2 {
-		return "paired-client"
-	}
-	return s
-}
-
-// expireLocked retires overdue requests and mutes; reports whether the
-// pending list changed.
-func (m *Manager) expireLocked(now time.Time) bool {
-	changed := false
-	for id, r := range m.reqs {
-		if r.state == StatePending && !now.Before(r.expires) {
-			r.state = StateExpired
-			m.signalLocked(r)
-			changed = true
-			m.log().Info("pairing: request expired", "app", r.ask.App, "instance", r.ask.Instance, "address", r.address)
-		}
-		if r.state != StatePending && now.Sub(r.expires) > finishedLinger {
-			delete(m.reqs, id)
-		}
-	}
-	for k, until := range m.mutes {
-		if !now.Before(until) {
-			delete(m.mutes, k)
-		}
-	}
-	return changed
-}
-
-func (m *Manager) signalLocked(r *request) {
-	close(r.changed)
-	r.changed = make(chan struct{})
-}
-
-func (m *Manager) notify() {
-	if m.OnChange != nil {
-		m.OnChange()
+	return &Manager{
+		cfg:      cfg,
+		requests: map[string]*request{},
+		asked:    map[string][]time.Time{},
+		muted:    map[origin]time.Time{},
 	}
 }
 
-// Request accepts a client's ask from addr (host only, no port).
-// fingerprint is ignored in favour of the Manager's Fingerprint seam so
-// every request binds to the certificate the daemon actually serves.
-func (m *Manager) Request(a Ask) (Answer, error) {
-	return m.RequestFrom(a, "")
-}
-
-// RequestFrom is Request with the caller's address for the protocol
-// limits and the admin card.
-func (m *Manager) RequestFrom(a Ask, addr string) (Answer, error) { //nolint:funlen // one straight-line protocol admission: validate, gate, limit, mint state
-	if m.Enabled != nil && !m.Enabled() {
-		return Answer{}, ErrOff
-	}
-	if m.Local != nil && !m.Local(addr) {
-		m.log().Warn("pairing: refused a request from outside the local networks", "address", addr, "app", a.App)
+// Open starts a request for a caller at host, the IP of its connection.
+func (m *Manager) Open(ctx context.Context, host string, ask Ask) (Answer, error) {
+	ip, ok := localAddress(host)
+	if !ok {
 		return Answer{}, ErrNotLocal
 	}
-	a.App = clip(a.App, 48)
-	a.AppVersion = clip(a.AppVersion, 32)
-	a.Instance = clip(a.Instance, 64)
-	a.Name = clip(a.Name, 80)
-	a.Purpose = clip(a.Purpose, maxPurposeLen)
-	if !appIDRe.MatchString(a.App) {
-		return Answer{}, fmt.Errorf("%w: app is a short id (letters, digits, . _ -)", ErrInvalid)
-	}
-	for _, s := range []string{a.AppVersion, a.Instance, a.Name, a.Purpose} {
-		if !noCtrlRe.MatchString(s) {
-			return Answer{}, fmt.Errorf("%w: no control characters", ErrInvalid)
-		}
-	}
-	role, err := RoleFor(a.Role)
+	r, err := newRequest(ip, ask)
 	if err != nil {
 		return Answer{}, err
 	}
-	if !hex64Re.MatchString(strings.ToLower(a.Commit)) {
-		return Answer{}, fmt.Errorf("%w: commit is the hex SHA-256 of the client's nonce", ErrInvalid)
+	if m.cfg.Fingerprint != nil {
+		r.fingerprint = slices.Clone(m.cfg.Fingerprint())
+		r.view.Fingerprint = hex.EncodeToString(r.fingerprint)
 	}
-	if a.Name == "" {
-		a.Name = a.App
-		if a.Instance != "" {
-			a.Name += " on " + a.Instance
-		}
-	}
-
-	var fp []byte
-	if m.Fingerprint != nil {
-		fp = m.Fingerprint()
-	}
+	secret := rand.Text()
+	r.secretHash = sha256.Sum256([]byte(secret))
 
 	now := time.Now()
-	m.mu.Lock()
-	if m.reqs == nil {
-		m.reqs = map[string]*request{}
-		m.mutes = map[string]time.Time{}
-		m.perHour = map[string][]time.Time{}
-	}
-	listChanged := m.expireLocked(now)
-	muteKey := addr + "|" + a.App
-	if until, ok := m.mutes[muteKey]; ok && now.Before(until) {
-		m.mu.Unlock()
-		if listChanged {
-			m.notify()
-		}
-		return Answer{}, ErrMuted
-	}
-	recent := m.perHour[addr][:0]
-	for _, t := range m.perHour[addr] {
-		if now.Sub(t) < time.Hour {
-			recent = append(recent, t)
-		}
-	}
-	m.perHour[addr] = recent
-	if len(recent) >= PerHour {
-		m.mu.Unlock()
-		return Answer{}, fmt.Errorf("%w: %d an hour from one address", ErrLimit, PerHour)
-	}
-	pending := 0
-	for _, r := range m.reqs {
-		if r.state != StatePending {
-			continue
-		}
-		pending++
-		if r.address == addr && r.ask.App == a.App {
-			m.mu.Unlock()
-			return Answer{}, fmt.Errorf("%w: one request per app and address at a time", ErrLimit)
-		}
-	}
-	if pending >= MaxPending {
-		m.mu.Unlock()
-		return Answer{}, fmt.Errorf("%w: %d are already waiting", ErrLimit, MaxPending)
-	}
+	r.view.Created = now.UTC()
+	r.view.Expires = now.Add(Lifetime).UTC()
 
-	id, _, err := randBytes(8)
-	if err != nil {
+	m.mu.Lock()
+	if err := m.admit(r, now); err != nil {
 		m.mu.Unlock()
+		m.cfg.Log.WarnContext(ctx, "pairing.refused", append(r.logAttrs(), slog.String("reason", err.Error()))...)
 		return Answer{}, err
 	}
-	pollSecret, _, err := randBytes(24)
-	if err != nil {
-		m.mu.Unlock()
-		return Answer{}, err
-	}
-	nonceHex, nonce, err := randBytes(16)
-	if err != nil {
-		m.mu.Unlock()
-		return Answer{}, err
-	}
-	commit, _ := hex.DecodeString(strings.ToLower(a.Commit))
-	r := &request{
-		id: id, pollHash: sha256.Sum256([]byte(pollSecret)), nonce: nonce, commit: commit,
-		fingerprint: fp, ask: a, role: role, address: addr,
-		created: now, expires: now.Add(Lifetime), state: StatePending, changed: make(chan struct{}),
-	}
-	m.reqs[id] = r
-	m.perHour[addr] = append(recent, now)
+	m.requests[r.view.ID] = r
+	r.timer = time.AfterFunc(RevealTime, func() { m.expire(r, false) })
 	m.mu.Unlock()
 
-	m.log().Info("pairing: a client asks for access",
-		"app", a.App, "version", a.AppVersion, "instance", a.Instance, "address", addr, "role", string(role))
-	if listChanged {
-		m.notify()
-	}
+	m.cfg.Log.InfoContext(ctx, "pairing.opened", r.logAttrs()...)
 	return Answer{
-		ID: id, Poll: pollSecret, Nonce: nonceHex,
-		ExpiresIn: int(Lifetime / time.Second), Interval: int(Interval / time.Second),
-		Fingerprint: hex.EncodeToString(fp),
+		ID: r.view.ID, Poll: secret, Nonce: hex.EncodeToString(r.nonce),
+		ExpiresIn: int(Lifetime / time.Second), Interval: int(PollInterval / time.Second),
+		Fingerprint: r.view.Fingerprint,
 	}, nil
 }
 
-func (m *Manager) findLocked(id, pollSecret string) (*request, error) {
-	r := m.reqs[id]
-	if r == nil {
-		return nil, ErrUnknown
+// newRequest checks the ask and builds a pending request from it.
+func newRequest(ip netip.Addr, ask Ask) (*request, error) {
+	if !validApp(ask.App) {
+		return nil, fmt.Errorf("%w: app must be 1 to %d letters, digits, dots, underscores or dashes", ErrInvalid, maxApp)
 	}
-	h := sha256.Sum256([]byte(pollSecret))
-	if subtle.ConstantTimeCompare(h[:], r.pollHash[:]) != 1 {
-		return nil, ErrPollAuth
+	role := auth.Role(ask.Role)
+	if role != auth.RoleViewer && role != auth.RoleOperator {
+		return nil, fmt.Errorf("%w: role must be %s or %s", ErrInvalid, auth.RoleViewer, auth.RoleOperator)
 	}
+	commit, err := hex.DecodeString(ask.Commit)
+	if err != nil || len(commit) != sha256.Size {
+		return nil, fmt.Errorf("%w: commit must be a hex SHA-256", ErrInvalid)
+	}
+	r := &request{
+		view: View{
+			ID: rand.Text(), App: ask.App, Address: ip.String(), Role: ask.Role,
+			AppVersion: cleanText(ask.AppVersion, maxVersion),
+			Instance:   cleanText(ask.Instance, maxInstance),
+			Name:       cleanText(ask.Name, maxName),
+			Purpose:    cleanText(ask.Purpose, maxPurpose),
+		},
+		// App ids that differ in case only are one program to a reader, so
+		// they share their limits.
+		from:    origin{address: ip.String(), app: strings.ToLower(ask.App)},
+		network: network(ip),
+		commit:  [sha256.Size]byte(commit),
+		nonce:   make([]byte, serverNonce),
+		state:   StatePending,
+		wake:    make(chan struct{}),
+	}
+	if r.view.Name == "" {
+		r.view.Name = r.view.App
+		if r.view.Instance != "" {
+			r.view.Name += " (" + r.view.Instance + ")"
+		}
+	}
+	r.subject = tokenSubject(r.view.App, r.view.Instance)
+	_, _ = rand.Read(r.nonce) // documented to never fail
 	return r, nil
 }
 
-// Poll is the client's wait. The first poll reveals clientNonce (hex,
-// matching the commitment); wait > 0 long-polls until the state changes
-// or wait passes. An approved answer carries the token exactly once —
-// the request is deleted with the answer.
-func (m *Manager) Poll(ctx context.Context, id, pollSecret, clientNonce string, wait time.Duration) (Result, error) {
-	now := time.Now()
-	m.mu.Lock()
-	listChanged := m.expireLocked(now)
-	r, err := m.findLocked(id, pollSecret)
-	if err != nil {
-		m.mu.Unlock()
-		if listChanged {
-			m.notify()
-		}
-		return Result{}, err
-	}
-	revealed := false
-	if clientNonce != "" && r.clientNonce == nil {
-		cn, decErr := hex.DecodeString(strings.ToLower(clientNonce))
-		sum := sha256.Sum256(cn)
-		if decErr != nil || len(cn) < 16 || subtle.ConstantTimeCompare(sum[:], r.commit) != 1 {
-			m.mu.Unlock()
-			return Result{}, fmt.Errorf("%w: the nonce does not match the commitment", ErrInvalid)
-		}
-		r.clientNonce = cn
-		revealed = true
-	}
-	if wait <= 0 && !revealed && r.state == StatePending &&
-		!r.lastPoll.IsZero() && now.Sub(r.lastPoll) < Interval-200*time.Millisecond {
-		m.mu.Unlock()
-		return Result{}, ErrSlowDown
-	}
-	r.lastPoll = now
-	if wait > MaxWait {
-		wait = MaxWait
-	}
-	ch := r.changed
-	state := r.state
-	m.mu.Unlock()
-	if revealed || listChanged {
-		m.notify()
+// admit applies the limits to r and counts it when it may start. A refused
+// ask costs nothing of the hourly budget. m.mu is held.
+func (m *Manager) admit(r *request, now time.Time) error {
+	maps.DeleteFunc(m.muted, func(_ origin, until time.Time) bool { return !now.Before(until) })
+	if _, muted := m.muted[r.from]; muted {
+		return fmt.Errorf("%w: rejected recently", ErrLimited)
 	}
 
-	if state == StatePending && wait > 0 {
-		t := time.NewTimer(wait)
-		select {
-		case <-ch:
-		case <-t.C:
-		case <-ctx.Done():
+	all, own := 0, 0
+	for _, other := range m.requests {
+		if other.state != StatePending {
+			continue
 		}
-		t.Stop()
+		if other.from == r.from {
+			return fmt.Errorf("%w: this app already has a pending request", ErrLimited)
+		}
+		all++
+		if other.network == r.network {
+			own++
+		}
+	}
+	if all >= maxPending || own >= maxPerNetwork {
+		return fmt.Errorf("%w: too many pending", ErrLimited)
 	}
 
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.expireLocked(time.Now())
-	if r.state == StatePending {
-		return Result{State: StatePending}, nil
+	for network, times := range m.asked {
+		times = slices.DeleteFunc(times, func(t time.Time) bool { return now.Sub(t) >= time.Hour })
+		if len(times) == 0 {
+			delete(m.asked, network)
+			continue
+		}
+		m.asked[network] = times
 	}
-	res := r.result
-	res.State = r.state
-	// The answer exists once: a second poll is ErrUnknown, and the token
-	// with it is gone from memory.
-	delete(m.reqs, id)
-	return res, nil
-}
-
-// Withdraw is the client giving up its own request.
-func (m *Manager) Withdraw(id, pollSecret string) error {
-	m.mu.Lock()
-	r, err := m.findLocked(id, pollSecret)
-	if err == nil {
-		delete(m.reqs, id)
-		m.signalLocked(r)
+	times, known := m.asked[r.network]
+	if len(times) >= maxPerHour {
+		return fmt.Errorf("%w: hourly limit of the address", ErrLimited)
 	}
-	m.mu.Unlock()
-	if err != nil {
-		return err
+	if !known && len(m.asked) >= maxNetworks {
+		return fmt.Errorf("%w: too many addresses", ErrLimited)
 	}
-	m.log().Info("pairing: the client withdrew its request", "app", r.ask.App, "address", r.address)
-	m.notify()
+	m.asked[r.network] = append(times, now)
 	return nil
 }
 
-// Pending lists the requests the admin card shows: revealed ones only,
-// oldest first, with the code both sides derived.
-func (m *Manager) Pending() []View {
-	now := time.Now()
-	m.mu.Lock()
-	changed := m.expireLocked(now)
-	out := []View{}
-	for _, r := range m.reqs {
-		if r.state != StatePending || r.clientNonce == nil {
-			continue
-		}
-		out = append(out, View{
-			ID: r.id, App: r.ask.App, AppVersion: r.ask.AppVersion, Instance: r.ask.Instance,
-			Name: r.ask.Name, Address: r.address, Role: string(r.role), Purpose: r.ask.Purpose,
-			Code:        pairingcode.Code(r.nonce, r.clientNonce, r.fingerprint),
-			Fingerprint: hex.EncodeToString(r.fingerprint),
-			Created:     r.created, Expires: r.expires,
-		})
+// Poll answers the program that holds the secret of request id. A non-empty
+// clientNonce (hex) reveals its half of the code. A positive wait blocks
+// until the request is decided, a later poll takes over, or wait (at most
+// [MaxWait]) or the deadline of ctx runs out; the last three answer with
+// the current state. A cancelled ctx is an error, and leaves a token where
+// it is: nobody would read the answer.
+func (m *Manager) Poll(ctx context.Context, id, secret, clientNonce string, wait time.Duration) (Result, error) {
+	r, turn, revealed, err := m.beginPoll(id, secret, clientNonce, wait > 0)
+	if err != nil {
+		return Result{}, err
 	}
-	m.mu.Unlock()
-	if changed {
+	if revealed {
+		m.cfg.Log.InfoContext(ctx, "pairing.waiting_for_admin", r.logAttrs()...)
 		m.notify()
 	}
+
+	timeout := time.NewTimer(min(max(wait, 0), MaxWait))
+	defer timeout.Stop()
+	over := wait <= 0
+	for {
+		res, wake, err := m.look(ctx, r, turn)
+		if err != nil || over || wake == nil {
+			return res, err
+		}
+		select {
+		case <-wake:
+		case <-timeout.C:
+			over = true
+		case <-ctx.Done():
+			over = true
+		}
+	}
+}
+
+// beginPoll authenticates a poll, throttles it, takes the revealed nonce
+// and makes the poll the latest one.
+func (m *Manager) beginPoll(id, secret, clientNonce string, waits bool) (r *request, turn uint64, revealed bool, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, err = m.authenticate(id, secret)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	if !waits {
+		now := time.Now()
+		if !r.lastPlain.IsZero() && now.Sub(r.lastPlain) < PollInterval {
+			return nil, 0, false, ErrSlowDown
+		}
+		r.lastPlain = now
+	}
+	if clientNonce != "" {
+		if revealed, err = r.reveal(clientNonce); err != nil {
+			return nil, 0, false, err
+		}
+	}
+	if revealed {
+		// Now it has the rest of the lifetime the program was told.
+		r.timer.Stop()
+		r.timer = time.AfterFunc(time.Until(r.view.Expires), func() { m.expire(r, true) })
+	}
+	r.turn++
+	r.wakePolls()
+	return r, r.turn, revealed, nil
+}
+
+// reveal checks the nonce against the commitment and derives the code. It
+// reports whether the request joined the list by it.
+func (r *request) reveal(clientNonce string) (bool, error) {
+	nonce, err := hex.DecodeString(clientNonce)
+	if err != nil || len(nonce) < minClientNonce {
+		return false, fmt.Errorf("%w: client_nonce must be at least %d bytes in hex", ErrInvalid, minClientNonce)
+	}
+	sum := sha256.Sum256(nonce)
+	if subtle.ConstantTimeCompare(sum[:], r.commit[:]) != 1 {
+		return false, fmt.Errorf("%w: client_nonce does not match the commitment", ErrInvalid)
+	}
+	if r.view.Code != "" || r.state != StatePending {
+		return false, nil
+	}
+	r.view.Code = pairingcode.Code(r.nonce, nonce, r.fingerprint)
+	return true, nil
+}
+
+// look answers poll number turn from the current state. A non-nil wake
+// says the answer may still change, and when to look again. The token
+// leaves here, together with the request.
+func (m *Manager) look(ctx context.Context, r *request, turn uint64) (Result, <-chan struct{}, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// The router's deadline is no cancellation: that program still reads.
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return Result{}, nil, ctx.Err()
+	}
+	if m.requests[r.view.ID] != r {
+		return Result{}, nil, ErrNotFound
+	}
+	if turn != r.turn {
+		return Result{State: StatePending}, nil, nil
+	}
+	switch r.state {
+	case StateApproved:
+		res := Result{State: StateApproved, Token: r.token, Subject: r.subject, Role: r.view.Role}
+		m.remove(r)
+		return res, nil, nil
+	case StateRejected, StateExpired:
+		return Result{State: r.state}, nil, nil
+	case StatePending:
+	}
+	return Result{State: StatePending}, r.wake, nil
+}
+
+// Withdraw ends a request on behalf of the program that opened it. A token
+// that waited for it is revoked.
+func (m *Manager) Withdraw(ctx context.Context, id, secret string) error {
+	m.mu.Lock()
+	r, err := m.authenticate(id, secret)
+	if err != nil {
+		m.mu.Unlock()
+		return err
+	}
+	listChanged := r.listed()
+	handle := m.remove(r)
+	m.mu.Unlock()
+
+	if listChanged {
+		m.notify()
+	}
+	m.cfg.Log.InfoContext(ctx, "pairing.withdrawn", r.logAttrs()...)
+	if handle != "" {
+		_ = m.revoke(ctx, r, handle) // logged there; the program has nothing to do about it
+	}
+	return nil
+}
+
+// Pending lists the requests the administrator can decide, oldest first.
+func (m *Manager) Pending() []View {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]View, 0, len(m.requests))
+	for _, r := range m.requests {
+		if r.listed() {
+			out = append(out, r.view)
+		}
+	}
+	slices.SortFunc(out, func(a, b View) int {
+		return cmp.Or(a.Created.Compare(b.Created), cmp.Compare(a.ID, b.ID))
+	})
 	for i := range out {
 		for j := range out {
-			if i == j {
-				continue
-			}
-			if out[i].Address == out[j].Address || (out[i].App == out[j].App && out[i].Instance == out[j].Instance) {
+			if i != j && alike(&out[i], &out[j]) {
 				out[i].LookAlike = true
 			}
 		}
 	}
-	sort.Slice(out, func(a, b int) bool { return out[a].Created.Before(out[b].Created) })
 	return out
 }
 
-// PendingCount is the operator-warning feed: how many revealed requests
-// wait for a decision.
+// alike reports whether an administrator could take one row for the other.
+func alike(a, b *View) bool {
+	return a.Address == b.Address ||
+		(strings.EqualFold(a.App, b.App) && strings.EqualFold(a.Instance, b.Instance))
+}
+
+// PendingCount is the length of [Manager.Pending].
 func (m *Manager) PendingCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.expireLocked(time.Now())
+	return m.pendingCount()
+}
+
+func (m *Manager) pendingCount() int {
 	n := 0
-	for _, r := range m.reqs {
-		if r.state == StatePending && r.clientNonce != nil {
+	for _, r := range m.requests {
+		if r.listed() {
 			n++
 		}
 	}
 	return n
 }
 
-// Approve mints the token for the request whose code the administrator
-// typed. A wrong code REJECTS the request and mutes its (address, app),
-// because a wrong code means the administrator compared against a
-// different request than the one asking — possibly an interceptor's.
-func (m *Manager) Approve(ctx context.Context, id, code, by string) (View, error) {
+// Approve mints the token of request id when code is its code. Any other
+// code rejects the request and returns [ErrWrongCode]; the view then names
+// what was rejected.
+//
+// The approval stands from the moment the code matched: expiry waits for
+// the token store, and a second decision finds no pending request. When the
+// store fails the request is pending again. When the program withdrew
+// meanwhile, the fresh token is revoked and the answer is [ErrNotFound],
+// because nothing was paired.
+func (m *Manager) Approve(ctx context.Context, id, code string) (View, error) {
 	m.mu.Lock()
-	m.expireLocked(time.Now())
-	r := m.reqs[id]
-	if r == nil || r.state != StatePending {
+	r, ok := m.requests[id]
+	switch {
+	case !ok || r.state != StatePending || r.minting:
 		m.mu.Unlock()
-		return View{}, ErrUnknown
-	}
-	if r.clientNonce == nil {
+		return View{}, ErrNotFound
+	case r.view.Code == "":
 		m.mu.Unlock()
-		return View{}, ErrNotReady
-	}
-	want := pairingcode.Code(r.nonce, r.clientNonce, r.fingerprint)
-	if subtle.ConstantTimeCompare([]byte(want), []byte(strings.TrimSpace(code))) != 1 {
-		r.state = StateRejected
-		m.mutes[r.address+"|"+r.ask.App] = time.Now().Add(MuteFor)
-		m.signalLocked(r)
+		return View{}, ErrNotRevealed
+	case subtle.ConstantTimeCompare([]byte(code), []byte(r.view.Code)) != 1:
+		m.reject(r)
 		m.mu.Unlock()
-		m.log().Warn("pairing: wrong code — request rejected", "app", r.ask.App, "address", r.address, "by", by)
 		m.notify()
-		return View{}, ErrWrongCode
+		m.cfg.Log.WarnContext(ctx, "pairing.wrong_code", r.logAttrs()...)
+		return r.view, ErrWrongCode
 	}
-	ask, role, address := r.ask, r.role, r.address
+	r.minting = true
 	m.mu.Unlock()
 
-	subject := Subject(ask.App, ask.Instance)
-	token, fingerprint, err := m.Minter.MintPairedToken(ctx, subject, role)
-	if err != nil {
-		return View{}, fmt.Errorf("pairing: mint token: %w", err)
-	}
+	token, handle, err := m.mint(ctx, r)
 
 	m.mu.Lock()
-	if r2 := m.reqs[id]; r2 == r && r.state == StatePending {
-		r.state = StateApproved
-		r.result = Result{Token: token, Subject: subject, Role: string(role)}
-		m.signalLocked(r)
+	r.minting = false
+	gone := m.requests[id] != r
+	listChanged := false
+	switch {
+	case gone:
+	case err == nil:
+		r.token, r.tokenHandle = token, handle
+		m.settle(r, StateApproved)
+		listChanged = true
+	case r.overdue:
+		m.settle(r, StateExpired)
+		listChanged = true
 	}
 	m.mu.Unlock()
-	m.log().Info("pairing: approved — token minted",
-		"app", ask.App, "instance", ask.Instance, "address", address,
-		"subject", subject, "role", string(role), "fingerprint", fingerprint, "by", by)
-	m.notify()
-	return View{ID: id, App: ask.App, Instance: ask.Instance, Name: ask.Name, Address: address, Role: string(role)}, nil
+
+	if listChanged {
+		m.notify()
+	}
+	switch {
+	case err != nil:
+		return View{}, fmt.Errorf("pairing: mint token: %w", err)
+	case gone:
+		if err := m.revoke(ctx, r, handle); err != nil {
+			return View{}, err
+		}
+		return View{}, ErrNotFound
+	}
+	m.cfg.Log.InfoContext(ctx, "pairing.approved", append(r.logAttrs(), slog.String("fingerprint", handle))...)
+	return r.view, nil
 }
 
-// Reject turns a request down and mutes its (address, app) pair.
-func (m *Manager) Reject(id, by string) (View, error) {
+// Reject refuses request id and mutes its origin.
+func (m *Manager) Reject(ctx context.Context, id string) (View, error) {
 	m.mu.Lock()
-	r := m.reqs[id]
-	if r == nil || r.state != StatePending {
+	r, ok := m.requests[id]
+	if !ok || r.state != StatePending || r.minting {
 		m.mu.Unlock()
-		return View{}, ErrUnknown
+		return View{}, ErrNotFound
 	}
-	r.state = StateRejected
-	m.mutes[r.address+"|"+r.ask.App] = time.Now().Add(MuteFor)
-	m.signalLocked(r)
-	view := View{ID: r.id, App: r.ask.App, Instance: r.ask.Instance, Name: r.ask.Name, Address: r.address, Role: string(r.role)}
+	listChanged := r.listed()
+	m.reject(r)
 	m.mu.Unlock()
-	m.log().Info("pairing: rejected", "app", view.App, "instance", view.Instance, "address", view.Address, "by", by)
-	m.notify()
-	return view, nil
+
+	if listChanged {
+		m.notify()
+	}
+	m.cfg.Log.InfoContext(ctx, "pairing.rejected", r.logAttrs()...)
+	return r.view, nil
+}
+
+// reject settles r as rejected and mutes its origin. m.mu is held.
+func (m *Manager) reject(r *request) {
+	m.muted[r.from] = time.Now().Add(MuteTime)
+	m.settle(r, StateRejected)
+}
+
+// authenticate finds request id for the holder of its secret. m.mu is held.
+func (m *Manager) authenticate(id, secret string) (*request, error) {
+	r, ok := m.requests[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	sum := sha256.Sum256([]byte(secret))
+	if subtle.ConstantTimeCompare(sum[:], r.secretHash[:]) != 1 {
+		return nil, ErrSecret
+	}
+	return r, nil
+}
+
+// settle decides r and keeps it readable for its program: at least until
+// the expiry the program was told, and never less than settledFor.
+// m.mu is held.
+func (m *Manager) settle(r *request, state State) {
+	r.state = state
+	r.timer.Stop()
+	r.timer = time.AfterFunc(max(time.Until(r.view.Expires), settledFor), func() { m.forget(r) })
+	r.wakePolls()
+}
+
+// remove takes r out and returns the handle of a token that still waited in
+// it. m.mu is held.
+func (m *Manager) remove(r *request) (handle string) {
+	delete(m.requests, r.view.ID)
+	r.timer.Stop()
+	r.wakePolls()
+	handle = r.tokenHandle
+	r.token, r.tokenHandle = "", ""
+	return handle
+}
+
+// expire ends a request that was not revealed, or then not decided, in time;
+// revealed says which of the two timers fired.
+func (m *Manager) expire(r *request, revealed bool) {
+	m.mu.Lock()
+	// The timer may have fired while a decision, or the reveal, held the
+	// lock. The reveal has armed the timer of the lifetime by then.
+	if m.requests[r.view.ID] != r || r.state != StatePending || revealed != (r.view.Code != "") {
+		m.mu.Unlock()
+		return
+	}
+	if r.minting {
+		// Approve settles it, whatever the token store answers.
+		r.overdue = true
+		m.mu.Unlock()
+		return
+	}
+	listChanged := r.listed()
+	m.settle(r, StateExpired)
+	m.mu.Unlock()
+
+	if listChanged {
+		m.notify()
+	}
+	m.cfg.Log.Info("pairing.expired", r.logAttrs()...)
+}
+
+// forget drops a decided request. A token its program never fetched is
+// revoked: nobody knows it, so it could only confuse whoever finds it. It
+// runs from a timer that outlives the call which started it.
+//
+//nolint:contextcheck // see above: no caller's context applies
+func (m *Manager) forget(r *request) {
+	m.mu.Lock()
+	if m.requests[r.view.ID] != r {
+		m.mu.Unlock()
+		return
+	}
+	handle := m.remove(r)
+	m.mu.Unlock()
+	if handle != "" {
+		_ = m.revoke(context.Background(), r, handle) // logged there; no caller is left to tell
+	}
+}
+
+// mint asks the token store. A store that panics has failed like one that
+// returns an error: the request must not stay marked as minting.
+func (m *Manager) mint(ctx context.Context, r *request) (token, handle string, err error) {
+	// An administrator whose connection drops has still decided.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), issuerTimeout)
+	defer cancel()
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("token store panicked: %v", p)
+		}
+	}()
+	return m.cfg.Tokens.MintPairedToken(ctx, r.subject, auth.Role(r.view.Role))
+}
+
+// revoke takes back a token nobody can fetch any more and says so in the
+// log either way. The caller holds no lock.
+func (m *Manager) revoke(ctx context.Context, r *request, handle string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), issuerTimeout)
+	defer cancel()
+	attrs := append(r.logAttrs(), slog.String("subject", r.subject), slog.String("fingerprint", handle))
+	if err := m.tryRevoke(ctx, r.subject, handle); err != nil {
+		m.cfg.Log.ErrorContext(ctx, "pairing.stray_token — nobody holds this token, revoke it in the tokens panel",
+			append(attrs, slog.String("err", err.Error()))...)
+		return fmt.Errorf("%w: %w", ErrStrayToken, err)
+	}
+	m.cfg.Log.WarnContext(ctx, "pairing.token_not_fetched — revoked", attrs...)
+	return nil
+}
+
+// tryRevoke asks the token store. Its panic is a failure like any other: it
+// may happen on the goroutine of a timer, where it would end the daemon.
+func (m *Manager) tryRevoke(ctx context.Context, subject, handle string) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("token store panicked: %v", p)
+		}
+	}()
+	return m.cfg.Tokens.RevokePairedToken(ctx, subject, handle)
+}
+
+// notify tells OnChange that the list changed. The caller holds no lock.
+func (m *Manager) notify() {
+	if m.cfg.OnChange == nil {
+		return
+	}
+	m.mu.Lock()
+	m.changed = true
+	if m.notifying {
+		m.mu.Unlock()
+		return
+	}
+	m.notifying = true
+	for m.changed {
+		m.changed = false
+		n := m.pendingCount()
+		m.mu.Unlock()
+		m.tell(n)
+		m.mu.Lock()
+	}
+	m.notifying = false
+	m.mu.Unlock()
+}
+
+// tell calls OnChange and survives its panic. The change is a fact by now:
+// a watcher that fails must not turn a finished approval into an error, nor
+// end the daemon from the goroutine of a timer.
+func (m *Manager) tell(pending int) {
+	defer func() {
+		if p := recover(); p != nil {
+			m.cfg.Log.Error("pairing.watcher_panicked", slog.Any("panic", p), slog.String("stack", string(debug.Stack())))
+		}
+	}()
+	m.cfg.OnChange(pending)
+}
+
+// logAttrs describes r without its code and its secrets.
+func (r *request) logAttrs() []any {
+	return []any{
+		slog.String("id", r.view.ID), slog.String("app", r.view.App), slog.String("instance", r.view.Instance),
+		slog.String("address", r.view.Address), slog.String("role", r.view.Role),
+	}
+}
+
+// localAddress brings the IP of a connection into one spelling, and reports
+// whether it may ask at all. The peer of a dual-stack socket arrives as
+// ::ffff:a.b.c.d, a link-local one with the zone of the interface.
+func localAddress(host string) (netip.Addr, bool) {
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	ip = ip.Unmap().WithZone("")
+	return ip, LocalHost(ip.String())
+}
+
+// network is the IPv4 address or the IPv6 /64: a host picks its addresses
+// within the latter as it likes.
+func network(ip netip.Addr) string {
+	if ip.Is4() {
+		return ip.String()
+	}
+	return netip.PrefixFrom(ip, 64).Masked().String()
+}
+
+func validApp(app string) bool {
+	if app == "" || len(app) > maxApp {
+		return false
+	}
+	return strings.IndexFunc(app, func(c rune) bool {
+		return (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune("._-", c)
+	}) < 0
+}
+
+// cleanText makes text from the network safe to show: one line, only
+// printable characters (which leaves out control characters and those that
+// turn the writing direction or have no width), at most limit of them.
+func cleanText(s string, limit int) string {
+	var b strings.Builder
+	n, gap := 0, false
+	for _, c := range s {
+		switch {
+		case unicode.IsSpace(c):
+			gap = n > 0
+			continue
+		case !unicode.IsPrint(c) || c == unicode.ReplacementChar:
+			continue
+		}
+		if gap {
+			// A space needs a character after it to count.
+			if n+2 > limit {
+				break
+			}
+			b.WriteByte(' ')
+			n++
+			gap = false
+		}
+		if n == limit {
+			break
+		}
+		b.WriteRune(c)
+		n++
+	}
+	return b.String()
+}
+
+// tokenSubject names the token's owner: paired:<app>@<instance>. Tokens and
+// preferences of an account hang on its bare name, so a program that calls
+// itself like a user must not end up with that name; see [SubjectPrefix].
+// Two programs whose names reduce to the same subject share it. The instance
+// is reduced to letters, digits, dots, underscores and dashes, since white
+// space and '=' separate the fields of an audit note; an instance without
+// any of them is left out. The result is lower case, as the token store
+// writes it.
+func tokenSubject(app, instance string) string {
+	instance = strings.Join(strings.FieldsFunc(instance, func(c rune) bool {
+		return !unicode.IsLetter(c) && !unicode.IsDigit(c) && !strings.ContainsRune("._-", c)
+	}), "-")
+	subject := SubjectPrefix + app
+	if instance != "" {
+		subject += "@" + instance
+	}
+	return auth.CanonicalSubject(subject)
 }

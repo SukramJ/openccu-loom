@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -74,7 +74,8 @@ func TestBasicInformation_NodeLabel(t *testing.T) {
 }
 
 // TestBasicInformation_SoftwareVersion asserts SoftwareVersion is
-// readable and non-zero (per Matter §11.1.5.13).
+// readable (Matter Core §11.1.5.10) and that the daemon states one: its
+// value is at least 1.
 func TestBasicInformation_SoftwareVersion(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -94,8 +95,8 @@ func TestBasicInformation_SoftwareVersion(t *testing.T) {
 }
 
 // TestBasicInformation_HardwareVersion asserts HardwareVersion is
-// readable. May be 0 (per spec the field is optional but mandatory-
-// present); we only assert successful read.
+// readable. The attribute is mandatory and its value is the vendor's
+// (Matter Core §11.1.5.8), so only the read is checked.
 func TestBasicInformation_HardwareVersion(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -111,8 +112,7 @@ func TestBasicInformation_HardwareVersion(t *testing.T) {
 }
 
 // TestBasicInformation_ProductName asserts ProductName is a
-// non-empty string. The harness's daemon advertises
-// "openccu-loom Matter Bridge" by default.
+// non-empty string. The daemon states "openccu-loom Matter Bridge".
 func TestBasicInformation_ProductName(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -167,14 +167,10 @@ func TestBasicInformation_VendorName_NonEmpty(t *testing.T) {
 //     product name falls back to the device address, the serial.
 func TestBridgedDeviceBasicInformation_PerEndpoint(t *testing.T) {
 	b := requireBridge(t)
-	// Three wildcard reads (endpoint 0xFFFF) replace ~N × 3 per-endpoint
-	// reads — chip-tool spawns one process per ReadAttr (~0.7-0.9s
-	// including PASE/CASE setup), and on larger fleets the daemon's
-	// CASE session table accumulates idle sessions faster than the
-	// idle-eviction sweep can keep up. The wildcard path opens one
-	// CASE session per read regardless of fleet size and parses every
-	// AttributeReportIB out of the single response — fast, stable,
-	// and exercises the same code path Apple Home uses post-CASE.
+	// One wildcard read (endpoint 0xFFFF) per attribute replaces one read
+	// per endpoint: chip-tool is a process, and a CASE session, per
+	// ReadAttr, and on a larger fleet the daemon's idle sessions pile up
+	// faster than the idle eviction removes them.
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 

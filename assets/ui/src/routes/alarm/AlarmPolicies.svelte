@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { api, friendlyError } from "$lib/api/client";
   import { alarmPanelStore } from "$lib/stores/alarmPanel.svelte";
@@ -14,14 +16,14 @@
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
 
-  // Policy editor (docs/alarm-concept.md §11 users/codes, §15 rows 19/21/22
+  // Policy editor (notes/concepts/alarm-concept.md §11 users/codes, §15 rows 19/21/22
   // schedules/pre-alarm/auto-rearm). Edits the engine-owned free-form
   // AlarmZoneConfig document directly by JSON path — same "local
   // dirty-tracked working copy, Save PUTs the whole zone back" shape as
   // AlarmSensors/AlarmOutputs, just against api.getAlarmZone/putAlarmZone
   // instead of the sensors/outputs sub-collections. Field paths, defaults,
-  // and the code-policy/output-policy semantics are transcribed verbatim
-  // from internal/alarm/engine/config.go (CodePolicy, OutputPolicy,
+  // and the code-policy/output-policy semantics are those of
+  // internal/alarm/engine/config.go (CodePolicy, OutputPolicy,
   // ModeConfig.PreAlarmSeconds, ZoneConfig.AutoRearmSeconds/PostTrigger,
   // AlarmSchedule) — this view never invents new engine semantics.
 
@@ -34,14 +36,13 @@
   // is stored, ignored, and shows a protection that is not there: the
   // operator sessions (rest-operator / ws-operator / hmcli) carry their
   // own second factor — the break-glass degradation in
-  // docs/alarm-concept.md §11 — and a keypad or remote press is
+  // notes/concepts/alarm-concept.md §11 — and a keypad or remote press is
   // authenticated by its slot or binding match and carries no PIN that
   // could be typed.
   //
-  // This list offered keypad and remote as well. Neither could gate
-  // anything, and keypad never reaches the silence verb at all: the
-  // intent router uses it for arm and disarm only. MQTT is the one
-  // anonymous plane that silences.
+  // The keypad does not reach the silence verb at all: the intent router
+  // uses it for arm and disarm only. MQTT is the one anonymous plane that
+  // silences.
   //
   // Pinned by TestSilenceGatesAreOfferedOnlyWhereTheyBite, which derives
   // both halves from the sources rather than from this comment.
@@ -159,9 +160,10 @@
   // --- output policy (hazard / panic, §6.1 / §7) -----------------------
   // Only the fields meaningful for an always-on 24/7 output policy are
   // exposed; ArmDisarmChirps/CountdownTicks belong to the mode-based
-  // arm/disarm chirp sequence (ModeConfig.Outputs) and have no effect on
-  // the always-on hazard/panic path (engine.go alwaysOnFire/PanicTrigger
-  // only read Silent/ExcludeOutdoor/SmokeSounders from this policy).
+  // arm/disarm chirp sequence, which the engine reads from
+  // ModeConfig.Outputs. The hazard/panic policy goes to the output manager
+  // (internal/alarm/outputs/manager.go), which reads only
+  // Silent/ExcludeOutdoor/SmokeSounders from it.
   function policyRow(kind: "hazard_outputs" | "panic_outputs") {
     return {
       silent: getBool([kind, "silent"]),

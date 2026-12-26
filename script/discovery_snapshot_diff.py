@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # discovery_snapshot_diff.py — diff the openccu-loom discovery snapshot
 # against a reference HA-Entity snapshot.
@@ -136,8 +136,8 @@ MQTT_ONLY_FIELDS: frozenset[str] = frozenset({
     "brightness_scale",
     "flash",
     "supported_color_modes",
-    # off_delay / force_update / state_value_template — already
-    # covered above; listed here for cluster-completeness.
+    # off_delay — an MQTT-Discovery option without a counterpart in the
+    # reference snapshot.
     "off_delay",
     # MQTT-discovery name field — openccu-loom computes a synthetic
     # name; the HA integration relies on HA's name resolution pipeline

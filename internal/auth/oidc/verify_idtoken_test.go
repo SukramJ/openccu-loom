@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package oidc
 
@@ -9,6 +9,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -160,6 +161,38 @@ func TestVerifyIDTokenRejectsMissingExp(t *testing.T) {
 	_, err := client.VerifyIDToken(context.Background(), tok)
 	if err == nil || !strings.Contains(err.Error(), "exp") {
 		t.Fatalf("expected missing-exp rejection, got %v", err)
+	}
+}
+
+// TestVerifyIDTokenRejectsANamelessPrincipal covers a provider that sends
+// neither preferred_username nor a usable sub. The callback issues a session
+// for whatever this call accepts, and a session without a subject belongs to
+// nobody.
+func TestVerifyIDTokenRejectsANamelessPrincipal(t *testing.T) {
+	client, priv, kid, issuer := newVerifyClient(t)
+	verify := func(names map[string]any) error {
+		t.Helper()
+		claims := map[string]any{"iss": issuer, "aud": "openccu-loom", "exp": time.Now().Unix() + 3600, "role": "admin"}
+		maps.Copy(claims, names)
+		_, err := client.VerifyIDToken(context.Background(), signJWT(t, priv, kid, claims))
+		return err
+	}
+	for name, names := range map[string]map[string]any{
+		"absent": {},
+		"empty":  {"sub": "", "preferred_username": ""},
+		"blank":  {"sub": " ", "preferred_username": " "},
+	} {
+		if err := verify(names); err == nil || !strings.Contains(err.Error(), "names no subject") {
+			t.Errorf("%s: err = %v, want a refusal for the missing subject", name, err)
+		}
+	}
+	for name, names := range map[string]map[string]any{
+		"only sub":                {"sub": "alice"},
+		"only preferred_username": {"preferred_username": "alice"},
+	} {
+		if err := verify(names); err != nil {
+			t.Errorf("%s: %v, want accepted", name, err)
+		}
 	}
 }
 

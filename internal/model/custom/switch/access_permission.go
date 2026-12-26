@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package switchdev
 
@@ -44,8 +44,8 @@ const (
 // ACCESS_AUTHORIZATION is globally ignored and only un-ignored on these
 // devices (see internal/store/visibility rules); it is consumed hidden
 // (NO_CREATE) here so it never surfaces as a bare control alongside the
-// switch. This mirrors the newer PERMISSION_STATE switch of door locks
-// such as the HmIP-DLP.
+// switch. The PERMISSION_STATE switch of an HmIP-DLP is the counterpart on
+// door locks that report the permission under that parameter.
 type AccessPermission struct {
 	custom.BaseDP
 
@@ -139,11 +139,11 @@ func (a *AccessPermission) Value() (on, observed bool) {
 	return a.stateDp.Value()
 }
 
-// IsOn mirrors the switch accessor and returns (on, observed).
+// IsOn is [AccessPermission.Value] under the switch accessor's name.
 func (a *AccessPermission) IsOn() (on, observed bool) { return a.Value() }
 
 // IsStateChange reports whether a turn-on / turn-off command materially
-// changes the permission. Mirrors is_state_change: a turn-on is a change
+// changes the permission: a turn-on is a change
 // when the value is not already true, a turn-off when not already false;
 // an unobserved value always counts as a change so the first command
 // reaches the wire.

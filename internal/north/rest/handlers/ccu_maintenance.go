@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -18,8 +18,9 @@ import (
 )
 
 // CCURebootPort reboots one CCU host addressed by central name.
-// *adapter.CCUMaintenanceDomain satisfies it; the call resolves the
-// central's primary backend and runs the reboot_ccu ReGa script.
+// *adapter.CCUMaintenanceDomain satisfies it; the call goes to the central's
+// power control: the reboot_ccu ReGa script on a CCU, the box's system API on
+// openccu-lite.
 type CCURebootPort interface {
 	RebootCCU(ctx context.Context, central string) error
 }
@@ -29,9 +30,10 @@ type CCURebootPort interface {
 // POST /system/restart). The southbound connection to the central drops for
 // the reboot and recovers automatically via the readiness gate.
 //
-// Responses: 202 once the reboot was triggered, 404 when the central is
-// unknown, 502 when the CCU-side call failed, 503 when the service is
-// unwired. Audit-logs via the AuditRecorder pattern of PostDeviceInstallMode.
+// Responses: 202 once the reboot was triggered, 400 on a missing central, 404
+// when the central is unknown, 422 when the system cannot be rebooted this
+// way, 502 when the call failed, 503 when the service is unwired. A triggered
+// reboot is audited.
 func PostCCUReboot(svc CCURebootPort, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
@@ -49,6 +51,14 @@ func PostCCUReboot(svc CCURebootPort, rec audit.Recorder) http.HandlerFunc {
 			if errors.Is(err, hmerr.ErrUnknownCentral) {
 				problem.Write(w, http.StatusNotFound,
 					problem.New(problem.TypeNotFound, r, "Unknown central", centralName))
+				return
+			}
+			if problem.WriteFeatureUnavailable(w, r, err) {
+				return
+			}
+			if errors.Is(err, backends.ErrUnsupported) {
+				problem.Write(w, http.StatusUnprocessableEntity,
+					problem.New(problem.TypeValidation, r, "Reboot not supported by this system", err.Error()))
 				return
 			}
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "CCU reboot failed", err)
@@ -159,8 +169,8 @@ func PostCCUSafeMode(svc CCUHostActionPort, rec audit.Recorder) http.HandlerFunc
 }
 
 // PostCCURecoveryMode restarts the named CCU into its recovery system.
-// OpenCCU only; a stock CCU3 has no such method and the
-// resulting error is propagated rather than swallowed.
+// The OpenCCU firmware and openccu-lite have one; a stock CCU3 has no such
+// method and the resulting error is propagated rather than swallowed.
 func PostCCURecoveryMode(svc CCUHostActionPort, rec audit.Recorder) http.HandlerFunc {
 	return ccuHostActionHandler(svc, rec, ccuActionRecoveryMode)
 }
@@ -248,8 +258,8 @@ func PutCCUPosition(svc CCUPositionPort, rec audit.Recorder) http.HandlerFunc {
 
 // FirmwareDownloadPort tells a CCU to fetch the newest firmware for itself
 // and stage it for a later install. *adapter.CCUMaintenanceDomain satisfies
-// it; the call resolves the central's primary backend and goes out over
-// JSON-RPC.
+// it; the call goes to the central's firmware downloader: JSON-RPC on a CCU,
+// the box's system API on openccu-lite.
 type FirmwareDownloadPort interface {
 	DownloadFirmware(ctx context.Context, central string) error
 }
@@ -271,9 +281,8 @@ type FirmwareDownloadRequest struct {
 // `POST /system/firmware/update` performs). The router gates it on the
 // admin role.
 //
-// The request body is optional apart from selecting the central; see
-// [FirmwareDownloadRequest.URL] for why a supplied URL is ignored rather
-// than rejected.
+// The body is optional with a single CCU. See [FirmwareDownloadRequest.URL]
+// for why a supplied URL is ignored rather than rejected.
 //
 // Responses: 202 once the download was triggered, 400 on a malformed
 // body, 404 when the central is unknown, 409 when the system is already
@@ -289,7 +298,7 @@ func PostSystemFirmwareDownload(svc FirmwareDownloadPort, rec audit.Recorder) ht
 			return
 		}
 		var req FirmwareDownloadRequest
-		if err := DecodeJSON(r, &req); err != nil {
+		if err := decodeOptionalJSON(r, &req); err != nil {
 			problem.Write(w, DecodeJSONStatus(err),
 				problem.New(problem.TypeBadRequest, r, "Invalid JSON", err.Error()))
 			return

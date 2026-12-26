@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -14,7 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/configstore"
 )
 
-// TestPutConfigSection_SemanticValidationRejectsInvalidMQTT proves finding #3:
+// TestPutConfigSection_SemanticValidationRejectsInvalidMQTT pins that
 // a well-typed but semantically-invalid section (mqtt enabled with an empty
 // broker_url) is rejected with 400 and never persisted, instead of being saved
 // with 200 and only warned about at the next boot.

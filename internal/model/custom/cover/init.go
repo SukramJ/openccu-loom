@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package cover
 
 // init registers the Constructor functions for every cover DeviceProfile
-// onto the global custom.DefaultRegistry. This file is the D.12 delivery
-// for the cover sub-package.
+// onto the global custom.DefaultRegistry.
 //
 // Profile → Constructor mapping:
 //
-// - "IPCover" → NewCoverOrBlindFromChannel (IP Cover / IP Blind)
-// - "RfCover" → NewCoverFromChannel (RF Cover / RF Blind)
-// - "IPHdm" → NewBlindFromChannel (HmIP-HDM rolling door)
-// - "IPGarage" → NewGarageFromChannel (HmIP-MOD-HO / TM)
+//   - "IPCover" → newIPCoverConstructor (IP Cover / IP Blind)
+//   - "RfCover" → newRfCoverConstructor (RF Cover / RF Blind)
+//   - "IPHdm" → newIPHdmConstructor (HmIP-HDM shade)
+//   - "IPGarage" → newIPGarageConstructor (HmIP-MOD-HO / TM)
 //
 // The registry is the process-wide DefaultRegistry; sub-packages call
 // MustRegisterConstructor in init() — a panic here means a compile-time
@@ -37,7 +36,7 @@ func init() {
 	// RF Cover / RF Blind — RfCover profile.
 	r.MustRegisterConstructor(hmenum.DeviceProfile("RfCover"), newRfCoverConstructor)
 
-	// IP HDM rolling door — always a Blind (IP kind).
+	// IP HDM shade — always a Blind (IP kind).
 	r.MustRegisterConstructor(hmenum.DeviceProfile("IPHdm"), newIPHdmConstructor)
 
 	// IP Garage — HmIP-MOD-HO / HmIP-MOD-TM.
@@ -80,8 +79,7 @@ var GarageCaps = custom.CoverCapabilities{
 	SupportsVent:     true,
 }
 
-// Python-exact sentinel names — exported aliases matching
-// module-level constant names for parity and north-bound adapter use.
+// The same presets under the constant names of the Python reference.
 
 // COVER_CAPABILITIES is the Python-parity alias for [CoverCaps].
 var COVER_CAPABILITIES = CoverCaps //nolint:revive // Python-exact name required for parity
@@ -276,11 +274,9 @@ func isHmSecWin(ch *device.Channel) bool {
 }
 
 // coverVariantFromModel derives the [CoverVariant] for a channel by
-// examining the device model string. This mirrors the
-// EntityDescriptionRule approach (entity_helpers/descriptions/covers.py)
-// but applied at data-point construction time so the variant is baked
-// into the Cover instance rather than looked up in the northbound
-// adapter.
+// examining the device model string. It runs at data-point construction
+// time, so the variant is part of the Cover instance and the northbound
+// adapter looks nothing up.
 //
 // Mappings (HA device_class → Homematic models):
 //
@@ -301,10 +297,8 @@ func coverVariantFromModel(ch *device.Channel) CoverVariant {
 	return VariantShutter
 }
 
-// newIPHdmConstructor builds a Blind (IP kind) for the HmIP-HDM rolling
-// door driver. HDM always exposes both LEVEL and LEVEL_2. The device_class
-// Is "shade" — mirrors py:29-36 which maps
-// HmIP-HDM1 → CoverDeviceClass.SHADE.
+// newIPHdmConstructor builds a Blind (IP kind) for the HmIP-HDM shade.
+// HDM always exposes both LEVEL and LEVEL_2. The device_class is "shade".
 func newIPHdmConstructor(ch *device.Channel, rebased custom.RebasedChannelGroupConfig) (device.AttachableDataPoint, error) {
 	w := writerFromChannel(ch)
 	return NewBlind(BlindConfig{
@@ -326,16 +320,14 @@ func newIPHdmConstructor(ch *device.Channel, rebased custom.RebasedChannelGroupC
 }
 
 // newIPGarageConstructor builds a Garage for the HmIP-MOD-HO / HmIP-MOD-TM
-// garage door drives. The writer is derived from any available DP on the
-// channel; DOOR_COMMAND is write-only so DOOR_STATE is preferred. When
-// neither DP carries a writer (some firmwares + the in-process CCU simulator
-// only expose write-only ENUMs that the materializer doesn't promote to
-// readable DPs), the channel-level writer installed by the
-// DevicePipeline is the last-resort fallback.
+// garage door drives. The writer comes from a LEVEL or DOOR_COMMAND data
+// point when the channel has one of the expected shape. DOOR_COMMAND is a
+// write-only ENUM and usually is not, so the channel-level writer installed
+// by the DevicePipeline is the fallback.
 func newIPGarageConstructor(ch *device.Channel, rebased custom.RebasedChannelGroupConfig) (device.AttachableDataPoint, error) {
 	var w Writer
 	if ch != nil {
-		// Prefer a string-sensor-backed writer; fall back to LEVEL if present.
+		// A LEVEL data point's writer, should the channel carry one.
 		if dp := custom.FloatField(ch, hmenum.ParameterLevel); dp != nil {
 			w = dp.Writer
 		}

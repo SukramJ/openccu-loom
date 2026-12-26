@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -245,6 +245,32 @@ func TestCreateSysvarFloatUsesJSONRPC(t *testing.T) {
 	got := m.lastCreate.Load()
 	if got == nil || (*got)["minValue"] != "0" || (*got)["maxValue"] != "100" {
 		t.Fatalf("create params = %v", got)
+	}
+}
+
+// The CCU answers SysVar.createFloat with "missing argument" unless both
+// bounds are present, so a FLOAT that leaves one out is created by the
+// script, which skips an empty bound.
+func TestCreateSysvarFloatWithoutBothBoundsFallsBackToRega(t *testing.T) {
+	for name, spec := range map[string]hub.SysvarCreateSpec{
+		"no bounds": {Name: "Temp", ValueType: "FLOAT"},
+		"only min":  {Name: "Temp", ValueType: "FLOAT", Min: "0.5"},
+		"only max":  {Name: "Temp", ValueType: "FLOAT", Max: "42.5"},
+	} {
+		m := newSysvarMock(t)
+		if err := newWriterAgainst(t, m.srv.URL).CreateSysvar(context.Background(), spec); err != nil {
+			t.Fatalf("%s: CreateSysvar: %v", name, err)
+		}
+		if native, script := m.createFlt.Load(), m.regaCnt.Load(); native != 0 || script != 1 {
+			t.Errorf("%s: %d createFloat and %d script calls, want the script alone", name, native, script)
+			continue
+		}
+		body := *m.lastRega.Load()
+		for _, want := range []string{`sType = "FLOAT"`, `sMin = "` + spec.Min + `"`, `sMax = "` + spec.Max + `"`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: the script lacks %s", name, want)
+			}
+		}
 	}
 }
 

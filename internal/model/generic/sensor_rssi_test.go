@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -63,7 +63,8 @@ func TestFixRSSITable(t *testing.T) {
 		{name: "boundary_129", input: 129, want: 0, valid: false},
 		{name: "boundary_256", input: 256, want: 0, valid: false},
 		{name: "boundary_neg256", input: -256, want: 0, valid: false},
-		// BidCoS INVALID_RSSI_VALUE, dropped by the fall-through.
+		// BidCoS "never measured" (OpenCCU-Base src/rfd/BidcosFrame.h:214);
+		// no band covers it.
 		{name: "bidcos_invalid_rssi", input: -65535, want: 0, valid: false},
 	}
 	for _, tc := range cases {

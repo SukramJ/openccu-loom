@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+
 site_name: OpenCCU-Loom
 site_description: Standalone Go daemon bridging Homematic CCUs to MQTT, REST/WebSocket, a Config UI, and Matter
 site_url: https://sukramj.dev/openccu-loom/
@@ -5,7 +8,7 @@ repo_url: https://github.com/SukramJ/openccu-loom
 repo_name: SukramJ/openccu-loom
 edit_uri: edit/main/docs/
 
-copyright: Copyright &copy; 2026 SukramJ
+copyright: Copyright &copy; 2026 The openccu-loom Authors
 
 theme:
   name: material

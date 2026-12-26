@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Übersicht-Mode panel: one tile per Custom-DP that has a registered
   CDP-side widget; channels not bound to a CDP (or bound to a CDP
@@ -100,7 +102,7 @@
     orphanChannels.filter((c) => isStatusOnlyChannelType(c.type)),
   );
 
-  // AutoTile coverage (docs/ui/auto-tile-concept.md). Each orphan
+  // AutoTile coverage (notes/concepts/ui/auto-tile-concept.md). Each orphan
   // channel that ships at least one DP renders as its own AutoTile —
   // peers like HmIP-SMO230's four motion channels and HmIP-STE2-PCB's
   // three temperature sensors all deserve equal tiles. The dpc=0

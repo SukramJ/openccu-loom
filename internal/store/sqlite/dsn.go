@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -41,7 +42,7 @@ const busyTimeout = 5 * time.Second
 // missing here even though applyPragmas sets them: that primes only the one
 // connection sql.DB happens to hand ExecContext, so 15 of a 16-connection
 // pool ran on SQLite's compiled defaults (synchronous=FULL, a 2 MB cache,
-// file-backed temp storage) instead of the SPECIFICATION §13.2 tuning —
+// file-backed temp storage) instead of the values applyPragmas sets —
 // nearly every write paid an extra fsync and reads got a tenth of the
 // intended page cache.
 var connectionPragmas = fmt.Sprintf(
@@ -56,5 +57,16 @@ var connectionPragmas = fmt.Sprintf(
 // apply uniformly across the whole connection pool rather than to whichever
 // single connection happened to be primed at open time.
 func FileDSN(path string) string {
-	return "file:" + path + "?" + connectionPragmas
+	return FileURI(path) + "?" + connectionPragmas
 }
+
+// FileURI returns path as an SQLite URI, ready for a query string.
+func FileURI(path string) string {
+	return "file:" + uriPath.Replace(path)
+}
+
+// uriPath escapes what would end the path part of an SQLite URI, and the
+// escape character itself (https://www.sqlite.org/uri.html). Unescaped, a "#"
+// or "?" in the data directory makes SQLite open a file at the path cut off
+// there.
+var uriPath = strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23")

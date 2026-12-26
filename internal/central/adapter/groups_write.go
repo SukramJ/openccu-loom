@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -94,8 +94,9 @@ func (a *GroupsDomain) Delete(ctx context.Context, centralName string, groupID i
 	return g.Delete(ctx, groupID)
 }
 
-// deviceOf strips a channel suffix, yielding the parent device address used
-// as the Interface.setMetadata objectId.
+// deviceOf strips a channel suffix, yielding the parent device address. Group
+// members are matched by it, and it is the objectId of the group's
+// Interface.setMetadata calls.
 func deviceOf(memberAddress string) string {
 	if before, _, ok := strings.Cut(memberAddress, ":"); ok {
 		return before

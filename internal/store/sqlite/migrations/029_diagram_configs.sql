@@ -1,8 +1,10 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
 -- diagram_configs: named multi-series measurement-history diagram
--- definitions (SV03). These are Loom-native config-like metadata — a
+-- definitions. These are Loom-native config-like metadata — a
 -- diagram references data points (central, interface, channel, parameter)
 -- that the history recorder samples; the definition itself must be
 -- listable/editable even when the opt-in history feature is off, so it

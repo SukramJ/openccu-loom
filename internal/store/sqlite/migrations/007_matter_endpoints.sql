@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
@@ -9,9 +11,7 @@
 --
 -- The 5-tuple (central_name, device_address, channel_no, dp_kind,
 -- dp_key) is the same key used by the matter_exposures allowlist
--- table (added by U1 in docs/matter-ui-concept.md §2). Until that
--- migration arrives, this table is the canonical source for
--- "is this DP already known to the bridge?".
+-- table of migration 009. Migration 049 replaces this table.
 CREATE TABLE matter_endpoints (
     central_name    TEXT    NOT NULL,
     device_address  TEXT    NOT NULL,

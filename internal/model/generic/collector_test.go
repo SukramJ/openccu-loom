@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -441,20 +441,18 @@ func TestCollectorWireErrorOnSetValueRollsBack(t *testing.T) {
 }
 
 func TestCollectorBurstSkipDoesNotInflateRollback(t *testing.T) {
-	// Two staging calls with the same (dp, value) — burst-skip
-	// returns a no-op rollback. We verify no spurious rollback fires
-	// when the wire fails for an unrelated DP.
+	// Two staging calls with the same (dp, value): the second one is
+	// skipped, and its rollback still reverts the staged value. A failed
+	// dispatch has to clear both data points, A although its value was
+	// staged twice.
 	b := &recordingBackend{failOnPut: errors.New("wire fail")}
 	a := dpForCollector(t, "0001:1", "A")
 	bDP := dpForCollector(t, "0001:1", "B")
 	a.OnEvent(0.5)
 	bDP.OnEvent(0.0)
 
-	// Pre-stage A optimistically with the same value via the direct
-	// send path. This isn't strictly needed for burst-skip — the
-	// collector applies its own optimistic state — but it sets up
-	// the situation where ApplyOptimistic on the same value returns
-	// a no-op rollback. The wire failure must still roll back B.
+	// Stage A with the same value through the direct send path, so that
+	// the collector's ApplyOptimistic meets a value already staged.
 	_ = a.sendAndObserve(context.Background(), 0.5, 0.5, hmenum.CommandPriorityHigh)
 
 	c := NewCollector(b)
@@ -468,14 +466,15 @@ func TestCollectorBurstSkipDoesNotInflateRollback(t *testing.T) {
 	}
 }
 
-// TestCollectorRollsBackPreStagedOptimisticOnSendError pins the #3238 fix for
-// the collector "Path A": a generic setter routes through sendAndObserve WHILE
+// TestCollectorRollsBackPreStagedOptimisticOnSendError pins the rollback of a
+// failed batch: a generic setter routes through sendAndObserve WHILE
 // a CallParameterCollector is present in ctx. sendAndObserve stages the
 // optimistic value (and arms the 30s timeout) and hands the dispatch to the
 // collector. When the collector's batched Send fails, the pre-staged optimistic
-// value must roll back immediately — not linger until the timeout. Before the
-// fix the collector's re-entrant ApplyOptimistic burst-skipped and returned a
-// no-op rollback, so rollbackAll() did nothing for this DP.
+// value must roll back immediately — not linger until the timeout. The
+// collector's own ApplyOptimistic meets the value already staged and skips
+// it, so the rollback it returns must be the working one: a no-op would leave
+// rollbackAll() without effect for this data point.
 func TestCollectorRollsBackPreStagedOptimisticOnSendError(t *testing.T) {
 	b := &recordingBackend{failOnSet: errors.New("wire down")}
 	c := NewCollector(b)
@@ -495,7 +494,7 @@ func TestCollectorRollsBackPreStagedOptimisticOnSendError(t *testing.T) {
 		t.Fatal("expected wire error from collector Send")
 	}
 	if dp.IsOptimistic() {
-		t.Fatal("collector send error must roll back the pre-staged optimistic value immediately (#3238)")
+		t.Fatal("collector send error must roll back the pre-staged optimistic value immediately")
 	}
 	if v, _ := dp.Value(); v != 0.0 {
 		t.Fatalf("value must revert to last confirmed 0.0, got %v", v)
@@ -673,7 +672,7 @@ func TestApplyOptimisticBurstSkipKeepsWorkingRollback(t *testing.T) {
 		t.Fatal("both calls must return non-nil rollbacks")
 	}
 	// Burst-skip must NOT re-Apply: PendingSends stays at 1 so a single CCU
-	// echo settles the tracker (no spurious timeout rollback — issue #3049).
+	// echo settles the tracker and no timeout rollback follows.
 	if dp.PendingSends() != 1 {
 		t.Fatalf("burst-skip must keep counter at 1, got %d", dp.PendingSends())
 	}
@@ -682,11 +681,11 @@ func TestApplyOptimisticBurstSkipKeepsWorkingRollback(t *testing.T) {
 	}
 	// ...but the burst-skip rollback must still revert the active optimistic
 	// state — a failed batched send through a collector relies on this to undo
-	// the value (#3238). A no-op here would leave the value lingering until the
+	// the value. A no-op here would leave the value lingering until the
 	// 30s timeout.
 	rb2()
 	if dp.IsOptimistic() {
-		t.Fatal("burst-skip rollback must revert the active optimistic state (#3238)")
+		t.Fatal("burst-skip rollback must revert the active optimistic state")
 	}
 	if v, _ := dp.Value(); v != 0.0 {
 		t.Fatalf("value must roll back to previous confirmed 0.0, got %v", v)

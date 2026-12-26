@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { api, friendlyError } from "$lib/api/client";
   import { alarmPanelStore } from "$lib/stores/alarmPanel.svelte";
@@ -19,13 +21,13 @@
 
   type WalkTestSensor = AlarmWalkTestStatus["sensors"][number];
 
-  // Walk test (docs/alarm-concept.md §12.4): an arm-less test session where
+  // Walk test (notes/concepts/alarm-concept.md §12.4): an arm-less test session where
   // tripping each sensor ticks its checklist row green with a timestamp.
   // The seen/total progress bar tracks the shared alarmPanelStore's live
-  // `walktest_progress` counter (WS-driven, near-instant). The per-sensor
-  // checklist itself has no WS payload — `alarm.walktest_progress` only
-  // carries the zone-level count — so each time that counter moves this
-  // view re-fetches GET .../walktest to learn which row just ticked.
+  // `walktest_progress` counter (WS-driven, near-instant). Of each
+  // `alarm.walktest_progress` event the store keeps that count alone, not
+  // the sensor it names, so each time the counter moves this view re-fetches
+  // GET .../walktest for the rows and their timestamps.
 
   const store = alarmPanelStore;
 

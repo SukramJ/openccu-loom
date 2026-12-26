@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Copyright (C) 2026 SukramJ.
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- The SPA no longer has a favourites view, so nothing reads the pinned-items
 -- list an operator stored under this key. Removing the rows keeps the table

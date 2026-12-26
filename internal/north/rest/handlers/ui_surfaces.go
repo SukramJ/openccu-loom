@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
 import (
 	"cmp"
-	"encoding/json"
 	"net/http"
 	"slices"
 	"sort"
@@ -372,7 +371,3 @@ func effectiveUI(w http.ResponseWriter, r *http.Request, svc ConfigAdminService)
 	}
 	return cfg.North.UI, true
 }
-
-// compile-time guard that the response stays JSON-encodable without a
-// custom marshaller — the SPA's generated types depend on it.
-var _ = json.Marshal

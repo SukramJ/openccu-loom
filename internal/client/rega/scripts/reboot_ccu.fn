@@ -1,4 +1,6 @@
 !# name: reboot_ccu.fn
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !#
 !# This script reboots the CCU.
 !#

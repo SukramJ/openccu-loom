@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package backends
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -402,9 +403,8 @@ func TestHomegearOperationsInterfaceCompliance(t *testing.T) {
 }
 
 // TestHomegearCapabilitiesAdvertisedMatchImplementation verifies that the
-// three capability flags that were previously missing (LinkOperations,
-// DeleteDevice, Metadata) are now correctly advertised in the Homegear
-// capability matrix and that the implementations work as expected.
+// Homegear capability matrix advertises LinkOperations and DeleteDevice, which
+// the backend implements over XML-RPC.
 func TestHomegearCapabilitiesAdvertisedMatchImplementation(t *testing.T) {
 	t.Parallel()
 	caps := CapabilityFor(KindHomegear)
@@ -414,9 +414,6 @@ func TestHomegearCapabilitiesAdvertisedMatchImplementation(t *testing.T) {
 	}
 	if !caps.DeleteDevice {
 		t.Error("KindHomegear: DeleteDevice must be true — deleteDevice(address,0) is implemented via XML-RPC")
-	}
-	if caps.Metadata {
-		t.Error("KindHomegear: Metadata must be false — Homegear does not implement getMetadata/setMetadata/deleteMetadata")
 	}
 }
 
@@ -477,7 +474,7 @@ func TestHomegearDetermineParameter(t *testing.T) {
 	x := &recordingCaller{reply: 42.0}
 	b := NewHomegearBackend(x)
 
-	v, err := b.DetermineParameter(context.Background(), "ABCD1234:1", "LEVEL")
+	v, err := b.DetermineParameter(context.Background(), "ABCD1234:1", hmenum.ParamsetKeyMaster, "LEVEL")
 	if err != nil {
 		t.Fatalf("DetermineParameter: %v", err)
 	}
@@ -488,7 +485,7 @@ func TestHomegearDetermineParameter(t *testing.T) {
 	if last.Method != "determineParameter" {
 		t.Fatalf("method=%s, want determineParameter", last.Method)
 	}
-	if len(last.Args) != 2 || last.Args[0] != "ABCD1234:1" || last.Args[1] != "LEVEL" {
+	if !slices.Equal(last.Args, []any{"ABCD1234:1", "MASTER", "LEVEL"}) {
 		t.Fatalf("args=%v", last.Args)
 	}
 }
@@ -498,7 +495,7 @@ func TestHomegearDetermineParameter(t *testing.T) {
 func TestHomegearDetermineParameterNotWired(t *testing.T) {
 	t.Parallel()
 	b := NewHomegearBackend(nil)
-	if _, err := b.DetermineParameter(context.Background(), "ABCD1234:1", "LEVEL"); !errors.Is(err, ErrNotWired) {
+	if _, err := b.DetermineParameter(context.Background(), "ABCD1234:1", hmenum.ParamsetKeyMaster, "LEVEL"); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired, got %v", err)
 	}
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package calculated
 
@@ -111,7 +111,7 @@ func TestRelevanceApparentTemperature(t *testing.T) {
 }
 
 func TestRelevanceApparentTemperatureRequiresExactParams(t *testing.T) {
-	// V2-04: ApparentTemperature requires ACTUAL_TEMPERATURE (not the
+	// ApparentTemperature requires ACTUAL_TEMPERATURE (not the
 	// TEMPERATURE fallback), HUMIDITY (not ACTUAL_HUMIDITY), and WIND_SPEED.
 	// Using the fallback TEMPERATURE instead of ACTUAL_TEMPERATURE must not
 	// satisfy the requirement.
@@ -200,7 +200,7 @@ func TestIsOperatingVoltageLevelRelevantBatteryState(t *testing.T) {
 }
 
 func TestIsOperatingVoltageLevelRelevantRequiresLowBatLimit(t *testing.T) {
-	// V2-05: when voltageChannelInspector is implemented, LOW_BAT_LIMIT in
+	// When voltageChannelInspector is implemented, LOW_BAT_LIMIT in
 	// MASTER is required alongside OPERATING_VOLTAGE.
 	withLowBat := channelWithMaster(
 		[]string{string(hmenum.ParameterOperatingVoltage)},
@@ -222,7 +222,7 @@ func TestIsOperatingVoltageLevelRelevantRequiresLowBatLimit(t *testing.T) {
 }
 
 func TestIsOperatingVoltageLevelRelevantBatteryStateRequiresDeviceLowBatLimit(t *testing.T) {
-	// V2-05: BATTERY_STATE path requires LOW_BAT_LIMIT on the device-root
+	// The BATTERY_STATE path requires LOW_BAT_LIMIT on the device-root
 	// channel (HasDeviceMasterParameter), not the channel itself.
 	withDeviceLowBat := channelWithMaster(
 		[]string{string(hmenum.ParameterBatteryState)},

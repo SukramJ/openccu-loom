@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package coordinators
 
@@ -46,8 +46,9 @@ type LinkableChannel struct {
 }
 
 // LinkClient is the narrow outbound surface the coordinator needs.
-// Implementations live alongside [InterfaceClient]. `deviceAddress`
-// is passed verbatim so the client can look up the right interface.
+// The production implementation is the adapter over the links domain in
+// internal/central/adapter/link_resolver.go. `deviceAddress` is passed
+// verbatim so the client can look up the right interface.
 type LinkClient interface {
 	AddLink(ctx context.Context, sender, receiver, name, description string) error
 	RemoveLink(ctx context.Context, sender, receiver string) error
@@ -65,8 +66,8 @@ var ErrLinkClientMissing = errors.New("link: no client wired for device")
 // owns its interface. Returns (nil, false) when no client is known.
 type ClientResolver func(deviceAddress string) (LinkClient, bool)
 
-// LinkCoordinator is the MVP Go port.
-// LinkCoordinator. It has no internal state beyond the resolver; the
+// LinkCoordinator routes direct-link operations to the [LinkClient] that
+// serves the device. It has no internal state beyond the resolver; the
 // device registry + wire clients live elsewhere.
 type LinkCoordinator struct {
 	mu       sync.RWMutex
@@ -218,12 +219,11 @@ func (c *LinkCoordinator) resolve(channelOrDevice string) (LinkClient, error) {
 // deviceAddressOf strips a trailing `:channel` suffix.
 //
 // The domain rule is [hmtypes.DeviceAddress], which cuts at the FIRST colon.
-// This copy cuts at the last one. The two agree on every address a CCU
-// produces — a scan of the 5818 ADDRESS values in the reference device
-// descriptors finds none with more than one colon — and nothing in the
-// firmware or the descriptors says which half a two-colon address would name,
-// so the copies are left as they are rather than folded onto a convention
-// no source carries.
+// This copy cuts at the last one. The two agree on every recorded address:
+// none of the 2938 ADDRESS values in godevccu's device descriptions
+// (internal/embed/data/device_descriptions) has more than one colon. Which
+// half a two-colon address would name is not stated by a source we know, so
+// the copies are left as they are rather than folded onto a convention.
 func deviceAddressOf(s string) string {
 	for i := len(s) - 1; i >= 0; i-- {
 		if s[i] == ':' {

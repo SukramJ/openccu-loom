@@ -2,7 +2,8 @@
 
 - **Status**: accepted (2026-09-29)
 - **Related**: [ADR 0075 — Token credentials](./0075-token-credentials.md),
-  `internal/pairing`, `internal/client/transport/occulited/pairing.go`
+  `internal/pairing`, `internal/pairingcode`; the asking side towards an
+  openccu-lite box is the `occulited` package of the go-hmrpc module
 
 ## Context
 
@@ -28,7 +29,7 @@ pairings feel identical:
    whose code collides). Polls authenticate with
    `Authorization: Pairing <poll>`; the approved answer carries the
    token exactly once. The derivation function is shared with the
-   asking side (`internal/pairing.Code`).
+   asking side (`pairingcode.Code` in `internal/pairingcode`).
 2. **The typed code is the approval.** The admin card lists revealed
    requests; the administrator types the six digits read off the asking
    client. A wrong code rejects the request and mutes its
@@ -40,11 +41,20 @@ pairings feel identical:
    administrative reach is created deliberately in the tokens panel,
    not approved from a network request.
 4. **Limits are part of the protocol**: five-minute lifetime, five
-   pending at most, ten per hour per address, one per (address, app),
-   ten-minute mute after a rejection, local networks only (by
+   pending at most and three of them per address, ten per hour per
+   address, one pending per (address, app) — a second ask is refused,
+   not a replacement — ten-minute mute after a rejection. The pending
+   and hourly counts take an IPv6 /64 as one address; the mute and the
+   one request per app go by the full address. A request whose nonce is
+   not revealed within 30 seconds expires, because nobody sees it until
+   then. Local networks only (by
    RemoteAddr, deliberately not X-Forwarded-For — the same policy as
    the login rate limiter; behind a reverse proxy, the proxy gates
    pairing exactly as it gates login).
+   The asking side is a program, never a web page: an ask with an
+   `Origin` header is refused whatever the CORS list says, which also
+   covers a page whose name was rebound to the daemon's address, and the
+   body has to be declared as `application/json`, which a form cannot do.
 5. **Switchable**: `north.rest.auth.pairing.enabled` (default on,
    restart-required). Off removes the unauthenticated routes' function
    entirely; nothing else about tokens changes.
@@ -53,9 +63,20 @@ pairings feel identical:
 
 - A paired token is an ordinary token: same store, same audit trail
   (`token_create` with a `paired` note plus a `pairing_approve` /
-  `pairing_reject` entry), same revocation.
+  `pairing_reject` entry), same revocation. Its subject starts with
+  `paired:`, which no new local account may take.
+- A decided request stays readable until its announced expiry, and for at
+  least a minute. A token its client never fetched is revoked then, or as
+  soon as the client withdraws, with a `token_revoke` entry.
+- The answer that carries the token is sent once. When the connection
+  dies under it, the token stays valid although nobody has it: remove it
+  in the tokens panel and ask again.
+- A program that lost its poll secret waits until its first request is
+  decided or expired before it can ask again.
 - Requests live in memory only. A restart voids unapproved requests,
-  which is what an operator expects of an unapproved credential ask.
+  which is what an operator expects of an unapproved credential ask. A
+  token that was approved but not fetched before the restart stays in the
+  store and is removed by hand in the tokens panel.
 - The pending list reaches operators through the admin card (live via
   the `pairing.requests_changed` broadcast) and as a `pairing:pending`
   operator warning.

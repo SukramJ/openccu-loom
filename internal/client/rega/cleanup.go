@@ -1,26 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package rega
 
 import "strings"
 
-// CleanupScriptForSessionRecorder strips a ReGa script body down to the
-// minimal form used by the session recorder: the first line (the script
-// identifier / name header) plus any lines that carry parameter
-// declarations (prefix "!# param:").
+// CleanupScriptForSessionRecorder reduces a ReGa script body to its first line
+// (the script's name header) plus the lines that declare a parameter (prefix
+// "!# param:"), a short form that still identifies the script and its inputs.
 //
-// This lets the recorder store a compact, reproducible representation of
-// each script invocation without embedding the full multi-line body.
-//
-// Empty scripts are returned as the empty string.
+// An empty script yields the empty string. No production code calls it.
 func CleanupScriptForSessionRecorder(script string) string {
 	lines := strings.Split(script, "\n")
 	if len(lines) == 0 {
 		return ""
 	}
-	// Normalise: splitlines in Python does not yield an empty trailing
-	// element for a trailing newline, but strings.Split does. Trim it.
+	// A trailing newline makes strings.Split yield an empty last element;
+	// trim it.
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}

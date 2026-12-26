@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -59,7 +59,6 @@ func TestSendReceive_ColorControl(t *testing.T) {
 	if !harness.PairingSuccess(out) {
 		t.Fatalf("pairing did not report success:\n%s", out)
 	}
-	// [Bridge.ResolveCCUAddress] reads through b.SharedCtl.
 	b.SharedCtl = ctl
 
 	slOut, err := ctl.ReadAttr(ctx, t, "descriptor", "server-list", 0xFFFF)

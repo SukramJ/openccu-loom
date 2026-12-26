@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for the resolution of the operator-config parameters that live on the
 // device-root MASTER paramset of classic RF thermostats — TEMPERATURE_OFFSET

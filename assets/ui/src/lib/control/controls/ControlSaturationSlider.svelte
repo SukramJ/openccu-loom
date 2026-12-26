@@ -1,11 +1,14 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Saturation slider for HSV colour lights. The track shows a
   white-to-fully-saturated gradient at the current hue so the user
   picks how vibrant the colour is rather than which hue. CCU
-  SATURATION is a FLOAT in [0, 1].
+  SATURATION is a FLOAT described as 0 to 1.01; the slider offers
+  0 to 1.
 
-  Mirrors HA frontend's saturation lane inside ha-color-picker
-  (frontend/src/components/ha-color-picker.ts, Apache-2.0).
+  HA frontend has no such slider: it picks hue and saturation
+  together on a wheel (ha-hs-color-picker).
 -->
 <script lang="ts">
   type Props = {

@@ -1,12 +1,12 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
-  ActionButton — write-only action with the pulse + toast pattern from
-  the sensor-actor wizard (Q3):
-    success: button transitions ⏳ → ✔ → idle (~1.2 s), no toast.
-    failure: button returns to idle with a red flash + toast surfacing
-             the error.
+  ActionButton — write-only action that reports its outcome on itself:
+    success: ⏳ while the request runs, then ✔ for 0.8 s; no toast.
+    failure: ✕ on red for 0.6 s, and a toast with the error.
 
-  The DP is fire-and-forget — the daemon does not return a value; we
-  show the pulse on the HTTP request completion.
+  A write-only DP has no value to read back, so the outcome shown is that
+  of the HTTP request.
 -->
 <script lang="ts">
   import { api, friendlyError } from "$lib/api/client";

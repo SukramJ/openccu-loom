@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package auth
 
@@ -126,6 +126,10 @@ func TestCSRFBasicCrossSiteBrowserRequestBlocked(t *testing.T) {
 		{
 			name:    "no fetch metadata, opaque Origin",
 			headers: map[string]string{"Origin": "://"},
+		},
+		{
+			name:    "no fetch metadata, null Origin of a sandboxed frame",
+			headers: map[string]string{"Origin": "null"},
 		},
 	}
 	for _, tc := range cases {

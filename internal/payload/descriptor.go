@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package payload
 
@@ -9,9 +9,9 @@ import "github.com/SukramJ/openccu-loom/pkg/hmenum"
 
 // GenericConfig is the typed [ConfigPayload] for per-parameter wire
 // DPs (every channel data point that maps 1:1 onto a CCU parameter).
-// EventBridge fills it from [ParameterData]; the bridge serialises
-// it as the retained /config body and the discovery builder reads
-// its fields for min/max/options/unit_of_measurement.
+// EventBridge fills it from the parameter descriptor; the bridge
+// serialises it as the retained `meta` companion and the discovery
+// builder reads its fields for min/max/options/unit_of_measurement.
 type GenericConfig struct {
 	Unit      string               `json:"unit,omitempty"`
 	Type      hmenum.ParameterType `json:"type,omitempty"`
@@ -97,7 +97,7 @@ type EffectLightConfig struct {
 	Effects []string `json:"effects,omitempty"`
 }
 
-// RGBWLightConfig combines colour-temp + effects (HmIP-BSL).
+// RGBWLightConfig combines colour-temp + effects (HmIP-RGBW).
 type RGBWLightConfig struct {
 	LightConfig
 	MinKelvin int32    `json:"min_kelvin"`
@@ -178,9 +178,7 @@ type SysvarConfig struct {
 // --- Unit + InterfaceClient (top-level services) -------------
 
 // CentralConfig is the operator-tunable configuration of the
-// central. Today the central exposes few runtime-tunable knobs; the
-// struct shape lets adapters refer to the bucket without
-// special-casing.
+// central, today its name alone.
 type CentralConfig struct {
 	Name string `json:"name"`
 }

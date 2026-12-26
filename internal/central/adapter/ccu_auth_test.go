@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -77,7 +77,7 @@ func TestCCUAuthDomainCentralConfigNilResolver(t *testing.T) {
 // returning a central absent from any boot-time snapshot (simulating a
 // runtime-adopted central backed by the SQLite centrals store) is usable
 // by ValidateCredentials/UserLevel's centralConfig lookup — the point of
-// PR4's store-backed resolver migration.
+// resolving centrals through the store.
 func TestCCUAuthDomainRuntimeAdoptedCentralResolves(t *testing.T) {
 	t.Parallel()
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -310,10 +310,10 @@ func TestSwitchMatter_UnknownCommandIsRejected(t *testing.T) {
 func TestSwitchMatter_AdvertisedListsAreTheLightingSet(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
-	if got, want := srv.MatterDescribe().Attributes, onoff.LightingAttributes(); !w2GenEqual(got, want) {
+	if got, want := srv.MatterDescribe().Attributes, onoff.LightingAttributes(); !equalIDs(got, want) {
 		t.Errorf("MatterAttributes() = %#x, want the LT set %#x", got, want)
 	}
-	if got, want := srv.MatterDescribe().AcceptedCommands, onoff.LightingCommands(); !w2GenEqual(got, want) {
+	if got, want := srv.MatterDescribe().AcceptedCommands, onoff.LightingCommands(); !equalIDs(got, want) {
 		t.Errorf("MatterAcceptedCommands() = %#x, want the LT set %#x", got, want)
 	}
 	if len(srv.MatterDescribe().GeneratedCommands) != 0 {

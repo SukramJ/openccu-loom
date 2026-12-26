@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Guards for the built-in patches whose values must match what the CCU
 // firmware declares. Each test names the firmware source it pins.
@@ -50,13 +50,9 @@ func patchFwVirtualGroupSetTemperature(minRaw, maxRaw string) hmproto.Paramset {
 // TestPatchFwVirtualGroupSetTemperatureCoercesToDeclaredBounds pins the
 // patch to the bounds the CCU declares for the virtual heating group.
 //
-// ../OpenCCU-Base/opt/HMServer/groups/groupdefinitions.xml:504 declares
-// SET_TEMPERATURE min="5.0" max="30.0" default="20.0" unit="°C" inside
-// <channel id="1" type="CLIMATECONTROL_RT_TRANSCEIVER"> of the group whose
-// <virtual_device_type> is HM-CC-VG-1 (:8113). 4.5 / 30.5 are the member
-// device's own bounds
-// (../OpenCCU-Base/src/devicetypes/rftypes/rf_cc_rt_dn.xml:2395) and must
-// not leak into the group.
+// 5 to 30 °C is the range the group definition declared up to OpenCCU 3.89.11
+// and the one in the recorded description of the model. A system that sends it
+// keeps it; the wider range of later definitions is only the fallback.
 func TestPatchFwVirtualGroupSetTemperatureCoercesToDeclaredBounds(t *testing.T) {
 	t.Parallel()
 
@@ -73,10 +69,10 @@ func TestPatchFwVirtualGroupSetTemperatureCoercesToDeclaredBounds(t *testing.T) 
 		t.Errorf("bounds must be coerced to JSON numbers, got MIN=%s MAX=%s", pd.Min, pd.Max)
 	}
 	if minV != 5.0 {
-		t.Errorf("MIN=%v, want 5 — groupdefinitions.xml:504 declares min=\"5.0\"", minV)
+		t.Errorf("MIN=%v, want the 5 the CCU sent", minV)
 	}
 	if maxV != 30.0 {
-		t.Errorf("MAX=%v, want 30 — groupdefinitions.xml:504 declares max=\"30.0\"", maxV)
+		t.Errorf("MAX=%v, want the 30 the CCU sent", maxV)
 	}
 }
 
@@ -103,10 +99,11 @@ func TestPatchFwVirtualGroupSetTemperatureLeavesNumericBoundsAlone(t *testing.T)
 }
 
 // TestPatchFwVirtualGroupSetTemperatureFallsBackOnUnusableRange covers the
-// degenerate 0/0 range the patch was originally written for. The 0/0
-// observation itself is unverified against the CCU sources, but a setpoint
+// degenerate 0/0 range. That a CCU sends one is unverified, but a setpoint
 // whose MIN equals its MAX carries no usable range, so the fallback value
-// is taken from the group definition rather than invented.
+// is taken from the group definition rather than invented:
+// ../OpenCCU-Base/opt/HMServer/groups/groupdefinitions.xml:504-505 declares
+// 4.5 to 30.5.
 func TestPatchFwVirtualGroupSetTemperatureFallsBackOnUnusableRange(t *testing.T) {
 	t.Parallel()
 
@@ -116,21 +113,20 @@ func TestPatchFwVirtualGroupSetTemperatureFallsBackOnUnusableRange(t *testing.T)
 	}
 
 	pd := ps["SET_TEMPERATURE"]
-	if minV, _ := patchFwBound(t, pd.Min); minV != 5.0 {
-		t.Errorf("MIN=%v, want 5", minV)
+	if minV, _ := patchFwBound(t, pd.Min); minV != 4.5 {
+		t.Errorf("MIN=%v, want 4.5", minV)
 	}
-	if maxV, _ := patchFwBound(t, pd.Max); maxV != 30.0 {
-		t.Errorf("MAX=%v, want 30", maxV)
+	if maxV, _ := patchFwBound(t, pd.Max); maxV != 30.5 {
+		t.Errorf("MAX=%v, want 30.5", maxV)
 	}
 }
 
 // TestPatchFwRGBWSaturationOperationsUntouched pins the absence of a
-// SATURATION OPERATIONS patch for HmIP-RGBW. The HmIP server registers
-// SATURATION exactly once, with read|write|event, and the legacy XML-RPC
-// descriptor copies that byte verbatim; the one override file that can
-// rewrite a parameter description can set only TabOrder, Unit, Control and
-// Disabled. A descriptor without the EVENT bit is therefore not a shape a
-// current CCU can produce, and we must not fabricate one.
+// SATURATION OPERATIONS patch for HmIP-RGBW. Every recorded description that
+// declares the parameter (HmIP-RGBW, HmIP-LSC, HmIP-DRG-DALI) carries it with
+// read, write and event. Whether a CCU ever serves it without the EVENT bit
+// is unverified; if one does, the description must arrive unchanged, so that
+// the case shows instead of being covered up by an invented bit.
 func TestPatchFwRGBWSaturationOperationsUntouched(t *testing.T) {
 	t.Parallel()
 
@@ -149,9 +145,8 @@ func TestPatchFwRGBWSaturationOperationsUntouched(t *testing.T) {
 
 // TestPatchFwEnergyCounterUnitCoversEveryDeclaredModel pins the UNIT patch
 // to the full set of ids that share the declaration it repairs.
-// ../OpenCCU-Base/src/devicetypes/rftypes/rf_es_pmsw.xml lists nine ids in
-// its <supported_types> block (:9-40) and declares ENERGY_COUNTER once
-// (:194-203) for all of them.
+// ../OpenCCU-Base/src/devicetypes/rftypes/rf_es_pmsw.xml covers nine ids
+// (:8-46) and declares ENERGY_COUNTER once (:194-203) for all of them.
 func TestPatchFwEnergyCounterUnitCoversEveryDeclaredModel(t *testing.T) {
 	t.Parallel()
 

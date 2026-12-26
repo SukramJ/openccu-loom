@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ccudata
 
@@ -13,9 +13,8 @@ import (
 	"strings"
 )
 
-// LocaleDE / LocaleEN are the locales
-// from OCCU. Extending this list requires a matching entry in the
-// Python extractor.
+// LocaleDE / LocaleEN are the locales the translation archive carries.
+// Another one needs the data first.
 const (
 	LocaleDE = "de"
 	LocaleEN = "en"
@@ -23,13 +22,15 @@ const (
 
 // Translations holds the parsed translation_extract archive.
 //
-// Every locale-scoped map uses the CCU's raw key form:
-// - channel_types_*: CHANNEL_TYPE (e.g. "SHUTTER_TRANSMITTER")
-// - device_models_*: type_subtype (e.g. "263_130")
-// - parameters_*: parameter name (e.g. "LEVEL")
-// - parameter_values_*: "PARAMETER|VALUE" (e.g. "CONTROL_MODE|AUTO")
-// - parameter_help_*: parameter name (e.g. "LEVEL")
-// - ui_labels_*: ui key (stringtable id)
+// The archive's keys are lower-case; the locale-scoped maps use these
+// forms:
+// - channel_types_*: channel type (e.g. "shutter_transmitter")
+// - device_models_*: model, sub-model or type_subtype (e.g. "263_130")
+// - parameters_*: "parameter" or "channel_type|parameter" (e.g. "level")
+// - parameter_values_*: "parameter=value" or "channel_type|parameter=value"
+// (e.g. "control_mode=auto-mode")
+// - parameter_help_*: parameter name (e.g. "acoustic_alarm_signal")
+// - ui_labels_*: name of the WebUI's translation variable
 type Translations struct {
 	ChannelTypes    map[string]map[string]string // locale → key → label
 	DeviceModels    map[string]map[string]string
@@ -37,10 +38,10 @@ type Translations struct {
 	ParameterValues map[string]map[string]string
 	ParameterHelp   map[string]map[string]string
 	UILabels        map[string]map[string]string
-	DeviceIcons     map[string]string // locale-independent: type_subtype → icon file
-	// valueIndices is a lazy-built reverse index: locale → value_lower → shortest label.
-	// Used as the last-resort fallback in ParameterValue when no parameter-specific
-	// translation is found.
+	DeviceIcons     map[string]string // locale-independent: model or "type subtype" → icon file
+	// valueIndices is a reverse index derived while loading: locale →
+	// value_lower → shortest label. Used as the last-resort fallback in
+	// ParameterValue when no parameter-specific translation is found.
 	valueIndices map[string]map[string]string // locale → value_lower → label (shortest)
 	// channelTypedParams is the derived set of parameters the table keys by
 	// channel type at least once. It is the table's own statement that such a
@@ -59,8 +60,8 @@ var ErrNoArchive = errors.New("ccudata: archive path is empty")
 // must produce the same post-processed shape. Without this, an operator
 // who points ccu_data.translations_path at a custom or regenerated
 // extract silently loses every explicit-empty "primary parameter"
-// marker the overlay carries (see [overlayCustomTranslations] and the
-// semantics documented on this struct's ParameterHelp-adjacent fields).
+// marker the overlay carries (see [overlayCustomTranslations] and
+// [Translations.ParameterLabelOk]).
 //
 // Returns [ErrNoArchive] when path is empty; other errors when the
 // file is unreadable or the payload mismatches the expected shape. A
@@ -70,7 +71,7 @@ func LoadTranslations(path string) (*Translations, error) {
 	if path == "" {
 		return nil, ErrNoArchive
 	}
-	f, err := os.Open(path) //nolint:gosec // operator-supplied path; see #20
+	f, err := os.Open(path) //nolint:gosec // operator-supplied path
 	if err != nil {
 		return nil, fmt.Errorf("ccudata: open %s: %w", path, err)
 	}
@@ -128,9 +129,9 @@ func (t *Translations) ChannelType(locale, channelType string) string {
 	return channelType
 }
 
-// DeviceModel looks up the description for a CCU `type_subtype` key.
-// Accepts either the raw `type_subtype` or the CCU TYPE string
-// for TYPE lookups the caller should pre-join the subtype.
+// DeviceModel looks up the description for a table key as it stands (a
+// `type_subtype` pair or a lower-cased model) and returns the key itself on
+// a miss.
 func (t *Translations) DeviceModel(locale, typeSubtype string) string {
 	if v, ok := t.DeviceModels[locale][typeSubtype]; ok {
 		return v
@@ -138,19 +139,15 @@ func (t *Translations) DeviceModel(locale, typeSubtype string) string {
 	return typeSubtype
 }
 
-// DeviceModelLabel mirrors
-// `get_device_model_description`: try the lower-cased full model first
-// (e.g. "hmip-swdo"), then fall back to the lower-cased sub-model
-// (matches the CCU's SUBTYPE, e.g. "swdo"). Returns an empty string
-// when no translation exists so callers can keep the raw model.
+// DeviceModelLabel returns the description of a device model. It looks for
+// the lower-cased full model (e.g. "hmip-swdo") and in the end for the
+// lower-cased sub-model, the CCU's SUBTYPE (e.g. "swdo"). An empty string
+// means no translation exists, so callers can keep the raw model.
 //
-// Beyond the two stages
-// stripped-prefix and stripped-suffix variants of the model so that
-// devices whose CCU TYPE includes a vendor prefix (e.g. "HmIP-") or a
-// trailing variant tag (e.g. "-2", "-B-2 R4M") still resolve when the
-// translation catalogue is keyed by the bare device family (e.g. "trv",
-// "psm", "smo"). This fixes 25 SUBTYPE-propagation bugs present when
-// the translation catalogue was keyed by the bare device family only.
+// In between it tries the model without its vendor prefix (e.g. "HmIP-")
+// and without trailing variant tags (e.g. "-2", "-B-2 R4M"), and at last
+// the sub-model without them, because the table keys many devices by the
+// bare family only (e.g. "trv", "psm", "smo").
 func (t *Translations) DeviceModelLabel(locale, model, subModel string) string {
 	if t == nil {
 		return ""
@@ -241,7 +238,8 @@ func (t *Translations) DeviceModelIcon(model string) string {
 	return ""
 }
 
-// ParameterLabel looks up the human-readable parameter name.
+// ParameterLabel looks up the human-readable parameter name, in this
+// order:
 //
 // 1. `<channel_type>|<parameter>` (both lower-cased)
 // 2. bare `<parameter>`
@@ -326,8 +324,8 @@ func stripLinkPrefix(parameter string) (string, bool) {
 	return "", false
 }
 
-// linkPrefixSuffix returns the localised label the CCU WebUI appends
-// to a short/long LINK parameter name after stripping the prefix.
+// linkPrefixSuffix returns the localised word that tells the short- from
+// the long-press variant of a LINK parameter once the prefix is stripped.
 func linkPrefixSuffix(parameter, locale string) string {
 	lower := strings.ToLower(parameter)
 	switch {
@@ -347,7 +345,7 @@ func linkPrefixSuffix(parameter, locale string) string {
 
 // Parameter returns the translated parameter label; wraps
 // [ParameterLabel] with an empty channel type and falls back to the
-// raw parameter string on miss so legacy callers stay functional.
+// raw parameter string on miss. No production code calls it.
 func (t *Translations) Parameter(locale, parameter string) string {
 	if v := t.ParameterLabel(locale, "", parameter); v != "" {
 		return v
@@ -356,12 +354,12 @@ func (t *Translations) Parameter(locale, parameter string) string {
 }
 
 // ParameterValue returns the translated label for a parameter-value
-// combination (e.g. CONTROL_MODE=AUTO → "Auto-Modus"). The extractor
-// uses `=` as the separator (not `|`), mirroring the CCU stringtable
-// convention, and lowercases both segments.
+// combination (e.g. CONTROL_MODE=AUTO-MODE → "Auto-Modus"). The table's key is
+// that of the WebUI's stringtable
+// (../OpenCCU-Base/src/webui/www/config/stringtable_de.txt:3-9),
+// lower-cased: `=` before the value, `|` after an optional channel type.
 //
-// Lookup order mirrors
-// (ccu_translations.py:292-343):
+// Lookup order:
 // 1. `<channel_type_lower>|<param_lower>=<value_lower>` — channel-specific
 // 2. `<param_lower>=<value_lower>` — parameter-specific
 // 3. Strip SHORT_/LONG_ prefix and retry (1)+(2)
@@ -402,16 +400,15 @@ func (t *Translations) ParameterValue(locale, channelType, parameter, value stri
 			return v
 		}
 	}
-	// Stage 4 : value-only fallback via lazy-built index.
+	// Stage 4 : value-only fallback via the derived index.
 	if v := t.valueIndexLookup(locale, valueL); v != "" {
 		return v
 	}
 	return value
 }
 
-// ParameterValueSimple is the old two-argument form kept for callers
-// that do not have a channel type. It delegates to [ParameterValue]
-// with an empty channel type.
+// ParameterValueSimple is [ParameterValue] without a channel type. No
+// production code calls it.
 func (t *Translations) ParameterValueSimple(locale, parameter, value string) string {
 	return t.ParameterValue(locale, "", parameter, value)
 }
@@ -448,19 +445,11 @@ func (t *Translations) valueIndexLookup(locale, valueLower string) string {
 // entry keyed only on "value" is kept when it is the shortest label seen for
 // that value.
 //
-// Ties are broken by the label itself, not by iteration order. The
-// reference implementation leaves them to whichever entry the map yields
-// first, which in Go means a coin flip per process start: the value "off"
-// carries both "Aus" and "aus" at three characters, so the enum label an
-// operator saw — in the SPA, in a REST DTO, in an MQTT discovery payload —
-// changed across restarts with nothing in the data having changed.
-// Measured over 40 loads of the embedded extract: 29 "Aus", 11 "aus".
-//
-// for k, v in self._data[pv_key].items(): if "=" not in k: continue val =
-// k.rsplit("=", maxsplit=1)[1] if val not in value_index or len(v) <
-// len(value_index[val]): value_index[val] = v
-//
-// (ccu_translations.py:157-167)
+// Ties are broken by the label itself, not by iteration order, which in Go
+// differs from one process start to the next: the value "off" carries both
+// "Aus" and "aus" at three characters, so the enum label an operator sees —
+// in the SPA, in a REST DTO, in an MQTT discovery payload — would change
+// across restarts with nothing in the data having changed.
 func buildValueIndices(parameterValues map[string]map[string]string) map[string]map[string]string {
 	out := make(map[string]map[string]string, len(parameterValues))
 	for locale, table := range parameterValues {
@@ -485,8 +474,8 @@ func buildValueIndices(parameterValues map[string]map[string]string) map[string]
 // `<channel_type>|<parameter>=<value>` contributes its parameter.
 //
 // The set is the table telling us which parameters it considers
-// channel-type-dependent. Measured against the embedded v0.1.3 extract it
-// holds 7 parameters that also carry unqualified index keys:
+// channel-type-dependent. In the embedded archive (data release 2026.12.7)
+// it holds 7 parameters that also carry unqualified index keys:
 // channel_operation_mode, data_transmission_condition, level_status,
 // msg_for_pos_a / _b / _c and voltage_status.
 func buildChannelTypedParams(parameterValues map[string]map[string]string) map[string]map[string]struct{} {
@@ -510,10 +499,9 @@ func buildChannelTypedParams(parameterValues map[string]map[string]string) map[s
 }
 
 // ParameterValueByIndex resolves the label for the index-th entry of an
-// ENUM's VALUE_LIST, for the case where the extract stored the enum by
-// position rather than by token (the easymode TCL source does that when
-// the VALUE_LIST strings are not available at extraction time). It reports
-// whether an entry existed that may be attributed to this enum.
+// ENUM's VALUE_LIST, for the entries the extract keys by position rather
+// than by token (e.g. "acoustic_alarm_signal=0"). It reports whether an
+// entry existed that may be attributed to this enum.
 //
 // "May be attributed" is deliberately narrow, and the narrowness is the
 // whole point: an index is a position inside one specific enum, so a table
@@ -527,7 +515,7 @@ func buildChannelTypedParams(parameterValues map[string]map[string]string) map[s
 //     channel type cannot be attributed to this one.
 //   - the value-only reverse index never qualifies. It answers "the shortest
 //     label any parameter carries for this VALUE", and an index is not a
-//     value: asking it for index 3 of an HmIP-DLP door lock returned "RGB".
+//     value: the label it holds for "3" belongs to some other enum.
 //
 // The token lookup in [Translations.ParameterValue] keeps all four of its
 // stages — a token is a value, so the value-only index is a legitimate last
@@ -602,21 +590,31 @@ func (t *Translations) ParameterHelpText(locale, parameter string) string {
 	return ""
 }
 
-// UILabel returns a translated UI string by key. Keys are
-// case-insensitive; the extractor lower-cases them during indexing.
+// UILabel returns a translated UI string by key, or the key itself when the
+// locale has none. A caller with a fallback of its own asks
+// [Translations.UILabelOk]. Keys are case-insensitive; the extractor
+// lower-cases them during indexing.
 func (t *Translations) UILabel(locale, key string) string {
-	if t == nil || key == "" {
-		return key
-	}
-	if v, ok := t.UILabels[locale][strings.ToLower(key)]; ok {
+	if v, ok := t.UILabelOk(locale, key); ok {
 		return v
 	}
 	return key
 }
 
-// DeviceIcon returns the icon file name for `type subtype` (note:
-// the CCU's DEVDB uses a space, not an underscore, between type and
-// subtype).
+// UILabelOk returns the translated UI string of key and whether the locale
+// has one.
+func (t *Translations) UILabelOk(locale, key string) (string, bool) {
+	if t == nil || key == "" {
+		return "", false
+	}
+	v, ok := t.UILabels[locale][strings.ToLower(key)]
+	return v, ok
+}
+
+// DeviceIcon returns the icon file name for a `type subtype` key; the icon
+// table separates the two with a space, where the model table has an
+// underscore. No production code calls it; the device pipeline uses
+// [Translations.DeviceModelIcon].
 func (t *Translations) DeviceIcon(typeSubtype string) string {
 	if v, ok := t.DeviceIcons[typeSubtype]; ok {
 		return v
@@ -630,8 +628,8 @@ func (t *Translations) DeviceIcon(typeSubtype string) string {
 	return ""
 }
 
-// Locales returns the locales that carry any data. Useful to
-// drive the UI's language picker without hard-coding constants.
+// Locales returns the locales that carry any data. The daemon logs their
+// number when it has loaded the archive.
 func (t *Translations) Locales() []string {
 	seen := make(map[string]struct{})
 	for _, m := range []map[string]map[string]string{
@@ -685,14 +683,13 @@ func translationsFromRaw(raw map[string]map[string]string) *Translations {
 // remapped name is returned; otherwise the original is returned
 // unchanged.
 //
-// This mirrors
-// (ccu_translations.py:356-378), which the CCU WebUI uses to select
-// the correct string-table entries for HmIP devices whose parameter
-// semantics differ from their BidCoS counterparts
-// (e.g. SHUTTER_CONTACT → SHUTTER_CONTACT_HMIP).
+// The WebUI's string tables hold such entries where a parameter means
+// something else on an HmIP device than on its BidCoS counterpart
+// (SHUTTER_CONTACT and SHUTTER_CONTACT_HMIP).
 //
-// Only the parameters sub-table is checked because that is the only
-// category where the CCU emits _HMIP-suffixed keys in practice.
+// Only the parameters table is checked. parameter_values has _HMIP keys of
+// its own; a channel type that appears there alone is not remapped. No
+// production code calls this function.
 func (t *Translations) ResolveChannelType(channelType string, isHmIP bool) string {
 	if !isHmIP || channelType == "" || t == nil {
 		return channelType
@@ -707,24 +704,6 @@ func (t *Translations) ResolveChannelType(channelType string, isHmIP bool) strin
 		}
 	}
 	return channelType
-}
-
-// ProfileLabel resolves a localized profile name from a ProfileStore
-// entry. It is a convenience wrapper around [ProfileStore.ResolvedProfile]
-// that returns only the Name string, falling back to a generic label
-// when the profile is not found.
-//
-// Mirrors the name-resolution path in 's
-// _resolve_profile (profile_store.py:185-186).
-func (t *Translations) ProfileLabel(store *ProfileStore, receiverType string, id int, locale string) string {
-	if store == nil {
-		return ""
-	}
-	rp, ok := store.ResolvedProfile(receiverType, id, locale)
-	if !ok {
-		return ""
-	}
-	return rp.Name
 }
 
 func localeSuffix(key string) string {

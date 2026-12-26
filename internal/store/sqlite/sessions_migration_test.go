@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // sessions_migration_test.go — Item 1: schema verification for
 // migration 005_session_recorder.sql.

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CDP-aware climate tile. Covers `climate_simple` (HM-CC-TC heat-on +
   setpoint), `climate_rf` (HM-CC-RT-DN with the AUTO/BOOST/COMFORT/
@@ -9,7 +11,7 @@
   - set_temperature {temperature}
   - set_mode {mode: "auto"/"heat"/"off"/"cool"}
   - enable_boost / disable_boost
-  - set_away (timed)
+  - enable_away_by_duration {hours, away_temperature}
   - disable_away
   - set_profile {profile}
 -->
@@ -212,10 +214,9 @@
     if (key === "boost") {
       invoke(next ? "enable_boost" : "disable_boost");
     } else if (key === "frost") {
-      // Frost-protection is a flag, not a service; HmIP wires it
-      // through the AWAY profile in aiohomematic — we treat it as
-      // a hint only and don't write here until a dedicated service
-      // arrives.
+      // Frost protection is a flag the device reports, and no climate
+      // operation writes it: the segment shows the state, and a press
+      // changes nothing.
     }
   }
 
@@ -260,7 +261,7 @@
   // surfaced server-side as preset_mode="away" in the aggregated
   // StatePayload — but tiles read DPs only, so we use the HmIP
   // SET_POINT_MODE == 2 fast-path for state and rely on the user's
-  // explicit click to trigger set_away_for_duration / disable_away).
+  // explicit click to trigger enable_away_by_duration / disable_away).
   const isAway = $derived.by(() => {
     if (isHmIP && typeof setpointModeDP?.value === "number") {
       return setpointModeDP.value === 2;

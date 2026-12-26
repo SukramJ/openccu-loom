@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package client_test
 
@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
+	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
 // orchBackend is a minimal backends.Operations for orchestration tests.
@@ -111,7 +112,7 @@ func (b *orchBackend) CreateSystemVariableFloat(context.Context, string, float64
 	return nil, nil
 }
 
-func (b *orchBackend) DetermineParameter(context.Context, string, string) (any, error) {
+func (b *orchBackend) DetermineParameter(context.Context, string, hmenum.ParamsetKey, string) (any, error) {
 	return nil, nil
 }
 
@@ -285,6 +286,28 @@ func TestWriteUnconfirmedValue(t *testing.T) {
 	}
 }
 
+// TestWriteUnconfirmedValueSkipsIgnoredLevel covers a combined write whose slat
+// level is 101, "leave as it is": only the level that moves is awaited.
+func TestWriteUnconfirmedValueSkipsIgnoredLevel(t *testing.T) {
+	ic := newOrchIC(t, hmenum.InterfaceHmIPRF)
+	ic.WriteUnconfirmedValue("VCU:4", hmenum.ParameterCombinedParameter, hmenum.ParamsetKeyValues, "L2=101,L=50")
+
+	// Tracking another channel returns a key that carries the interface's id.
+	probe, _ := ic.CommandTracker().AddSetValue("VCU:9", hmenum.ParameterLevel, hmenum.ParamsetKeyValues, 0.0)
+	key := func(parameter hmenum.Parameter) hmtypes.DataPointKey {
+		probe.ChannelAddress = "VCU:4"
+		probe.Parameter = string(parameter)
+		return probe
+	}
+	tr := ic.CommandTracker()
+	if got, ok := tr.GetLastSentValue(key(hmenum.ParameterLevel)); !ok || got != 0.5 {
+		t.Errorf("LEVEL awaited = %v (%v), want 0.5", got, ok)
+	}
+	if got, ok := tr.GetLastSentValue(key(hmenum.ParameterLevel2)); ok {
+		t.Errorf("LEVEL_2 awaited = %v, want none", got)
+	}
+}
+
 func TestGetInstallModeCapabilityGate(t *testing.T) {
 	ic := newOrchIC(t, hmenum.InterfaceHmIPRF)
 	b := &orchBackend{
@@ -378,7 +401,7 @@ func TestFetchDeviceDetails(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// UpdateParamsetDescriptions — L09 convenience wrapper
+// UpdateParamsetDescriptions — convenience wrapper
 // ---------------------------------------------------------------------------
 
 // stubDeviceDescriptionFinder implements client.DeviceDescriptionFinder.

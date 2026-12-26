@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // log_stream_resume_contract_test.go asserts the invariant that a resuming
 // SSE log stream never delivers records that the client has already seen.

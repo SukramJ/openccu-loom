@@ -1,11 +1,12 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import type { SimpleScheduleEntry } from "$lib/api/types";
   import { t } from "$lib/i18n";
 
   // 24-hour visualisation strip — one row per weekday with each
-  // slot's trigger time plotted on a horizontal time axis. Mirrors
-  // the schedule-card preview from homematicip-local-frontend, scaled
-  // down for inline display above the editor list.
+  // slot's trigger time plotted on a horizontal time axis, sized for
+  // inline display above the editor list.
   //
   // The strip is read-only: clicking a slot scrolls the editor to
   // its detail row (the parent supplies the click handler so the

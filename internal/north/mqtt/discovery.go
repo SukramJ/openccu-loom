@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -106,9 +106,9 @@ func jinjaQuote(s string) string {
 	return `'` + escaped + `'`
 }
 
-// HAComponent identifies a Home Assistant entity category. Only the
-// MVP-relevant subset is listed; the catalogue grows as profiles
-// are ported.
+// HAComponent identifies a Home Assistant MQTT platform. The constants
+// below name the ones this builder announces; the alarm control panel is
+// declared with its own discovery.
 type HAComponent string
 
 // HAComponent values. Aligned with HA's MQTT-Discovery component
@@ -133,17 +133,16 @@ const (
 	HAComponentNotify       HAComponent = "notify"
 )
 
-// Origin metadata embedded in every Discovery payload (HA 2024+).
+// Origin metadata embedded in every Discovery payload.
 // Helps HA users see which integration produced an entity.
 const (
 	originName       = "openccu-loom"
 	originSupportURL = "https://github.com/SukramJ/openccu-loom"
 )
 
-// originVersionStore is set from the build version at daemon start-up so the
-// release banner can keep this compile-time constant in sync with
-// the build metadata. The Discovery payload uses whatever value
-// was last assigned — falls back to "dev". atomic.Value so concurrent
+// originVersionStore holds the version the Discovery payload names as its
+// origin. The daemon sets it from the build version at start-up through
+// [SetOriginVersion]; until then it is "dev". atomic.Value so concurrent
 // reads (every Discovery emit) and the occasional SetOriginVersion
 // don't race under `-race`.
 var originVersionStore atomic.Value
@@ -169,18 +168,15 @@ func SetOriginVersion(v string) {
 	}
 }
 
-// DefaultDiscoveryBuilder is the MVP HA Discovery payload generator.
-// It derives the right component + payload from the parameter name
-// using a very small rule table — enough to light up the common
-// switch / sensor / binary_sensor cases. Complex device types (cover
-// position + slats, siren, lock with capability sets) are handled
-// by targeted overrides in future scheibes.
+// DefaultDiscoveryBuilder is the HA Discovery payload generator. A channel
+// with a custom data point becomes one entity (climate, cover, light, lock,
+// siren, …) and a press channel one event entity; every other data point
+// takes its component from the model's category ([Event].Category). See
+// [DefaultDiscoveryBuilder.decide] for the order.
 //
-// State topics carry the canonical JSON envelope
-// `{"value":..,"available":..,"modified_at":..}` and the discovery
-// payload uses `value_template` filters to pick the scalar out of
-// the JSON. The earlier bare-scalar mode was retired with the
-// ADR-0011 payload unification.
+// State topics carry the status object of ADR 0083 and the discovery
+// payload picks the scalar out of it with a `value_template` on
+// `value_json.val`.
 type DefaultDiscoveryBuilder struct {
 	TopicBuilder *TopicBuilder
 	BridgeBase   string
@@ -462,7 +458,7 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 	// discovery is suppressed — the aggregated entity is what HA receives.
 	if isPressParameter(ev.Parameter) {
 		// Event-suppression gate (IGNORE_DEVICES_FOR_DATA_POINT_EVENTS):
-		// HmIP-PS* schaltaktoren expose a KEY_TRANSCEIVER channel with
+		// HmIP-PS* switch actuators expose a KEY_TRANSCEIVER channel with
 		// PRESS_* parameters, but the reference stack never spawns a
 		// keypress event for them. Skipping the event path keeps the
 		// openccu-loom event plane in parity (no `event` entity for these
@@ -477,9 +473,6 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 		// path below.
 	}
 	// Impulse and device-error aggregation, the same shape one kind over.
-	// Both were absent from this plane until 0.69.0 — the events reached the
-	// REST and WebSocket planes and simply never appeared here — so this adds
-	// entities rather than moving any.
 	if kind, known := event.Classify(hmenum.Parameter(ev.Parameter)); known && kind != event.KindKeypress {
 		if comp, nid, oid, p, agg := d.BuildChannelKindEvent(ev, kind); agg {
 			return DiscoveryVerdict{Component: comp, NodeID: nid, ObjectID: oid, Payload: p, OK: true, ChannelEntity: true}
@@ -543,7 +536,7 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 			}
 		}
 	}
-	// _SWITCH_DP_TO_SENSOR override: certain (model, parameter) pairs must
+	// Forced sensors: certain (model, parameter) pairs must
 	// surface as read-only sensors regardless of the descriptor's operations.
 	if generic.IsForceSensorParameter(ev.Model, hmenum.Parameter(ev.Parameter)) {
 		comp = HAComponentSensor
@@ -656,10 +649,9 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 	}
 	// device_class — Quantity-based resolution walks the
 	// (deviceModel, parameter, unit) → Quantity → HA device_class chain.
-	// Falls back to the legacy parameter-name table when no Quantity
-	// classification applies (rare but covers a few device classes not
-	// covered by the Quantity table, like "duration").
-	if dc := componentDeviceClass(comp, ev.Model, ev.Parameter, ev.descUnit()); dc != "" {
+	// Falls back to the parameter-name table ([deviceClassFor]) when no
+	// Quantity classification applies.
+	if dc := componentDeviceClass(comp, ev.Model, ev.Parameter, ev.canonicalUnit()); dc != "" {
 		entity.DeviceClass = dc
 	} else if dc, ok := deviceClassFor(ev.Parameter); ok {
 		entity.DeviceClass = dc
@@ -681,13 +673,13 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 	// it into Home Assistant's vocabulary. A parameter the domain cannot
 	// classify gets no state_class rather than a guess from its name.
 	if comp == HAComponentSensor {
-		if cls := resolveSensorStateClass(ev.Model, ev.Parameter, ev.descUnit()); cls != "" {
+		if cls := resolveSensorStateClass(ev.Model, ev.Parameter, ev.canonicalUnit()); cls != "" {
 			entity.StateClass = hacatalog.StateClass(cls)
 		}
 	}
 	// `suggested_display_precision` is sourced exclusively from the
-	// HA entity registry (HARegistryDescription.SuggestedPrecision) applied
-	// below via applyEntityDescription. The discovery payload does not
+	// description rules (HARegistryDescription.SuggestedDisplayPrecision)
+	// applied below via applyEntityDescription. The discovery payload does not
 	// derive precision from a parameter-name table to avoid over-emitting
 	// vs. the HA-native integration.
 
@@ -716,32 +708,28 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 			entity.StateClass = hacatalog.StateClass(desc.StateClass)
 		}
 	}
-	// Authoritative HA-
-	// attribute source. Applied after the legacy EntityDescriptionFor
-	// table so it wins. The lookup uses the **raw** model category
-	// (`ev.Category`) when available
-	// Keys rules by
-	// (`button`/`action`/`switch`/`schedule_switch`/…), not the
-	// HA-collapsed component. For ACTION-DPs the lookup must miss the
-	// BUTTON default (the HA integration would not apply it either) so
-	// openccu-loom does not over-emit `translation_key=button_press`.
+	// The authoritative source of the HA attributes, applied after
+	// EntityDescriptionFor so it wins. Its rules and defaults are keyed by
+	// the model's category (`switch`, `schedule_switch`, `action_select`, …),
+	// not by the HA component several categories share, so the lookup takes
+	// `ev.Category` and only falls back to the component when an event has
+	// none. An action select, for one, does not take the select default.
 	hmipCat := string(ev.Category)
 	if hmipCat == "" {
 		hmipCat = string(comp)
 	}
-	haDesc := applyEntityDescription(&entity, hmipCat, ev.Parameter, ev.Model, ev.descUnit(), "")
+	haDesc := applyEntityDescription(&entity, hmipCat, ev.Parameter, ev.Model, ev.canonicalUnit(), "")
 	// The lookup above is keyed on the model's category and `comp` may have
 	// been downgraded since (a read-only switch renders as a binary_sensor),
 	// so the description can carry a device class the rendered platform does
 	// not declare. Home Assistant drops such a class in silence.
 	entity.DeviceClass = dropForeignDeviceClass(comp, entity.DeviceClass)
 	// MASTER-paramset fallback: when neither EntityDescriptionFor nor
-	// the HA integration sets an entity_category, force "config". This is a
-	// openccu-loom-MQTT UX convention so MASTER parameters land in HA's
-	// "Configuration" section instead of the primary dashboard. The
-	// HA-native integration handles MASTER via a separate UI panel, so
-	// Set-only-if-missing
-	// preserves per-parameter overrides like RSSI_DEVICE → "diagnostic".
+	// the registry rule sets an entity_category, use "config". This is this
+	// daemon's own convention, so MASTER parameters land in HA's
+	// "Configuration" section instead of the primary dashboard. It only
+	// fills an empty category, which keeps per-parameter values like
+	// RSSI_DEVICE → "diagnostic".
 	if ev.descParamset() == hmenum.ParamsetKeyMaster {
 		if entity.EntityCategory == "" {
 			entity.EntityCategory = EntityCategoryConfig
@@ -783,9 +771,10 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 			entity.Fields = binaryFields
 		}
 	case HAComponentSensor:
-		// Enum-typed sensors (device_class=enum) require an `options` list —
-		// without it HA refuses the discovery. Source: paramset descriptor's
-		// VALUE_LIST. The reference stack lowercases enum sensor options and
+		// Enum-typed sensors (device_class=enum) carry an `options` list,
+		// from the paramset descriptor's VALUE_LIST: with it HA rejects a
+		// state that is not one of the options. A config without the list is
+		// accepted, one with an empty list is not. The reference stack lowercases enum sensor options and
 		// states ("CLOSED" → "closed", "IDLE_OFF" → "idle_off") so they are
 		// translatable in HA; mirror that by lowercasing the options and
 		// piping the state through the `| lower` template.
@@ -803,19 +792,17 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 			}
 		}
 		// The wire unit, cleaned of the CCU's firmware quirks ("100%" → "%",
-		// "Lux" → "lx", "degree" → "°C", …) — but only where the
+		// "Lux" → "lx", "degree" → "°", …) — but only where the
 		// authoritative passes above left the field empty. Without that
 		// guard the raw CleanupUnit result would overwrite a rule's own
 		// override (GAS_FLOW's "m³/h" by the descriptor's "m³"), which HA
 		// rejects as `device_class volume_flow_rate not valid with m³`.
 		// See [unitOrWireFallback].
 		entity.UnitOfMeasure = unitOrWireFallback(ev, entity.UnitOfMeasure)
-		// Apply data_point.multiplier so HA receives the same scaled
-		// value the Python reference implementation's HA integration
-		// would emit (`sensor.py:161-169`, `:201`:
-		// `new_value = self._data_point.value * self._multiplier`).
-		// Without this template Energy/Power readings would be off by
-		// the unit factor when the CCU firmware reports the raw count.
+		// Scale the reading by the data point's multiplier, as the Home
+		// Assistant integration does. Without this template a value the
+		// CCU reports in another scale than its unit says — a level as
+		// 0…1 with the unit `%` — would be off by that factor.
 		applyMultiplierSensor(ev, &entity, registryMultiplier(haDesc))
 	case HAComponentNumber:
 		// Scale `min`/`max`/`step` by `data_point.multiplier` and invert
@@ -824,10 +811,8 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 		// itself comes from the registry rule the chain above matched, so
 		// the scaling cannot precede the render.
 		applyMultiplierNumber(ev, &entity, registryMultiplier(haDesc))
-		// unit_of_measurement defaults to the Python reference
-		// implementation's `data_point.unit` when the HARegistryDescription
-		// doesn't override (`number.py:236-237`). Mirror that here so
-		// wire units like "s" / "%" / "°C" propagate to HA.
+		// Where no rule names a unit the data point's own applies, so
+		// wire units like "s" / "%" / "°C" reach HA.
 		entity.UnitOfMeasure = unitOrWireFallback(ev, entity.UnitOfMeasure)
 	case HAComponentSelect:
 		// Action-selects (write-only enum parameters) are operator inputs;
@@ -852,13 +837,12 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 
 // unitOrWireFallback returns the unit already established by the
 // authoritative table passes, or the cleaned-up wire-descriptor unit when
-// they left it empty — the `BaseHmEntity` order, where the wire unit is the
-// last resort rather than the first.
+// they left it empty: the wire unit is the last resort, not the first.
 func unitOrWireFallback(ev Event, current string) string {
 	if current != "" {
 		return current
 	}
-	return generic.CleanupUnit(hmenum.Parameter(ev.Parameter), ev.descUnit())
+	return ev.canonicalUnit()
 }
 
 // jsonValueTemplate returns the Jinja template HA needs to extract
@@ -915,8 +899,8 @@ func localisedEnumOptions(ev Event) ([]string, bool) {
 //
 // An ENUM data point publishes its VALUE_LIST label instead: the
 // EventBridge's PerDPState path replaces the wire index with the label
-// (`paramlib.EnumLabelFromWire`) before the state topic is written, so
-// the slot carries `{"value":"OPEN"}` and the template renders
+// (`parameter.EnumLabelFromWire`) before the state topic is written, so
+// the slot carries `{"val":"OPEN"}` and the template renders
 // "open". Declaring the boolean pair for those compares "open" against
 // "true", and HA's binary_sensor matches payload_on / payload_off by exact
 // string — on a miss it logs at INFO and returns without touching the
@@ -938,10 +922,11 @@ func localisedEnumOptions(ev Event) ([]string, bool) {
 // So the rule is sound where it is applied and would be wrong one step
 // wider. It also rests on the standing assumption under every enum-index
 // decision here: that a VALUE_LIST delivered over XML-RPC is ordered by
-// ordinal, which no firmware source consulted so far states. A longer list has no correct
-// declaration — HA offers exactly one on and one off token — so it keeps
-// the boolean pair rather than silently claiming two of its values;
-// no descriptor in the fleet reaches that branch.
+// ordinal, which no firmware source consulted so far states.
+//
+// A longer list has no correct declaration — HA offers exactly one on and
+// one off token — so it keeps the boolean pair rather than silently claiming
+// two of its values.
 func binarySensorPayloads(ev Event) (off, on string) {
 	if vl := ev.descValueList(); ev.descType() == hmenum.ParameterTypeEnum && len(vl) == 2 {
 		return strings.ToLower(vl[0]), strings.ToLower(vl[1])
@@ -983,10 +968,8 @@ func registryMultiplier(desc *HARegistryDescription) *float64 {
 }
 
 // resolveMultiplier picks the scaling factor for ev.Parameter. The
-// per-entity registry override wins when present, mirroring the Python
-// reference implementation's precedence (`entity_description.multiplier
-// if ... is not None else data_point.multiplier`, `sensor.py:196-201`,
-// `number.py:226-235`): the descriptor-driven multiplier
+// multiplier of the entity's registry rule wins when present, the same
+// precedence the Home Assistant integration has: the descriptor-driven one
 // ([channelMultiplierReader.ParameterMultiplier], unit-based) only sees a
 // parameter's *reported* CCU unit, which is empty for several device/
 // parameter combinations (e.g. LEVEL on HmIP-eTRV/-HEATING/-FALMOT-C12)
@@ -1004,7 +987,7 @@ func resolveMultiplier(ev Event, override *float64) (float64, bool) {
 	return r.ParameterMultiplier(ev.Parameter)
 }
 
-// applyMultiplierSensor patches body["value_template"] when ev.Channel or
+// applyMultiplierSensor sets the component's value template when ev.Channel or
 // override reports a non-trivial multiplier for ev.Parameter. The emitted
 // Jinja template multiplies the status object's scalar `value_json.val` by
 // the multiplier.
@@ -1060,10 +1043,9 @@ func formatMultiplier(m float64) string {
 
 // pressEventTypesFor returns the HA `event_types` list for a button-press
 // parameter. HA's `event` platform requires the full list of possible event
-// types upfront.
-//
-// Mapping mirrors
-// `ChannelEventGroup` device_trigger_event_type groupings:
+// types upfront. An event without a channel inspector takes this path; with
+// one the channel's presses share one entity
+// ([DefaultDiscoveryBuilder.BuildChannelEvent]).
 //
 // - PRESS_SHORT → ["press_short"]
 // - PRESS_LONG → ["press_long"]
@@ -1093,22 +1075,20 @@ func deviceClassFor(parameter string) (string, bool) {
 	switch strings.ToUpper(parameter) {
 	case "ACTUAL_TEMPERATURE", "TEMPERATURE", "SET_POINT_TEMPERATURE", "SET_TEMPERATURE",
 		// Calculated climate sensors with a temperature semantic.
-		// DEW_POINT / FROST_POINT report the °C below ambient where
-		// condensation / freezing would occur; APPARENT_TEMPERATURE is
-		// the felt temperature.
+		// DEW_POINT / FROST_POINT are the temperatures at which the air's
+		// moisture condenses as dew or frost; APPARENT_TEMPERATURE is the
+		// felt temperature.
 		"DEW_POINT", "FROST_POINT", "APPARENT_TEMPERATURE":
 		return "temperature", true
 	case "HUMIDITY":
 		return "humidity", true
 	case "DEW_POINT_SPREAD":
-		// A K-spread between actual and dew-point temperature.
-		// HA has no dedicated `temperature_delta` device_class on
-		// every release — fall through to no device_class to keep
-		// the discovery payload portable.
+		// The spread in K between actual and dew-point temperature. This
+		// table names no class; the class comes from the registry rule.
 		return "", false
 	case "VAPOR_CONCENTRATION":
-		// g/m³ water vapour in air. HA has no dedicated device_class
-		// for this; leaving it unset is the safe default.
+		// g/m³ water vapour in air. This table names no class; the class
+		// comes from the registry rule.
 		return "", false
 	case "ENTHALPY":
 		// kJ/kg specific enthalpy of humid air. No HA device_class.
@@ -1170,10 +1150,10 @@ func entityCategoryFor(parameter string) (string, bool) {
 }
 
 // entityName returns the value to assign to the HA Discovery `name`
-// field. Returns the literal `nil` (HA's signal for "use the device
-// name alone for friendly_name and entity_id") when the parameter is
-// flagged primary by the embedded translation_custom catalogue (see
-// [GenericConfig.LabelOmitted]). Otherwise returns the locale-aware
+// field. null is true, HA's signal for "use the device name alone for
+// friendly_name and entity_id", when the embedded translation_custom
+// catalogue flags the parameter as primary (see
+// [payload.GenericConfig]'s LabelOmitted). Otherwise returns the locale-aware
 // label via [naming.EntityDisplayName] — the single source of truth
 // shared with the REST data-point handler so both emit identical names.
 func entityName(ev Event) (name string, null bool) {
@@ -1191,16 +1171,13 @@ func entityName(ev Event) (name string, null bool) {
 // assignDeviceInfo copies the whitelisted keys of a device's `payload:"info"`
 // partition onto the typed device block.
 //
-// This used to be a loop over a haDeviceFields whitelist, because the info
-// partition carries HM-specific fields (`interface`, `interfaceid`,
-// `model_icon`, `model_label`, `product_group`) that Home Assistant rejects
-// with `extra keys not allowed @ data['device'][...]`. The whitelist is gone:
-// [hadiscovery.DeviceInfo] *is* the set of keys Home Assistant accepts, so a
-// field that does not exist there cannot be assigned here.
+// The info partition also carries HM-specific fields (`interface`,
+// `interfaceid`, `model_icon`, `model_label`, `product_group`) that are not
+// keys of Home Assistant's device block. [hadiscovery.DeviceInfo] holds only
+// the keys Home Assistant accepts, so no other field can be assigned here.
 //
-// Assignment is per key present, in the caller's order, so an info partition
-// that carries one of the pre-set fields still overrides it exactly as the
-// loop did.
+// Assignment is per key present, so an info partition that carries one of
+// the fields the caller has set overrides it.
 func assignDeviceInfo(dev *hadiscovery.DeviceInfo, info map[string]any) {
 	str := func(key string) (string, bool) {
 		v, ok := info[key].(string)
@@ -1244,10 +1221,9 @@ func assignDeviceInfo(dev *hadiscovery.DeviceInfo, info map[string]any) {
 	}
 }
 
-// isMotionDeviceClass reports whether dc is one of the HA
-// binary_sensor device-classes that benefit from `force_update=true`
-// + `off_delay=300`.
-// (binary_sensor.py — `device_class in {motion, presence, occupancy}`).
+// isMotionDeviceClass reports whether dc is one of the HA binary_sensor
+// device classes this daemon announces with `force_update=true` and
+// `off_delay=300`. The choice of classes is this daemon's own.
 func isMotionDeviceClass(dc string) bool {
 	switch dc {
 	case "motion", "presence", "occupancy":
@@ -1350,11 +1326,9 @@ func deviceDescriptor(ev Event, hubURL string, subDevices bool, groupLabel strin
 		Manufacturer: "eQ-3",
 	}
 	// Stamp via_device so HA renders this device as a child of the
-	// OpenCCU-Loom central — same hierarchy as the Python reference
-	// implementation's `generic_entity.py:142` and
-	// `platforms/generic_entity.py:118`. A device without
-	// via_device floats at the top level, mixed with the central
-	// itself — confusing in the HA Devices view.
+	// OpenCCU-Loom central, the hierarchy the Home Assistant integration
+	// has. A device without via_device floats at the top level, mixed with
+	// the central itself.
 	if ev.Central != "" {
 		dev.ViaDevice = centralDeviceIdentifier(ev.Central)
 	}
@@ -1403,17 +1377,15 @@ func deviceDescriptor(ev Event, hubURL string, subDevices bool, groupLabel strin
 	case ev.DeviceName != "":
 		dev.Name = ev.DeviceName
 	default:
-		// HA requires a name; fall back to the address so the
-		// entity surfaces with a recognisable label rather than
-		// being rejected with `required key not provided`.
+		// The name is optional in HA's device block; fall back to the
+		// address so the device has a recognisable label.
 		dev.Name = ev.DeviceAddress
 	}
 	if dev.Model == "" && ev.Model != "" {
 		dev.Model = ev.Model
 	}
-	// "HmIP-eTRV-2") and HA `model_id` carries the translated, human-readable
-	// label (e.g. "Heizkörperthermo- stat"). Without this, HA only sees the
-	// cryptic wire type. `Device.ModelLabel` is filled by
+	// HA `model` carries the wire type (e.g. "HmIP-eTRV-2") and `model_id`
+	// the translated, human-readable label. `Device.ModelLabel` is filled by
 	// [DevicePipeline.WithTranslations] during ingest from the openccu
 	// translation catalogue; an empty label (no translation match) leaves
 	// model_id unset rather than duplicating the wire type, so HA falls back to

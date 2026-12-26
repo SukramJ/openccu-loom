@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package webhook
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -474,6 +477,45 @@ func TestOutboundExhaustedRetriesIncrementFailed(t *testing.T) {
 	})
 }
 
+// TestOutboundRefusalCountsAsFailed pins that an endpoint refusing the event,
+// a wrong path or an expired token, is not taken for a delivery.
+func TestOutboundRefusalCountsAsFailed(t *testing.T) {
+	t.Parallel()
+	for _, status := range []int{304, 401, 404} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				u := makeCentral(t, "ccuA")
+				ft := &fakeTransport{responses: []int{status}}
+				var logged bytes.Buffer
+				o := NewOutbound(
+					makeRegistry(t, u), config.NorthWebhook{Enabled: true, URL: "http://hook.test"},
+					slog.New(slog.NewTextHandler(&logged, nil)),
+					WithHTTPClient(&http.Client{Transport: ft}), WithBackoff(instantBackoff()),
+				)
+				if err := o.Start(context.Background()); err != nil {
+					t.Fatalf("Start: %v", err)
+				}
+				u.EventBus.Publish(datapointEvent("HmIP-RF", "ABC:1", "STATE",
+					hmtypes.BoolValue(true), hmtypes.NoneValue()))
+				synctest.Sleep(retryWindow)
+				if err := o.Stop(context.Background()); err != nil {
+					t.Fatalf("Stop: %v", err)
+				}
+				if ft.count() != 1 {
+					t.Errorf("transport calls = %d, want 1: the same request is refused again", ft.count())
+				}
+				if o.Failed() != 1 {
+					t.Errorf("Failed() = %d, want 1", o.Failed())
+				}
+				if want := strconv.Itoa(status); !strings.Contains(logged.String(), want) {
+					t.Errorf("log does not name the status %s: %q", want, logged.String())
+				}
+			})
+		})
+	}
+}
+
 func TestOutboundStopUnsubscribesAndBlocksNewDeliveries(t *testing.T) {
 	// Not in a synctest bubble on purpose: a Stop that deadlocks on a mutex
 	// is not durably blocked, so the bubble clock would never advance and
@@ -631,27 +673,6 @@ func TestOutboundEnqueueRacingStopDropsInsteadOfPanicking(t *testing.T) {
 	close(panics)
 	for r := range panics {
 		t.Fatalf("enqueue panicked while Stop was closing the queue: %v", r)
-	}
-}
-
-// TestOutboundHealthyReportsCounters checks that the delivery counters the doc
-// promises actually reach the health detail once something went wrong; a clean
-// bridge stays silent.
-func TestOutboundHealthyReportsCounters(t *testing.T) {
-	t.Parallel()
-	o := NewOutbound(makeRegistry(t), config.NorthWebhook{Enabled: true, URL: "http://hook.test"}, nil)
-
-	if ok, detail := o.Healthy(); !ok || detail != "" {
-		t.Fatalf("fresh bridge: Healthy() = (%v, %q), want (true, \"\")", ok, detail)
-	}
-	o.dropped.Add(2)
-	o.failed.Add(3)
-	ok, detail := o.Healthy()
-	if !ok {
-		t.Error("delivery trouble must not report the bridge as unhealthy")
-	}
-	if !strings.Contains(detail, "dropped=2") || !strings.Contains(detail, "failed=3") {
-		t.Errorf("Healthy() detail = %q, want it to name dropped=2 and failed=3", detail)
 	}
 }
 

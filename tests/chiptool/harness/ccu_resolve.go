@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -127,78 +127,122 @@ func (b *Bridge) fetchExposableCtx(ctx context.Context) ([]ExposureItem, error) 
 	return out, nil
 }
 
-// ResolveCCUAddress resolves a bridged Matter endpoint back to its
-// CCU-side ground truth. It reads
-// BridgedDeviceBasicInformation.SerialNumber off the wire — the
-// bridge stamps SerialNumber with the source device's address (see
-// go-fabric endpoint/materialize.go) — then
-// cross-references GET /api/v1/node/exposure for the enabled row
-// whose device_address AND cluster match, returning that row's
-// channel address plus dp_key.
+// EndpointSource is the CCU-side source of one bridged endpoint: loom's
+// source key (internal/store/matterendpoint, SourceKey.String) taken apart.
+type EndpointSource struct {
+	DeviceAddress string
+	ChannelNo     int
+	DPKind        string
+	DPKey         string
+}
+
+// Address is the channel address, ADDRESS:CHANNEL.
+func (s EndpointSource) Address() string { return fmt.Sprintf("%s:%d", s.DeviceAddress, s.ChannelNo) }
+
+// EndpointSource reads which channel and data point the daemon built a bridged
+// endpoint from. go-fabric-ui's endpoint list carries it as `source.key`,
+// `central|address|channel|kind|key`. The endpoint's SerialNumber names the
+// device only, which is not enough for a device with two buttons.
+func (b *Bridge) EndpointSource(ctx context.Context, t *testing.T, endpointID uint16) (EndpointSource, bool) {
+	t.Helper()
+	var list struct {
+		Endpoints []struct {
+			EndpointID uint16            `json:"endpoint_id"`
+			Source     map[string]string `json:"source"`
+		} `json:"endpoints"`
+	}
+	if status := b.restGetCtx(ctx, t, "/api/v1/node/endpoints", &list); status != http.StatusOK {
+		t.Logf("GET /node/endpoints: status=%d", status)
+		return EndpointSource{}, false
+	}
+	for _, e := range list.Endpoints {
+		if e.EndpointID == endpointID {
+			return parseEndpointSource(e.Source["key"])
+		}
+	}
+	return EndpointSource{}, false
+}
+
+func parseEndpointSource(key string) (EndpointSource, bool) {
+	parts := strings.Split(key, "|")
+	if len(parts) != 5 {
+		return EndpointSource{}, false
+	}
+	ch, err := strconv.Atoi(parts[2])
+	if err != nil {
+		return EndpointSource{}, false
+	}
+	return EndpointSource{DeviceAddress: parts[1], ChannelNo: ch, DPKind: parts[3], DPKey: parts[4]}, true
+}
+
+// ResolveCCUAddress resolves a bridged Matter endpoint to the channel address
+// and dp_key to inject into or read from on the CCU: the enabled exposure
+// (GET /api/v1/node/exposure) of the endpoint's own channel that carries the
+// cluster ([Bridge.EndpointSource]). clusterID 0 takes any cluster.
 //
-// The cluster narrowing is load-bearing: a multi-channel device
-// carries many enabled exposures (a channel-0 PowerSource / maintenance
-// candidate sorts first for every device), so a device-address-only
-// match collapses onto channel 0 and the tested VALUES parameter is not
-// described there. Narrowing to clusterID selects the channel that
-// actually hosts the cluster under test. Pass clusterID==0 to keep the
-// legacy device-scoped first-match (only safe for single-channel
-// devices — used by the negative/unmappable dp_key probe).
+// A cluster can come from another channel of the device, as a meter or the
+// battery does. Then the device's exposures decide, but only when they name
+// one channel; with several the endpoint has no answer and ok is false.
 //
-// preferDPKeys disambiguates when one device mounts the same cluster on
-// several channels with different semantics — e.g. a door-lock drive
-// materialises DoorLock (0x0101) BOTH for its GLOBAL_BUTTON_LOCK
-// child-lock on channel 0 AND for the real LOCK_TARGET_LEVEL on channel
-// 1 (ButtonLock is an aiohomematic-parity lock entity). Passing
-// preferDPKeys=["LOCK_TARGET_LEVEL","LOCK_STATE"] picks the real-lock
-// row over the button-lock row; when no preferred row matches the first
-// cluster match wins.
+// preferDPKeys names the parameters wanted when several carry the cluster, for
+// example the lock's own LOCK_TARGET_LEVEL.
 func (b *Bridge) ResolveCCUAddress(ctx context.Context, t *testing.T, endpointID, clusterID uint16, preferDPKeys ...string) (address, dpKey string, ok bool) {
 	t.Helper()
-	ctl := b.SharedCtl
-	if ctl == nil {
-		return "", "", false
-	}
-	out, err := ctl.ReadAttr(ctx, t, "bridgeddevicebasicinformation", "serial-number", endpointID)
-	if err != nil {
-		return "", "", false
-	}
-	addr, found := FindAttrString(out, "SerialNumber")
-	if !found || addr == "" {
+	src, ok := b.EndpointSource(ctx, t, endpointID)
+	if !ok {
 		return "", "", false
 	}
 	items, err := b.fetchExposable(ctx, t)
 	if err != nil {
+		t.Logf("ResolveCCUAddress: %v", err)
 		return "", "", false
 	}
-	// Collect every enabled exposure on this device that advertises the
-	// cluster under test. The CHANNEL address (ADDRESS:CHANNEL), not the
-	// device root, is what godevccu's GetValue/SetValue/
-	// SimulateDeviceEvent accept — the bare device address is rejected
-	// with `paramset "VALUES" not found on "VCU…"`.
-	var matches []ExposureItem
+	pick, err := pickExposure(items, src, clusterID, preferDPKeys)
+	if err != nil {
+		t.Logf("ResolveCCUAddress: endpoint %d (%s): %v", endpointID, src.Address(), err)
+		return "", "", false
+	}
+	return fmt.Sprintf("%s:%d", pick.DeviceAddress, pick.ChannelNo), pick.DPKey, true
+}
+
+// pickExposure is the choice [Bridge.ResolveCCUAddress] documents.
+func pickExposure(items []ExposureItem, src EndpointSource, clusterID uint16, preferDPKeys []string) (ExposureItem, error) {
+	var own, other []ExposureItem
 	for _, it := range items {
-		if !it.Enabled || it.DeviceAddress != addr {
+		if !it.Enabled || it.DeviceAddress != src.DeviceAddress {
 			continue
 		}
 		if clusterID != 0 && !HasCluster(it.Clusters, uint32(clusterID)) {
 			continue
 		}
-		matches = append(matches, it)
-	}
-	if len(matches) == 0 {
-		return "", "", false
-	}
-	pick := matches[0]
-	if len(preferDPKeys) > 0 {
-		for _, it := range matches {
-			if slices.Contains(preferDPKeys, it.DPKey) {
-				pick = it
-				break
-			}
+		if it.ChannelNo == src.ChannelNo {
+			own = append(own, it)
+		} else {
+			other = append(other, it)
 		}
 	}
-	return fmt.Sprintf("%s:%d", pick.DeviceAddress, pick.ChannelNo), pick.DPKey, true
+	preferred := func(it ExposureItem) bool { return slices.Contains(preferDPKeys, it.DPKey) }
+	if len(own) > 0 {
+		if i := slices.IndexFunc(own, preferred); i >= 0 {
+			return own[i], nil
+		}
+		if i := slices.IndexFunc(own, func(it ExposureItem) bool { return it.DPKey == src.DPKey }); i >= 0 {
+			return own[i], nil
+		}
+		return own[0], nil
+	}
+	if slices.ContainsFunc(other, preferred) {
+		other = slices.DeleteFunc(other, func(it ExposureItem) bool { return !preferred(it) })
+	}
+	if len(other) == 0 {
+		return ExposureItem{}, fmt.Errorf("no enabled exposure of the device carries cluster 0x%04X", clusterID)
+	}
+	for _, it := range other {
+		if it.ChannelNo != other[0].ChannelNo {
+			return ExposureItem{}, fmt.Errorf("cluster 0x%04X comes from channel %d or %d of the device", clusterID, other[0].ChannelNo, it.ChannelNo)
+		}
+	}
+	return other[0], nil
 }
 
 // FireDeviceEventEnum injects a device-originated ENUM change identified by

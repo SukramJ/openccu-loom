@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // uischema_call_test.go covers UISchemaAdapter.UISchema with a real device +
-// channel to exercise the main code path through the function body
-// (lines 57–164).
+// channel to exercise the main code path through the function body.
 
 package adapter
 
@@ -21,7 +20,7 @@ import (
 )
 
 // ============================================================
-// UISchema — dev==nil path (lines 60-62)
+// UISchema — dev==nil path
 // ============================================================
 
 func TestUISchemaDeviceNotFound(t *testing.T) {
@@ -39,7 +38,7 @@ func TestUISchemaDeviceNotFound(t *testing.T) {
 }
 
 // ============================================================
-// UISchema — valid device + VALUES paramset — exercises lines 64–105
+// UISchema — valid device + VALUES paramset
 // ============================================================
 
 func TestUISchemaDeviceFoundValuesParamset(t *testing.T) {
@@ -90,7 +89,7 @@ func TestUISchemaDeviceFoundValuesParamset(t *testing.T) {
 }
 
 // ============================================================
-// UISchema — invalid paramset key (lines 64-67)
+// UISchema — invalid paramset key
 // ============================================================
 
 func TestUISchemaInvalidParamsetKey(t *testing.T) {
@@ -122,7 +121,7 @@ func TestUISchemaInvalidParamsetKey(t *testing.T) {
 }
 
 // ============================================================
-// UISchema — MASTER paramset (exercises different branch at line 68)
+// UISchema — MASTER paramset
 // ============================================================
 
 func TestUISchemaDeviceFoundMasterParamset(t *testing.T) {

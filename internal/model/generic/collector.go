@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -47,9 +47,9 @@ type CollectableDataPoint interface {
 	// ApplyOptimistic stages a value on the tracker and returns the
 	// rollback closure used when the wire call fails. Implementations
 	// may return nil to opt out (e.g. OptimisticDisabled, type
-	// coercion failure). A burst-skip — where the tracker already
-	// holds the same value — returns a non-nil but no-op closure so
-	// the caller's bookkeeping stays homogenous.
+	// coercion failure). When the tracker already holds the same value
+	// nothing new is staged, but the closure is still a real rollback
+	// of the optimistic value in flight.
 	ApplyOptimistic(value any) func()
 }
 
@@ -69,14 +69,15 @@ type WaitableDataPoint interface {
 // round-trip latency and giving the CCU a chance to apply the change
 // atomically.
 //
-// - Add(dp, value, order) buffers the sub-set; `order` controls the dispatch
-// sequence within a paramsetKey (lower first). - Send(ctx) applies optimistic
-// state to every collected DP, then dispatches the groups in stable order. On
-// wire error the rollback closures of every staged DP are fired so the
-// user-visible state stays truthful.
+//   - Add(dp, value, order) buffers the sub-set; `order` controls the dispatch
+//     sequence within a paramsetKey (lower first).
+//   - Send(ctx) applies optimistic state to every collected DP, then
+//     dispatches the groups in stable order. On wire error the rollback
+//     closures of every staged DP are fired so the user-visible state stays
+//     truthful.
 //
 // A collector is single-shot: once Send returns it is consumed and must not
-// be reused (mirrors python's per-collector lifecycle).
+// be reused.
 type CallParameterCollector struct {
 	mu              sync.Mutex
 	backend         CollectorBackend
@@ -319,9 +320,8 @@ func (c *CallParameterCollector) Cancel() {
 // CCU's state is authoritative once a parameter has been
 // transferred).
 //
-// Returning the wire error to the caller mirrors
-// behaviour: the higher-level command-throttle/retry layer decides
-// whether to re-issue the collector.
+// The wire error is returned to the caller: whether to issue the command
+// again is decided there, not in the collector.
 func (c *CallParameterCollector) Send(ctx context.Context) error { //nolint:funlen // single-purpose collector dispatch with many type/error branches
 	c.mu.Lock()
 	if c.consumed {
@@ -389,8 +389,7 @@ func (c *CallParameterCollector) Send(ctx context.Context) error { //nolint:funl
 
 	// Iterate in deterministic order: paramsetKey alphabetically
 	// (stable across runs), then ascending order, then channel
-	// Addresses sorted. This matches
-	// `for _, paramset_no in sorted(paramsets.items())`.
+	// addresses sorted.
 	psKeys := make([]string, 0, len(tree))
 	for k := range tree {
 		psKeys = append(psKeys, string(k))
@@ -423,7 +422,7 @@ func (c *CallParameterCollector) Send(ctx context.Context) error { //nolint:funl
 	}
 	// Optional CCU-confirmation wait. Walks the first `waitN` items
 	// in collection order and blocks on each one's
-	// WaitForConfirmation. Items that do implement
+	// WaitForConfirmation. Items that do not implement
 	// [WaitableDataPoint] are skipped silently so the option degrades
 	// gracefully when callers pass fake DPs in tests.
 	if waitN > 0 {

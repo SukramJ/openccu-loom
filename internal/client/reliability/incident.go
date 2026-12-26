@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package reliability
 
@@ -14,12 +14,12 @@ import (
 // is also published (adapter.PublishingIncidentRecorder); the diagnosis
 // timeline (adapter.AttachDiagnosisTimeline) is its writer.
 //
-// In Go the contract is synchronous but the recorder may dispatch
-// asynchronously internally.
+// The call is synchronous; an implementation may still store the record later.
 type IncidentRecorder interface {
 	// RecordIncident persists one incident. The implementation is
 	// expected to handle deduplication (e.g. SQLite BumpIfRecent).
-	// Errors are logged but not propagated — incidents are best-effort.
+	// The caller logs a returned error and goes on — incidents are
+	// best-effort.
 	RecordIncident(ctx context.Context, inc IncidentRecord) error
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package climate
 
@@ -50,12 +50,13 @@ func (c *Climate) TopicSlot() payload.TopicSlot {
 // DiscoveryTriggers lists the wire parameters whose value change can
 // flip the discovery shape:
 //
-//   - CONTROL_MODE — mode=AUTO/MANU/AWAY/BOOST changes the
-//     `preset_modes` set (week-program slots only valid in AUTO,
-//   - HEATING_COOLING — flips the `modes` list between
-//     `[auto,heat,off]` and `[auto,cool,off]`.
-//   - ACTIVE_PROFILE — when the device exposes ACTIVE_PROFILE the
-//     selected slot may move within `preset_modes`.
+//   - CONTROL_MODE — the week-program slots are in `preset_modes` only
+//     while the thermostat is in AUTO.
+//   - HEATING_COOLING — the direction a hybrid thermostat works in.
+//     [Climate.Modes] follows the capability flags and does not read it,
+//     so it moves no field of the payload today.
+//   - ACTIVE_PROFILE — the selected week program. It moves within
+//     `preset_modes` and leaves the list itself unchanged.
 func (c *Climate) DiscoveryTriggers() []hmenum.Parameter {
 	return []hmenum.Parameter{
 		hmenum.ParameterControlMode,

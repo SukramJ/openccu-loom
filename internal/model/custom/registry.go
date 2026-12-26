@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package custom is the device-profile registry plus the custom data-
 // point types each profile composes.
@@ -11,8 +11,8 @@
 // point graph.
 //
 // The catalogue lives in profiles.go and profile_configs.go and is
-// maintained by hand — see ADR 0063 for why, and CLAUDE.md's "Add a new
-// device type" for the workflow.
+// maintained by hand — see ADR 0063 for why, and the "Add a new device
+// type" section of internal/model/custom/CLAUDE.md for the workflow.
 package custom
 
 import (
@@ -26,9 +26,8 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// ExtendedDeviceConfig mirrors the Python reference implementation's
-// extended device configuration. It carries device-specific overrides
-// that complement a standard ProfileConfig.
+// ExtendedDeviceConfig carries the overrides one device model needs on top
+// of the [ProfileConfig] its registration shares with others.
 type ExtendedDeviceConfig struct {
 	// FixedChannelFields are device-specific overrides on absolute channel
 	// numbers (keyed by channel number, then by Field → Parameter). These
@@ -38,16 +37,13 @@ type ExtendedDeviceConfig struct {
 
 	// AdditionalDataPoints lists generic-DP parameters that should be
 	// created in addition to those covered by the profile, per absolute
-	// channel number (or a tuple of channel numbers encoded as a single int
-	// — use negative values as a sentinel for tuple keys when needed in Go).
+	// channel number.
 	AdditionalDataPoints map[int][]hmenum.Parameter
 }
 
 // RequiredParameters collects every Parameter referenced by this
 // ExtendedDeviceConfig — both from FixedChannelFields and from
 // AdditionalDataPoints — and returns a deduplicated, sorted slice.
-//
-// This mirrors the Python ExtendedDeviceConfig.required_parameters property
 //
 // A nil receiver returns an empty (non-nil) slice.
 func (e *ExtendedDeviceConfig) RequiredParameters() []hmenum.Parameter {
@@ -109,10 +105,8 @@ type ChannelRoleAssignment struct {
 
 // Profile describes a single custom device profile.
 //
-// The three optional pointer fields (ScheduleChannelNo, Extended, Profile)
-// Were added in Phase A.3 to mirror the full
-// shape.
-// All three are opt-in: existing Profile literals that omit them stay valid.
+// ScheduleChannelNo, Extended and Config are optional: a Profile literal
+// that omits them stays valid.
 type Profile struct {
 	// Name is the profile identifier ("IPSwitch", "RfCover", …).
 	Name hmenum.DeviceProfile
@@ -127,9 +121,9 @@ type Profile struct {
 	// Category is the fine-grained routing class (cover, switch, …).
 	Category hmenum.DataPointCategory
 
-	// Channels names the channels relevant to the profile, with their
-	// semantic roles. Kept for backward compatibility; the Materializer
-	// (WX-D.10) uses Profile when non-nil and falls back to Channels.
+	// Channels names the base channels the profile is materialised on, one
+	// group per entry, with their semantic roles. The channels of a group
+	// come from Config, relative to the entry.
 	Channels []ChannelRoleAssignment
 
 	// ScheduleChannelNo is the absolute channel number on which the weekly
@@ -143,9 +137,8 @@ type Profile struct {
 	Extended *ExtendedDeviceConfig
 
 	// Config is the channel-group schema (profile_schema.go; the catalogue
-	// is maintained by hand, ADR 0063). When non-nil the Materializer
-	// prefers this over the legacy Channels list. Constructors are
-	// registered per profile name through [Registry.MustRegisterConstructor].
+	// is maintained by hand, ADR 0063). Constructors are registered per
+	// profile name through [Registry.MustRegisterConstructor].
 	Config *ProfileConfig
 }
 
@@ -156,10 +149,10 @@ type Profile struct {
 // The registration's own [ExtendedDeviceConfig.FixedChannelFields] are
 // merged into the result's FixedChannelFields, after the schema's, so on a
 // channel and field both name the registration's mapping wins. Without the
-// merge a field
-// that only one model carries on an extra channel (the HBW-LC-RGBWW-IN6-DR
-// keeps COLOR on channels 15 / 16, beside its dimmers on 13 / 14) never
-// reaches the constructor, and the data point is built without it.
+// merge a field that only one model carries on an extra channel (the
+// HBW-LC-RGBWW-IN6-DR keeps COLOR on channels 15 / 16, beside its dimmers on
+// 13 / 14) never reaches the constructor, and the data point is built
+// without it.
 func (p Profile) Rebase(groupNo int) RebasedChannelGroupConfig {
 	if p.Config == nil {
 		return RebasedChannelGroupConfig{}
@@ -186,16 +179,11 @@ func (p Profile) Rebase(groupNo int) RebasedChannelGroupConfig {
 	return rebased
 }
 
-// registryKey is the composite key: a device model can carry more than
-// One profile.
-// lock that also exposes a button-lock) *and* within the same category
-// when the device has multiple independent sub-channels (e.g. an
-// RGBW light that has both a white dimmer profile and a fixed-colour
-// profile on the same physical device, registered via
-// `register_multiple`). The key uses profile name plus a deterministic
-// signature of the channel set as the tiebreaker so two profiles for
-// the same (category, deviceType, name) but different channels can
-// Co-exist — mirroring
+// registryKey is the composite key: a device model can carry more than one
+// profile, across categories (a thermostat with a relay) and within one (a
+// door lock with an operating lock). The profile name separates most of
+// them; the channel signature separates registrations of the same (category,
+// device type, name) on different channels.
 type registryKey struct {
 	Category   hmenum.DataPointCategory
 	DeviceType string
@@ -248,8 +236,8 @@ func fmtInt(sb *strings.Builder, v int) {
 	sb.Write(buf[i:])
 }
 
-// Registry maps (category, CCU device TYPE) to [Profile]. Safe for
-// concurrent use.
+// Registry maps (category, CCU device TYPE, profile name, channels) to
+// [Profile]. Safe for concurrent use.
 type Registry struct {
 	mu        sync.RWMutex
 	items     map[registryKey]Profile
@@ -266,7 +254,8 @@ type Registry struct {
 func NewRegistry() *Registry { return &Registry{items: make(map[registryKey]Profile)} }
 
 // Register adds a profile. Returns [ErrProfileConflict] when a profile
-// is already registered for the same (category, device type, name) triple.
+// is already registered for the same category, device type, name and
+// channels.
 // The DeviceType is stored in its normalized form (lowercase, hb-→hm-) so
 // that lookups via Get / ForCategory / ForDevice / Has / GetConfigs are
 // all case-insensitive and HomeBrew-transparent.
@@ -293,7 +282,7 @@ func (r *Registry) MustRegister(p Profile) {
 }
 
 // MustRegisterAll registers every profile in profiles and panics on the
-// first conflict. Intended for use in generated init() blocks / tests.
+// first conflict.
 func (r *Registry) MustRegisterAll(profiles []Profile) {
 	for _, p := range profiles {
 		r.MustRegister(p)
@@ -340,11 +329,10 @@ func (r *Registry) RegisterMultiple(profiles []Profile) error {
 	return nil
 }
 
-// NormalizeModel applies the same normalization as
-// - lowercase
-// - replace "hb-" prefix with "hm-" (HomeBrew → Homematic)
-//
-// Only the leading "hb-" prefix is replaced, not mid-string occurrences.
+// normalizeModel returns the form model names are compared in:
+//   - lowercase
+//   - a leading "hb-" replaced with "hm-" (HomeBrew → Homematic); an "hb-"
+//     further inside the name stays
 func normalizeModel(model string) string {
 	lower := strings.ToLower(model)
 	if strings.HasPrefix(lower, "hb-") {
@@ -354,10 +342,10 @@ func normalizeModel(model string) string {
 }
 
 // Blacklist adds model strings to the blacklist. Models are normalized
-// before storage (lowercase, hb-→hm-). Subsequent calls to
-// [GetConfigs] or [IsBlacklisted] for a matching model return empty
-// true, respectively. Prefix semantics: a blacklist entry "hmip-foo"
-// matches any model whose normalized form starts with "hmip-foo".
+// before storage (lowercase, hb-→hm-). For a matching model [GetConfigs]
+// returns nothing and [IsBlacklisted] returns true. Prefix semantics: a
+// blacklist entry "hmip-foo" matches any model whose normalized form starts
+// with "hmip-foo".
 func (r *Registry) Blacklist(models ...string) {
 	if len(models) == 0 {
 		return
@@ -401,18 +389,15 @@ func (r *Registry) GetBlacklist() []string {
 	return out
 }
 
-// GetConfigs returns all profiles that match the given model, using the
-// Same hierarchical algorithm as
+// GetConfigs returns all profiles that match the given model:
 //
-// 1. Normalize the model (lowercase, hb-→hm-).
-// 2. Blacklist check: if any blacklist entry is a prefix of the
-// normalized model, return empty.
-// 3. Per-category search:
-// a. Priority 1 — exact match (normalized model == registered DeviceType).
-// b. Priority 2 — prefix match (normalized model starts with registered
-// DeviceType); first-match-wins within each category.
-// 4. Aggregate results across all categories; sort by Category, then
-// Name for stable output.
+//  1. Normalize the model (lowercase, hb-→hm-).
+//  2. A blacklist entry that is a prefix of the normalized model ends the
+//     search with an empty result.
+//  3. In each category, the profiles registered for exactly this model; if
+//     there are none, those of the longest registered device type that is a
+//     prefix of it.
+//  4. Sort the results of all categories by Category, then Name.
 func (r *Registry) GetConfigs(model string) []Profile {
 	normalized := normalizeModel(model)
 

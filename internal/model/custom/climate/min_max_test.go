@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Tests for the MinTemp / MaxTemp read-chain (M2 fix).
+// Tests for the MinTemp / MaxTemp read-chain.
 //
 // Resolution order
 // 1. TEMPERATURE_MINIMUM / TEMPERATURE_MAXIMUM operator-configured value

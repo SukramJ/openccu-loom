@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- The key anchor of a central (ADR 0096): the serial every hub, internal and
 -- virtual-remote key is built from. Pinned once, from the first serial the

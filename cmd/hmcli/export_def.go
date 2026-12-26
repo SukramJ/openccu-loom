@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -20,9 +20,8 @@ import (
 )
 
 // cmdExportDef downloads a device-definition zip from a running daemon's REST
-// API and writes it to a file or stdout. The archive is byte-compatible with
-// the Python reference's export_device_definition, so it can be dropped into
-// godevccu as a device fixture.
+// API and writes it to a file or stdout. Its two JSON members have the format
+// godevccu reads as a device fixture.
 //
 //	hmcli export-def -host http://localhost:8119 -address 00021BE9957782 \
 //	    -token <api-token> -out HM-Dev.zip
@@ -31,7 +30,7 @@ func cmdExportDef(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	host := fs.String("host", defaultHost, "daemon REST base URL")
 	address := fs.String("address", "", "device address to export (required)")
-	out := fs.String("out", "", `output file (default: "<model>.zip"; "-" writes to stdout)`)
+	out := fs.String("out", "", `output file (default: the name the daemon sends, "<model>.zip", else "<address>.zip"; "-" writes to stdout)`)
 	token := fs.String("token", "", "API token (sent as Authorization: Bearer; or set "+envToken+")")
 	user := fs.String("user", "", "basic-auth username (alternative to -token)")
 	password := fs.String("password", "", "basic-auth password (or set "+envPassword+")")

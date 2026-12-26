@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -27,6 +27,8 @@ import (
 //   - north.mqtt.*          → tears down + rebuilds the MQTT stack atomically
 //     (broker URL, client_id, credentials, topic base, discovery toggles,
 //     payload format, enabled flag — see [mqttDiffersStructurally])
+//   - north.matter.node_label → applied to the running Matter node
+//   - a central's delay_new_device_creation → applied to the running bring-up
 //
 // The logging block is NOT in that matrix. It used to be counted as applied
 // and logged as swapped, but the logger stack is built once and installed as
@@ -177,7 +179,7 @@ func hotReloadHandler(logger *slog.Logger, deps *reloadDeps) config.ReloadHandle
 				if err != nil {
 					logger.Warn("daemon.reload.mqtt_swap_failed",
 						slog.String("err", err.Error()),
-						slog.String("hint", "previous MQTT stack remains active"))
+						slog.String("hint", "the previous MQTT configuration stays in effect"))
 					return fmt.Errorf("mqtt swap: %w", err)
 				}
 				// A refused broker URL keeps the bridge off; the supervisor

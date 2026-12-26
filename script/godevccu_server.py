@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # godevccu_server.py — runs the godevccu simulator for the Python reference
 # snapshot scripts (aiohomematic_snapshot.py, homematicip_local_snapshot.py,

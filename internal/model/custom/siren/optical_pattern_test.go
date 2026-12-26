@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package siren
 
@@ -23,8 +23,8 @@ var asirOpticalValueList = []string{
 // TestAlarmOpticalLabelPicksARepeatingPattern pins that the label an alarm
 // activation falls back to is one the device sustains.
 //
-// The last entry of the list is CONFIRMATION_SIGNAL_2 — "long short short",
-// an acknowledgement blink, not an alarm pattern. Choosing by position picks
+// The last entry of the list is CONFIRMATION_SIGNAL_2, which blinks once as
+// an acknowledgement and is not an alarm pattern. Choosing by position picks
 // exactly that, and the device then reports OPTICAL_ALARM_ACTIVE while showing
 // a confirmation blink, which satisfies the watchdog.
 func TestAlarmOpticalLabelPicksARepeatingPattern(t *testing.T) {
@@ -43,7 +43,7 @@ func TestAlarmOpticalLabelPicksARepeatingPattern(t *testing.T) {
 	}
 }
 
-// TestAlarmOpticalLabelWithhoIdsWhenNoPatternRepeats pins that a device
+// TestAlarmOpticalLabelWithholdsWhenNoPatternRepeats pins that a device
 // offering no repeating pattern yields nothing, so the caller leaves the
 // device's own selection alone rather than writing an acknowledgement blink.
 func TestAlarmOpticalLabelWithholdsWhenNoPatternRepeats(t *testing.T) {

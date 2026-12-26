@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package metrics
 
@@ -344,7 +344,7 @@ func TestAggregatorNilProvidersNoPanic(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// HandlerStats tests (P1-11.9)
+// HandlerStats tests
 // -----------------------------------------------------------------------
 
 // TestAggregatorEventsHandlerStatsPopulatesExecuted verifies that

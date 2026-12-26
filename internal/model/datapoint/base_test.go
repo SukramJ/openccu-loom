@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package datapoint_test
 
@@ -171,7 +171,7 @@ func TestBaseDataPointEnabledByDefaultUsageMatrix(t *testing.T) {
 	}
 }
 
-// TestBaseDataPointVisibleUsageMatrix pins V6: [Visible] hides for
+// TestBaseDataPointVisibleUsageMatrix pins that [Visible] hides for
 // **both** [hmenum.DataPointUsageNoCreate] and
 // [hmenum.DataPointUsageCDPSecondary]. CDPSecondary marks a DP that
 // is owned by a parent combined / custom DP and must not surface as
@@ -417,10 +417,10 @@ func TestPublishedEventRecentlyTrueAfterPublish(t *testing.T) {
 	}
 }
 
-// --- M-8: Register / Unregister / IsRegistered ---
+// --- Register / Unregister / IsRegistered ---
 
 // TestIsRegisteredFalseByDefault verifies that a freshly constructed
-// BaseDataPointFields reports IsRegistered() = false (M-8).
+// BaseDataPointFields reports IsRegistered() = false.
 func TestIsRegisteredFalseByDefault(t *testing.T) {
 	t.Parallel()
 	b := datapoint.NewBaseDataPointFields("ccu", "A:1", "LEVEL")
@@ -430,7 +430,7 @@ func TestIsRegisteredFalseByDefault(t *testing.T) {
 }
 
 // TestMarkRegisteredFlipsFlag verifies that MarkRegistered makes
-// IsRegistered() return true (M-8).
+// IsRegistered() return true.
 func TestMarkRegisteredFlipsFlag(t *testing.T) {
 	t.Parallel()
 	b := datapoint.NewBaseDataPointFields("ccu", "A:1", "LEVEL")
@@ -441,7 +441,7 @@ func TestMarkRegisteredFlipsFlag(t *testing.T) {
 }
 
 // TestUnmarkRegisteredClearsFlag verifies that UnmarkRegistered
-// resets IsRegistered() to false (M-8).
+// resets IsRegistered() to false.
 func TestUnmarkRegisteredClearsFlag(t *testing.T) {
 	t.Parallel()
 	b := datapoint.NewBaseDataPointFields("ccu", "A:1", "LEVEL")

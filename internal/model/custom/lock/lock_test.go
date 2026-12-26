@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package lock
 
@@ -197,7 +197,7 @@ func TestLockSharesStateInstanceWithChannel(t *testing.T) {
 	}
 }
 
-// TestLockSubscribeReturnsCleanupClosure pins the L-A2-01 fix: Lock
+// TestLockSubscribeReturnsCleanupClosure pins that Lock
 // implements [device.SubscribingDataPoint] so Channel.SetCustomDataPoint
 // invokes its Subscribe and the Bridge's publishCustomDPState is
 // guaranteed to fire on every wire-DP change. Subscribe must return a

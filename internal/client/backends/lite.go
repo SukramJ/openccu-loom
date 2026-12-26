@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package backends
 
@@ -201,12 +201,12 @@ func (b *LiteBackend) ReportValueUsage(ctx context.Context, channelAddress, valu
 }
 
 // DetermineParameter implements Operations via XML-RPC
-// `determineParameter(address, parameter)`.
-func (b *LiteBackend) DetermineParameter(ctx context.Context, channelAddress, parameter string) (any, error) {
+// `determineParameter(address, key, parameter)`.
+func (b *LiteBackend) DetermineParameter(ctx context.Context, channelAddress string, key hmenum.ParamsetKey, parameter string) (any, error) {
 	if b.xml == nil {
 		return nil, ErrNotWired
 	}
-	return b.xml.Call(ctx, "determineParameter", channelAddress, parameter)
+	return b.xml.Call(ctx, "determineParameter", channelAddress, string(key), parameter)
 }
 
 // GetLinks implements Operations. The flag word is the CCU backend's;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package hub hosts the daemon's model of CCU "hub" entities:
 // programs, system variables, install-mode, alarm and service

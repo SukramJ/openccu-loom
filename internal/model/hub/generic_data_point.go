@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hub
 
@@ -15,13 +15,13 @@ import (
 // entities: system variables ([Sysvar]) and programs ([Program]).
 //
 // It provides the common identity and metadata fields that both types
-// Share, modelled after
+// share:
 //
-// - Name / Description — the user-visible label and optional long text
-// - EnabledDefault — whether the data point is shown in the UI by
-// Default
-// - StateUncertain — true until the first confirmed value is received
-// from the CCU.
+//   - Name / Description — the user-visible label and optional long text
+//   - EnabledDefault — whether the data point is shown in the UI by
+//     default
+//   - StateUncertain — true until the first confirmed value is received
+//     from the CCU
 //
 // HubDataPoint also embeds [datapoint.BaseDataPointFields]
 // so it satisfies [datapoint.BaseDataPoint] through promotion. The
@@ -38,17 +38,14 @@ import (
 // Update, AlarmMessages, ServiceMessages, Inbox, Metrics) are NOT
 // modelled as HubDataPoints: they are coordinator-level aggregates
 // that track CCU-infrastructure state rather than named, individually
-// addressable values. This diverges intentionally from the Python
-// class hierarchy where those aggregates sit outside
-// GenericHubDataPoint as well; the comment is here to make the
-// deliberate decision traceable.
+// addressable values. The reference implementation draws the same line.
 //
 //nolint:revive // HubDataPoint name is stable public API embedded by Sysvar and Program across many callers; renaming requires coordinated refactor.
 type HubDataPoint struct {
 	datapoint.BaseDataPointFields
 
-	// Name is the canonical identifier of the data point, derived from
-	// the CCU's legacy_name after slug-normalisation.
+	// Name is the data point's name as the CCU carries it (its
+	// legacy_name), unchanged.
 	Name string
 	// Description is the optional human-readable description stored on
 	// the CCU; may be empty. BaseDataPointFields does not carry
@@ -59,7 +56,7 @@ type HubDataPoint struct {
 	EnabledDefault bool
 
 	mu sync.RWMutex
-	// StateConfirmed is the inverse of
+	// stateConfirmed is the inverse of [HubDataPoint.StateUncertain]:
 	// false (the Go zero value) means uncertain; true means confirmed.
 	// Inverting the polarity avoids the need for a constructor call to
 	// set the initial state — any newly zeroed HubDataPoint starts
@@ -68,10 +65,9 @@ type HubDataPoint struct {
 	// channelRef is the optional channel ADDRESS (e.g. "0001ABCD:3")
 	// associated with this hub data point. It is set by the southbound
 	// wiring via SetChannel when the data point's legacy_name carries a
-	// device/channel identifier that matches a registered device (see the
-	// Python reference's `model/hub/data_point.py:84`). Empty until a match is
-	// established; consumers derive the owning device address from the
-	// part before the ":". Mirrors the reference `channel` link, but
+	// device/channel identifier that matches a registered device. Empty
+	// until a match is established; consumers derive the owning device
+	// address from the part before the ":". It
 	// stores the address rather than a Channel object so the model layer
 	// stays free of a device-package import.
 	channelRef string
@@ -81,11 +77,11 @@ type HubDataPoint struct {
 // [datapoint.BaseDataPointFields] embedded, so UniqueID(), Visible(),
 // and EnabledByDefault() are meaningful from the first use.
 //
-// - central — the Unit name, used to scope UniqueID.
-// - name — the sysvar/program name (becomes both HubDataPoint.Name
-// and the KeyName inside BaseDataPointFields).
-// - description — optional human-readable text.
-// - enabledDefault — initial value for the EnabledDefault field.
+//   - centralName — the Unit name, used to scope UniqueID.
+//   - name — the sysvar/program name (becomes both HubDataPoint.Name
+//     and the KeyName inside BaseDataPointFields).
+//   - description — optional human-readable text.
+//   - enabledDefault — initial value for the EnabledDefault field.
 func NewHubDataPoint(centralName, name, description string, enabledDefault bool) HubDataPoint {
 	return HubDataPoint{
 		BaseDataPointFields: datapoint.NewBaseDataPointFields(centralName, "", name),
@@ -95,15 +91,11 @@ func NewHubDataPoint(centralName, name, description string, enabledDefault bool)
 	}
 }
 
-// LegacyName returns the original (pre-slug) name of the data point as
-// received from the CCU's Rega response. This is.
-// (hub/data_point.py:85).
+// LegacyName returns the name of the data point as received from the CCU's
+// Rega response.
 //
-// In the Go model the Name field already carries the CCU-provided name;
-// HubDataPoint.LegacyName aliases it so callers that need the explicit
-// "legacy" semantic can read it via a stable method without reaching
-// into the field directly. This mirrors the Python DelegatedProperty
-// shape where `legacy_name` delegates to `self._legacy_name`.
+// The Name field already carries that name; LegacyName is the locked
+// accessor for callers that need the explicit "legacy" semantic.
 func (h *HubDataPoint) LegacyName() string {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -188,8 +180,8 @@ func (h *HubDataPoint) SetForcedUsage(usage hmenum.DataPointUsage) {
 
 // StateUncertain reports whether the data point has not yet received a
 // confirmed value from the CCU. Starts true (the zero value of the unexported
-// stateConfirmed bool is false, so !false = true); cleared on the first
-// successful write_value / update_data cycle.
+// stateConfirmed bool is false, so !false = true); cleared once a concrete
+// subtype has processed a confirmed value.
 func (h *HubDataPoint) StateUncertain() bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()

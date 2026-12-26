@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package combined
 
@@ -36,13 +36,12 @@ type LevelComposite struct {
 // command lock, the per-axis inversion, the stop-if-moving guard and
 // the staging of the unconfirmed values.
 //
-// LevelCombined embeds [datapoint.BaseDataPointFields] (V4 fix in
-// PR-32) so the canonical [datapoint.BaseDataPointFields.UniqueID]
+// LevelCombined embeds [datapoint.BaseDataPointFields] so the canonical [datapoint.BaseDataPointFields.UniqueID]
 // [datapoint.BaseDataPointFields.Visible]
 // [datapoint.BaseDataPointFields.SetForcedUsage] surfaces are
 // promoted. The constructor force-marks
 // [hmenum.DataPointUsageNoCreate] because LevelCombined is consumed
-// internally by [cover.Cover] and should not surface as a top-level
+// internally by cover.Blind and should not surface as a top-level
 // entity (mirrors the [WeekProfile] default-NoCreate rationale).
 type LevelCombined struct {
 	datapoint.BaseDataPointFields
@@ -254,7 +253,7 @@ func (l *LevelCombined) fire(wasObserved, nowObserved bool, prev, next LevelComp
 	if wasObserved && prev == next {
 		return
 	}
-	// The `is_refreshed` invariant is satisfied here because nowObserved==true.
+	// Both inputs have been observed here, because nowObserved is true.
 	if l.PublishedEventRecently() {
 		return
 	}

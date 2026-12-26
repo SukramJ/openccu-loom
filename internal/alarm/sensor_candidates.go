@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package alarm
 
@@ -15,11 +15,9 @@ import (
 // sensor, with everything a picker needs to make the choice and to
 // pre-fill the enrollment correctly.
 //
-// This closes a real gap: the alarm surface has always offered output
-// and remote-key candidate lists, but never a sensor list — sensor
-// enrollment was unvalidated free text over (central, interface,
-// channel address, parameter). A typo produced a sensor that silently
-// never fired.
+// It is the sensor counterpart of the output and remote-key candidate
+// lists: an enrollment names (central, interface, channel address,
+// parameter), and a mistyped one is a sensor that silently never fires.
 type SensorCandidate struct {
 	Central        string
 	InterfaceID    string
@@ -67,9 +65,9 @@ type SensorCandidate struct {
 // The mapping is deliberately small: it covers the channel types whose
 // role is unambiguous, and leaves everything else to the operator.
 //
-// Every name below is a channel TYPE the CCU declares, and each one's
-// detection-state parameter is the one the intrusion branch accepts
-// below (STATE / MOTION / PRESENCE_DETECTION_STATE), read off the
+// Every name below is a channel TYPE the CCU declares, and each
+// intrusion row's detection-state parameter is one the intrusion branch
+// accepts below (STATE / MOTION / PRESENCE_DETECTION_STATE), read off the
 // devices' own device descriptions and paramset descriptions.
 //
 // Two boundaries a reader should know. The three hazard rows are
@@ -79,11 +77,11 @@ type SensorCandidate struct {
 // role==Hazard. They are kept because they state the role of those
 // channel types, not because removing them would change an outcome.
 // And the table is narrower than the firmware: DOOR_STATE_TRANSCEIVER
-// (STATE={CLOSED,OPEN} on HmIP-DLP), ACCELERATION_TRANSCEIVER (MOTION on
-// HmIP-SAM and HmIP-STV) and the BidCos SMOKE_DETECTOR_TEAM channels all
-// declare a detection state and are absent here, so they never become
-// candidates. Whether they should is a product decision, not a firmware
-// one — widening the table widens what the picker offers.
+// (STATE={CLOSED,OPEN} on HmIP-DLP) and ACCELERATION_TRANSCEIVER (MOTION on
+// HmIP-SAM, HmIP-STV and ELV-SH-TACO) declare a detection state and are
+// absent here, so this map never makes them candidates. Whether they should is
+// a product decision, not a firmware one — widening the table widens what the
+// picker offers.
 var sensorTypeByChannelType = map[string]hmenum.AlarmSensorType{
 	"SHUTTER_CONTACT":                    hmenum.AlarmSensorTypeWindow,
 	"TILT_SENSOR":                        hmenum.AlarmSensorTypeWindow,
@@ -103,8 +101,8 @@ var sensorTypeByChannelType = map[string]hmenum.AlarmSensorType{
 //
 // A candidate qualifies when the security classifier recognises it as a
 // hazard source, or when its channel type maps onto an intrusion role.
-// Everything else is excluded — an alarm sensor list that offers all
-// 3600 parameters of a fleet is not a picker, it is a haystack.
+// Everything else is excluded: a list of every parameter of every device
+// is nothing an operator can pick from.
 func (s *Service) SensorCandidates(ctx context.Context) []SensorCandidate {
 	enrolled := s.enrolledByRef(ctx)
 	var out []SensorCandidate
@@ -178,12 +176,12 @@ func sensorCandidateFor(model, channelType string, parameter hmenum.Parameter) (
 	// as enumerations — {CLOSED, OPEN} for a window contact and {CLOSED,
 	// TILTED, OPEN} for a window handle — as the descriptors show:
 	// SHUTTER_CONTACT STATE is an ENUM on the five
-	// HmIP contacts and a BOOL only on the eight classic ones, while
+	// HmIP contacts and a BOOL only on the six classic ones, while
 	// ROTARY_HANDLE_SENSOR and ROTARY_HANDLE_TRANSCEIVER STATE is
-	// {CLOSED, TILTED, OPEN} everywhere. That is why the candidate carries
-	// the declared ValueList out to the picker: without it an operator
-	// cannot narrow a window handle to OPEN alone, and every non-CLOSED
-	// index — TILTED included — counts as an activation by default
+	// {CLOSED, TILTED, OPEN} everywhere in the descriptor corpus. That is why
+	// the candidate carries the declared ValueList out to the picker: without it
+	// an operator cannot narrow a window handle to OPEN alone, and every
+	// non-CLOSED index — TILTED included — counts as an activation by default
 	// (safety.ActiveFromRaw).
 	if role, ok := sensorTypeByChannelType[channelType]; ok && role != hmenum.AlarmSensorTypeHazard {
 		if parameter != hmenum.ParameterState && parameter != hmenum.ParameterMotion &&

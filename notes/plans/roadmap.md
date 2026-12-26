@@ -268,7 +268,7 @@ reason — so they are not re-proposed without new information:
   serial-match path is wired, backfilled (`ccu_wiring.go`) and tested
   (`routingkey/canonical_test.go`, ~660 LoC discovery tests).
 - **MQTT discovery state → SQLite.** Dropped — the in-memory state
-  (`wiring.go`, `lastDiscovered` hash cache) is an optimisation whose
+  (the bridge's discovery cache) is an optimisation whose
   loss is harmless (`RepublishDiscovery` re-emits everything on
   reconnect regardless).
 - **Generic hot-reload extension.** Dropped — most sections are already

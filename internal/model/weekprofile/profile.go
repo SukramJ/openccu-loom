@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package weekprofile
 
@@ -41,9 +41,9 @@ type Profile[T any] struct {
 	current   T
 	loaded    bool
 	callbacks []func(prev, next T)
-	// publishHook is an optional hook fired after every successful Load or Save.
-	// Set via [Profile.SetPublishHook]. Used by north-bound adapters (MQTT) to
-	// receive profile changes via a push hook rather than OnChange callbacks.
+	// publishHook is an optional hook fired whenever the callbacks are.
+	// Set via [Profile.SetPublishHook], which nothing in production calls: the
+	// north-bound planes subscribe through [Profile.OnChange].
 	publishHook func()
 }
 
@@ -67,10 +67,9 @@ func (p *Profile[T]) Current() (T, error) {
 
 // CurrentOrLoad returns the cached schedule when one was previously
 // loaded (cheap, no I/O) and falls through to [Load] on the first
-// access. Mirrors Python `WeekProfile.get_schedule(force_load=False)`
-// — UI / REST handlers that just need the current snapshot avoid a
-// CCU round-trip per request, while paths that need a fresh fetch
-// keep calling [Load] (force_load=True equivalent) directly.
+// access: a reader that just needs the current snapshot avoids a CCU
+// round-trip per request, while a path that needs a fresh fetch calls
+// [Load] directly.
 func (p *Profile[T]) CurrentOrLoad(ctx context.Context) (T, error) {
 	p.mu.RLock()
 	if p.loaded {
@@ -145,12 +144,13 @@ func (p *Profile[T]) OnChange(fn func(prev, next T)) func() {
 }
 
 // SetPublishHook registers a callback that is fired after every successful
-// [Profile.Load] or [Profile.Save] call, after all OnChange subscribers have
-// been notified. The hook is called without any lock held. Pass nil to clear
+// [Profile.Save] and after every [Profile.Load] that notifies the OnChange
+// subscribers, once they have been notified: a re-load of an unchanged
+// schedule does not fire it. The hook is called without any lock held. Pass nil to clear
 // the hook. Replaces any previously registered hook (only one is kept).
 //
-// Intended for north-bound adapters (e.g. MQTT) that need a push signal on
-// profile changes without coupling to the generic Profile type.
+// Unlike [Profile.OnChange] it carries no schedule value. Nothing in
+// production calls it.
 func (p *Profile[T]) SetPublishHook(fn func()) {
 	p.mu.Lock()
 	p.publishHook = fn
@@ -232,13 +232,9 @@ func ValidProfileIndex(n int) bool {
 
 // CopyClimateProfileKey copies the per-key profile data (one of P1..P6) from
 // src into dst, storing it under dstKey. Both src and dst must have a loaded
-// schedule; srcKey must exist in the source; dstKey must be a valid profile
-// key ("P1".."P6"). The destination profile is saved via its Saver if one is
-// configured.
-//
-// Semantically mirrors copy_profile_to(source_profile, target_profile, target_week_profile)
-// from week_profile.py: fetch the named profile from src, write it into dst
-// under the target key.
+// schedule and srcKey must exist in the source. dstKey is not checked here;
+// the caller passes a valid profile key ("P1".."P6"). The destination is
+// saved through its Saver; without one the copy fails.
 func CopyClimateProfileKey(ctx context.Context, src *ClimateProfile, srcKey string, dst *ClimateProfile, dstKey string) error {
 	srcSched, err := src.Current()
 	if err != nil {
@@ -266,12 +262,8 @@ func CopyClimateProfileKey(ctx context.Context, src *ClimateProfile, srcKey stri
 
 // CopyClimateSchedule copies all profile keys from src into dst, replacing
 // dst's entire schedule with a deep copy of src's schedule. Both profiles
-// must have a loaded schedule. The destination profile is saved via its Saver
-// if one is configured.
-//
-// Semantically mirrors copy_schedule_to(target_week_profile) from
-// week_profile.py: fetch the raw schedule from src and write the full
-// paramset to the target device.
+// remain independent afterwards. The source must have a loaded schedule. The
+// destination is saved through its Saver; without one the copy fails.
 func CopyClimateSchedule(ctx context.Context, src, dst *ClimateProfile) error {
 	srcSched, err := src.Current()
 	if err != nil {

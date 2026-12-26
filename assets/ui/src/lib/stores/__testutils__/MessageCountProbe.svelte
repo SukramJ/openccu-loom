@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // Test-only probe for messagesStore. The sidebar renders the pending-message
   // badge straight from these getters, so a counter that mutates without

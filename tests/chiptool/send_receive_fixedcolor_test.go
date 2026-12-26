@@ -1,7 +1,7 @@
 //go:build chiptool
 
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package chiptool
 
@@ -73,29 +73,11 @@ func TestSendReceive_FixedColor(t *testing.T) {
 	// The BSL bridges two fixed-colour channels (8 and 12); the endpoint
 	// inspector names the channel each endpoint serves, so the CCU-side
 	// checks read the right one.
-	// go-fabric-ui's endpoint list names the endpoint's stable key in
-	// `source.key`: loom's source key, `central|address|channel|kind|key`.
-	var inspector struct {
-		Endpoints []struct {
-			EndpointID uint16            `json:"endpoint_id"`
-			Source     map[string]string `json:"source"`
-		} `json:"endpoints"`
+	src, ok := b.EndpointSource(ctx, t, ep)
+	if !ok {
+		t.Fatalf("the endpoint inspector names no channel for endpoint %d", ep)
 	}
-	if status := b.RESTGet(t, "/api/v1/node/endpoints", &inspector); status != 200 {
-		t.Fatalf("GET /api/v1/node/endpoints: status %d", status)
-	}
-	var address string
-	for _, e := range inspector.Endpoints {
-		if e.EndpointID != ep {
-			continue
-		}
-		if parts := strings.Split(e.Source["key"], "|"); len(parts) == 5 {
-			address = parts[1] + ":" + parts[2]
-		}
-	}
-	if address == "" {
-		t.Fatalf("the endpoint inspector names no channel for endpoint %d: %+v", ep, inspector.Endpoints)
-	}
+	address := src.Address()
 
 	// The device must be on for a plain MoveTo* to execute (ExecuteIfOff
 	// is not set): the OnOff server's Sink writes LEVEL on the CCU.

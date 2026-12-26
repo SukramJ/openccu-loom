@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -408,13 +408,12 @@ func TestDevicePipelineProductGroupFromModel(t *testing.T) {
 	}
 }
 
-// ─── Item 3 — snapshot interface_id = string(d.ProductGroup) ─────────────────
+// ─── Snapshot interface_id = string(d.ProductGroup) ─────────────────
 
 // TestDevicePipelineProductGroupMatchesSnapshotInterfaceID verifies the
 // contract that Device.ProductGroup (not Device.Interface) is the correct
-// source for the snapshot's "interface_id" field, matching the Python
-// snapshot script's `str(device.product_group)`
-// (aiohomematic_snapshot.py:552).
+// source for the snapshot's "interface_id" field, which the reference snapshot
+// script (script/aiohomematic_snapshot.py) fills from the product group.
 //
 // For most devices Interface and ProductGroup carry the same string, but
 // when a device's model prefix overrides the group (e.g. HmIPW-xxx on
@@ -649,7 +648,7 @@ func TestParsefloatInvalidJSON(t *testing.T) {
 
 func TestParsefloatEmptyRaw(t *testing.T) {
 	t.Parallel()
-	// Empty RawMessage → immediate false return (line 39-41).
+	// Empty RawMessage → immediate false return.
 	_, ok := parseFloat(json.RawMessage{})
 	if ok {
 		t.Error("parseFloat: expected false for empty raw")
@@ -720,8 +719,8 @@ func TestSeedRelevantInitParametersNonNilUnitNoDevices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
-	// No devices registered → inner loop never entered, but outer body runs
-	// covering lines 40-42 (wireID + loop header) and 83-88 (logger check).
+	// No devices registered → inner loop never entered, but the outer
+	// body runs, with a nil logger.
 	seedRelevantInitParameters(context.Background(), c, hmenum.InterfaceHmIPRF, nil)
 }
 
@@ -765,7 +764,7 @@ func TestSeedReadableEventsNonNilUnitNoDevices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
-	// No devices → covers lines 110-112 (wireID assignment) and 147-152 (log block).
+	// No devices → the inner loop is never entered; the logger is nil.
 	seedReadableEvents(context.Background(), c, hmenum.InterfaceHmIPRF, nil)
 }
 
@@ -892,7 +891,7 @@ func TestHydrateStoresParamsetDescriptionsInRegistry(t *testing.T) {
 // (free-text / address-like strings) the script encodes.
 func TestDevicePipeline_SeedValues_DecodesURLEncodedStringValue(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 
 	ch := f.dev.Channel("DEV002:0")
@@ -920,10 +919,10 @@ func TestDevicePipeline_SeedValues_DecodesURLEncodedStringValue(t *testing.T) {
 	const want = "192.0.2.40 room"
 	payload := `{"HmIP-RF.DEV002%3A0.IP_ADDRESS": "` + encoded + `"}`
 
-	srv := newBoost6JSONRPCServerAlwaysOK(t, payload)
+	srv := newJSONRPCServerAlwaysOK(t, payload)
 	defer srv.Close()
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 
 	if err := p.Reseed(context.Background(), "HmIP-RF", &ccuValueSeeder{runner: r}, SeedFull, slog.Default()); err != nil {
 		t.Fatalf("seedValues: %v", err)
@@ -949,7 +948,7 @@ func TestDevicePipeline_SeedValues_DecodesURLEncodedStringValue(t *testing.T) {
 // rendered correctly.
 func TestDevicePipeline_SeedValues_TranscodesLatin1StringValue(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 
 	ch := f.dev.Channel("DEV002:0")
@@ -975,10 +974,10 @@ func TestDevicePipeline_SeedValues_TranscodesLatin1StringValue(t *testing.T) {
 	const want = "Spüle"
 	payload := `{"HmIP-RF.DEV002%3A0.TEXT": "` + encoded + `"}`
 
-	srv := newBoost6JSONRPCServerAlwaysOK(t, payload)
+	srv := newJSONRPCServerAlwaysOK(t, payload)
 	defer srv.Close()
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 
 	if err := p.Reseed(context.Background(), "HmIP-RF", &ccuValueSeeder{runner: r}, SeedFull, slog.Default()); err != nil {
 		t.Fatalf("seedValues: %v", err)
@@ -1008,7 +1007,7 @@ func TestDevicePipeline_SeedValues_TranscodesLatin1StringValue(t *testing.T) {
 // edge-trigger parameters, not to the whole seed.
 func TestDevicePipeline_SeedValues_SkipsEdgeTriggerParameters(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 
 	ch := f.dev.Channel("DEV002:0")
@@ -1043,10 +1042,10 @@ func TestDevicePipeline_SeedValues_SkipsEdgeTriggerParameters(t *testing.T) {
 	ch.Put(state)
 
 	payload := `{"HmIP-RF.DEV002%3A0.PRESS_SHORT": true, "HmIP-RF.DEV002%3A0.STATE": true}`
-	srv := newBoost6JSONRPCServerAlwaysOK(t, payload)
+	srv := newJSONRPCServerAlwaysOK(t, payload)
 	defer srv.Close()
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 
 	if err := p.Reseed(context.Background(), "HmIP-RF", &ccuValueSeeder{runner: r}, SeedFull, slog.Default()); err != nil {
 		t.Fatalf("seedValues: %v", err)
@@ -1070,7 +1069,7 @@ func TestDevicePipeline_SeedValues_SkipsEdgeTriggerParameters(t *testing.T) {
 // filter alone fixes only fresh databases.
 func TestDevicePipeline_RestoreValuesFromCache_SkipsEdgeTriggerParameters(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	store := freshValuesCacheStoreForAdapter(t)
 	p := NewDevicePipeline(f.unit).WithValuesCacheStore(store, f.unit.Name())
 

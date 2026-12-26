@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -43,8 +44,9 @@ func StartCapture(svc CaptureService, rec audit.Recorder) http.HandlerFunc {
 			return
 		}
 		var req CaptureStartRequest
-		if r.ContentLength > 0 {
-			if err := DecodeJSON(r, &req); err != nil {
+		if r.ContentLength != 0 {
+			// The body is optional; see StartRPCRecording for the -1.
+			if err := DecodeJSON(r, &req); err != nil && !errors.Is(err, io.EOF) {
 				problem.Write(w, DecodeJSONStatus(err),
 					problem.New(problem.TypeBadRequest, r, "invalid body", err.Error()))
 				return
@@ -54,7 +56,7 @@ func StartCapture(svc CaptureService, rec audit.Recorder) http.HandlerFunc {
 		if req.Anonymise != nil {
 			anon = *req.Anonymise
 		}
-		// Attribute the capture to the authenticated operator so
+		// Attribute the capture to the authenticated caller so
 		// Manager.Start honours the explicit Anonymise choice above. Its
 		// gate force-anonymises whenever Triggered is empty, which is what
 		// keeps an unauthenticated or auto/scheduled capture from ever
@@ -189,6 +191,6 @@ func DownloadCapture(svc CaptureService) http.HandlerFunc {
 		// data is a gzip-wrapped tar produced by the diagnostics
 		// manager; never reflects user-controlled HTML. The gosec
 		// XSS warning is a false positive on a binary download.
-		_, _ = w.Write(data) //nolint:gosec // tar.gz binary, not user-controlled HTML; see #20
+		_, _ = w.Write(data) //nolint:gosec // tar.gz binary, not user-controlled HTML
 	}
 }

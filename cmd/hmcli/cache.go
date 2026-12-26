@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -186,7 +186,7 @@ func runCacheClearOnline(
 		return fmt.Errorf("cache clear: %w", err)
 	}
 
-	// The handler ignores qualifiers above the scope level, so sending all four
+	// The service reads only the qualifiers its scope needs, so sending all four
 	// (empty strings included) keeps the body shape uniform.
 	body := map[string]string{
 		"kind":      string(kind),
@@ -381,7 +381,7 @@ type ifaceUnit struct{ central, iface string }
 // The load goes through [config.LoadWithEnv]: any pre-database path that opens
 // the SQLite store directly has to apply the OPENCCU_LOOM_* overlay, or it
 // resolves the YAML data_dir while the daemon runs against the env-provided
-// one (the container image and the HA add-on both set OPENCCU_LOOM_DATA_DIR)
+// one (the Home Assistant add-on image sets OPENCCU_LOOM_DATA_DIR)
 // and the clear either aborts as missing or empties a stale sibling database.
 func resolveOfflineDSN(kind cachereset.ScopeKind, cfgPath, dbOverride string) (dsn, dbFile string, cfg *config.Config, err error) {
 	needsConfig := kind == cachereset.ScopeGlobal || kind == cachereset.ScopeCentral

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package calculated
 
@@ -8,7 +8,7 @@ type StateChangeOpt func(*stateChangeConfig)
 
 type stateChangeConfig struct {
 	// forceTrue causes IsStateChangeWith to return true unconditionally,
-	// regardless of the sensor state. Mirrors the `force=True` kwargs path.
+	// regardless of the sensor state.
 	forceTrue bool
 }
 

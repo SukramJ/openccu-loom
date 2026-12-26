@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests the xmlrpc-wire → hmtypes.ParamValue conversion the adapter performs on
 // behalf of the (now transport-agnostic) EventCoordinator.

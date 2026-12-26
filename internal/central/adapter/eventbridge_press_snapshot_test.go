@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // eventbridge_press_snapshot_test.go covers the press-channel and
 // week-profile snapshot paths in EventBridge that were below threshold:

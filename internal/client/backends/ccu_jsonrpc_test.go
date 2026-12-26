@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for the JSON-RPC extended operations on CcuBackend defined in ccu.go
 // (GetAllPrograms, SetProgramState, GetSystemUpdateInfo, GetInboxDevices,

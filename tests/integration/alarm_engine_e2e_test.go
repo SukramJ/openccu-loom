@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build integration
 
@@ -12,11 +12,11 @@
 //
 //   - arm → window-open event → pending → triggered → siren
 //     putParamset observed on the wire → silence → verified stop
-//     (S1 duration bound and S3 silence on the real command path);
+//     (bounded duration and silence on the real command path);
 //   - boot reconciliation adopting a sounding siren of an armed zone
-//     (S4 adopt-before-stop), and stopping a sounding siren of a
-//     disarmed, unshared zone (S4 stop-unowned);
-//   - a sysvar write can never disarm a protected zone (§13.5 pin).
+//     (adopt before stop), and stopping a sounding siren of a
+//     disarmed, unshared zone (stop unowned);
+//   - a sysvar write can never disarm a protected zone (notes/concepts/alarm-concept.md §13.5).
 //
 // The siren activation/stop writes reach godevccu through the ingested
 // channel writer; the OnSetValue hook (captured by newSPAHarness'
@@ -321,8 +321,8 @@ func numericAboveZero(v any) bool {
 // central-logic chain end to end: arm full → open a delayed window
 // contact → pending → triggered → the ASIR receiver channel receives a
 // bounded acoustic putParamset (ACOUSTIC_ALARM_SELECTION + a positive
-// DURATION_VALUE, S1 on the real wire) → silence writes the disable
-// defaults back and persists the incident as silenced (S3).
+// DURATION_VALUE) → silence writes the disable
+// defaults back and persists the incident as silenced.
 func TestAlarmFullChainWindowOpenTriggersSirenThenSilence(t *testing.T) {
 	ah := newAlarmHarness(t)
 	ctx := context.Background()
@@ -384,7 +384,7 @@ func TestAlarmFullChainWindowOpenTriggersSirenThenSilence(t *testing.T) {
 	}
 
 	// Silence must land a stop write (the disable defaults) on the ASIR
-	// receiver and persist the incident silenced (S3).
+	// receiver and persist the incident silenced.
 	ah.h.resetEvents()
 	if err := ah.svc.Engine().Silence(ctx, zoneID, "test", "human"); err != nil {
 		t.Fatalf("silence: %v", err)
@@ -400,7 +400,7 @@ func TestAlarmFullChainWindowOpenTriggersSirenThenSilence(t *testing.T) {
 		t.Fatal("expected an open incident after silence (state stays triggered)")
 	}
 	if !inc.Silenced {
-		t.Fatal("incident row is not marked silenced after silence (S3)")
+		t.Fatal("incident row is not marked silenced after silence")
 	}
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // cache_error_lifecycle_test.go covers CacheCoordinator error-propagation
 // and lifecycle scenarios not covered by cache_deep_test.go or

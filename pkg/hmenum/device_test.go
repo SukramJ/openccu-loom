@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
@@ -23,6 +23,12 @@ func TestDeriveDeviceUpdateStatus(t *testing.T) {
 			want:  DeviceUpdateStatusInstalling,
 		},
 		{
+			name:            "LiveDeliverFirmwareImage yields installing",
+			state:           DeviceFirmwareStateLiveDeliverFirmwareImage,
+			updateAvailable: true,
+			want:            DeviceUpdateStatusInstalling,
+		},
+		{
 			name:            "UpToDate with updateAvailable=true yields update_available",
 			state:           DeviceFirmwareStateUpToDate,
 			updateAvailable: true,
@@ -40,7 +46,7 @@ func TestDeriveDeviceUpdateStatus(t *testing.T) {
 		},
 		{
 			// NewFirmwareAvailable is NOT in IsFirmwareUpdateReady's set
-			// (only ReadyForUpdate / DoUpdatePending / PerformingUpdate are),
+			// (only ReadyForUpdate and LiveNewFirmwareAvailable are),
 			// so without the updateAvailable signal it is up_to_date.
 			name:  "NewFirmwareAvailable without updateAvailable flag yields up_to_date",
 			state: DeviceFirmwareStateNewFirmwareAvailable,
@@ -58,6 +64,7 @@ func TestDeriveDeviceUpdateStatus(t *testing.T) {
 
 func TestDeviceFirmwareStatePredicates(t *testing.T) {
 	inProgress := []DeviceFirmwareState{
+		DeviceFirmwareStateLiveDeliverFirmwareImage,
 		DeviceFirmwareStateDoUpdatePending,
 		DeviceFirmwareStatePerformingUpdate,
 	}
@@ -73,6 +80,7 @@ func TestDeviceFirmwareStatePredicates(t *testing.T) {
 		}
 	}
 	ready := []DeviceFirmwareState{
+		DeviceFirmwareStateLiveNewFirmwareAvailable,
 		DeviceFirmwareStateReadyForUpdate,
 	}
 	for _, s := range ready {

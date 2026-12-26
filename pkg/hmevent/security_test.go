@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests covering the Security & Safety domain's identity currency:
 // SecuritySourceRef construction/derivation and the AlarmBlockerReason

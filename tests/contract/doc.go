@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package contract hosts contract tests — assertions that pin down
 // behaviour we explicitly refuse to change. Each test states a hard

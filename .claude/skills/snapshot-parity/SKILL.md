@@ -38,6 +38,7 @@ on demand, never committed.
 
 ## Reading the result
 
-The baseline is ~270 architecturally-accepted drifts. Growth beyond that in
+The accepted drift per bucket is `_BASELINES` in
+`script/model_snapshot_drift_check.py`, 10 in total. Growth beyond that in
 your area, without a matching entry in `notes/parity/by_design.md`, is a
 regression — not something to re-baseline.

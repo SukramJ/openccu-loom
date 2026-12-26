@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -14,8 +14,8 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
 
-// ChannelFlagsWriter persists the per-channel operator overrides (G12) —
-// the SQLite [ChannelFlagsStore] satisfies it directly.
+// ChannelFlagsWriter persists the per-channel operator overrides.
+// *sqlite.ChannelFlagsStore satisfies it.
 type ChannelFlagsWriter interface {
 	Set(ctx context.Context, centralName, channelAddress string, hidden, locked bool, updatedBy string) error
 }

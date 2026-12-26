@@ -1,7 +1,10 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, friendlyError } from "$lib/api/client";
   import { toastStore } from "$lib/stores/toast.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { loadLS, saveLS } from "$lib/utils";
   import { SECURITY_CLASSES } from "$lib/security/classes";
@@ -22,7 +25,7 @@
   import LoadingState from "$lib/components/ui/LoadingState.svelte";
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
 
-  // Classified data-point inventory (docs/security-safety-concept.md §7.8).
+  // Classified data-point inventory (notes/concepts/security-safety-concept.md §7.8).
   // The unfiltered list is deliberately available server-side — a source
   // the classifier got wrong is invisible in every aggregate, so listing
   // everything is the only way to find it. This view fetches the whole
@@ -237,8 +240,8 @@
     {t("security.sources.intro.when")}
   </p>
   <!--
-    Once, not per row: this text used to sit inside the override cell,
-    which repeated the same three lines for every source in the table.
+    Once, not per row: inside the override cell the same three lines
+    would repeat for every source in the table.
   -->
   <p class="mt-2 text-sm text-[var(--ha-secondary-text-color)]">
     {t("security.sources.override.help")}
@@ -268,7 +271,7 @@
     />
   </div>
 
-  {#if centrals.length > 1}
+  {#if centrals.length > 1 || centralFilter}
     <div class="flex flex-col gap-1.5">
       <span class="text-xs font-medium text-[var(--ha-secondary-text-color)]">
         {t("security.sources.filter.central")}
@@ -278,13 +281,13 @@
         bind:value={centralFilter}
         options={[
           { value: "", label: t("security.sources.filter.all") },
-          ...centrals.map((c) => ({ value: c, label: c })),
+          ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
         ]}
       />
     </div>
   {/if}
 
-  {#if zones.length > 0}
+  {#if zones.length > 0 || zoneFilter}
     <div class="flex flex-col gap-1.5">
       <span class="text-xs font-medium text-[var(--ha-secondary-text-color)]">
         {t("security.sources.filter.zone")}
@@ -294,7 +297,10 @@
         bind:value={zoneFilter}
         options={[
           { value: "", label: t("security.sources.filter.all") },
-          ...zones.map((z) => ({ value: z.id, label: z.name })),
+          ...withStoredChoice(zones.map((z) => z.id), zoneFilter).map((id) => ({
+            value: id,
+            label: zoneName(id),
+          })),
         ]}
       />
     </div>

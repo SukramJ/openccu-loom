@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package auth
 
@@ -77,7 +77,7 @@ func CSRFMiddleware(secure bool, exempt ...func(*http.Request) bool) func(http.H
 				// (HttpOnly=false) so the SPA can echo it back via the
 				// double-submit header. SameSite=Lax + Secure (when
 				// behind HTTPS) keep the token bound to the origin.
-				http.SetCookie(w, &http.Cookie{ //nolint:gosec // double-submit CSRF cookie must be JS-readable; see #20
+				http.SetCookie(w, &http.Cookie{ //nolint:gosec // double-submit CSRF cookie must be JS-readable
 					Name:     CSRFCookieName,
 					Value:    token,
 					Path:     "/",
@@ -199,9 +199,11 @@ func csrfExempt(r *http.Request, s Scheme) bool {
 // initiated by a browser from a site other than the daemon's own origin.
 //
 // `Sec-Fetch-Site` is the primary signal: browsers set it on every
-// request and page script cannot (it is a forbidden header name), so its
-// value is trustworthy where it exists. `Origin` is the fallback for
-// clients too old to send fetch metadata — browsers attach it to every
+// request to a potentially trustworthy URL (https, or loopback) and page
+// script cannot (it is a forbidden header name), so its value is
+// trustworthy where it exists. `Origin` is the fallback for plain http to
+// a LAN address, which carries no fetch metadata, and for clients too old
+// to send any — browsers attach it to every
 // unsafe-method request, and an Origin whose host is neither the request
 // host nor the proxy-forwarded host identifies another site.
 //
@@ -215,13 +217,14 @@ func csrfBrowserCrossSite(r *http.Request) bool {
 		return false
 	}
 	origin := r.Header.Get("Origin")
-	if origin == "" || strings.EqualFold(origin, "null") {
+	if origin == "" {
 		return false
 	}
 	u, err := url.Parse(origin)
 	if err != nil || u.Host == "" {
 		// An Origin the daemon cannot resolve to a host cannot be proven
-		// same-origin, so it counts as another site.
+		// same-origin, so it counts as another site. That includes the
+		// `null` a browser sends from a sandboxed frame.
 		return true
 	}
 	return !csrfSameOriginHost(u.Host, r)

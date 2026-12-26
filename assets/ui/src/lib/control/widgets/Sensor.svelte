@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Generic read-only widget for sensor-style CONTROL families
   (BRIGHTNESS_TRANSMITTER, FLOW_METER_TRANSMITTER, TEMP,

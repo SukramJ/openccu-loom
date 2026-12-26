@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // mqtt_sink_paths_test.go covers additional nil-guard and error branches in
 // MQTTCommandSink: SetSysvar unknown-sysvar, TriggerProgram unknown-program,
@@ -24,7 +24,7 @@ import (
 )
 
 // ============================================================
-// SetSysvar — unknown sysvar path (lines 57-59)
+// SetSysvar — unknown sysvar path
 // ============================================================
 
 func TestMQTTCommandSinkSetSysvarUnknownSysvar(t *testing.T) {
@@ -44,7 +44,7 @@ func TestMQTTCommandSinkSetSysvarUnknownSysvar(t *testing.T) {
 }
 
 // ============================================================
-// TriggerProgram — unknown program path (lines 74-76)
+// TriggerProgram — unknown program path
 // ============================================================
 
 func TestMQTTCommandSinkTriggerProgramUnknownProgram(t *testing.T) {
@@ -64,7 +64,7 @@ func TestMQTTCommandSinkTriggerProgramUnknownProgram(t *testing.T) {
 }
 
 // ============================================================
-// InvokeChannelService — device not found (lines 116-118)
+// InvokeChannelService — device not found
 // ============================================================
 
 func TestMQTTCommandSinkInvokeChannelServiceDeviceNotFound(t *testing.T) {
@@ -84,7 +84,7 @@ func TestMQTTCommandSinkInvokeChannelServiceDeviceNotFound(t *testing.T) {
 }
 
 // ============================================================
-// InvokeChannelService — channel not found (lines 121-123)
+// InvokeChannelService — channel not found
 // ============================================================
 
 func TestMQTTCommandSinkInvokeChannelServiceChannelNotFound(t *testing.T) {
@@ -113,7 +113,7 @@ func TestMQTTCommandSinkInvokeChannelServiceChannelNotFound(t *testing.T) {
 }
 
 // ============================================================
-// InvokeChannelService — no custom DP on channel (lines 125-127)
+// InvokeChannelService — no custom DP on channel
 // ============================================================
 
 func TestMQTTCommandSinkInvokeChannelServiceNoCustomDP(t *testing.T) {
@@ -142,7 +142,7 @@ func TestMQTTCommandSinkInvokeChannelServiceNoCustomDP(t *testing.T) {
 }
 
 // ============================================================
-// InvokeChannelService — custom DP present but no Invoke method (lines 133-134)
+// InvokeChannelService — custom DP present but no Invoke method
 // ============================================================
 
 // minimalCustomDP implements AttachableDataPoint (DataPointKey only)

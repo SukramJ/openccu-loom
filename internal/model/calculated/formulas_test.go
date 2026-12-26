@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package calculated
 
@@ -111,55 +111,6 @@ func TestFrostPointKnownPoint(t *testing.T) {
 	}
 }
 
-func TestApparentTemperatureBranches(t *testing.T) {
-	// Below 10 °C with wind → wind chill.
-	at, ok := ApparentTemperature(5, 50, 20)
-	if !ok {
-		t.Fatal()
-	}
-	if at > 5 {
-		t.Fatalf("wind chill must be < actual, got %v", at)
-	}
-	// Hot day → heat index ≥ actual.
-	at, ok = ApparentTemperature(30, 70, 0)
-	if !ok || at < 30 {
-		t.Fatalf("heat index=%v ok=%v", at, ok)
-	}
-	// Mild conditions → pass-through.
-	at, ok = ApparentTemperature(18, 40, 3)
-	if !ok || !closef(at, 18, 0.05) {
-		t.Fatalf("passthrough at=%v ok=%v", at, ok)
-	}
-}
-
-func TestApparentTemperatureWindChillBranch(t *testing.T) {
-	at, ok := ApparentTemperature(0, 50, 10)
-	if !ok {
-		t.Fatal("ApparentTemperature(0, 50, 10) should return ok")
-	}
-	if at >= 0 {
-		t.Fatalf("expected wind chill below 0, got %v", at)
-	}
-}
-
-func TestApparentTemperatureNoWindNoChill(t *testing.T) {
-	at, ok := ApparentTemperature(5, 50, 3)
-	if !ok {
-		t.Fatal("expected ok")
-	}
-	if !closef(at, 5, 0.15) {
-		t.Fatalf("expected pass-through ≈5, got %v", at)
-	}
-}
-
-func TestApparentTemperatureHeatIndexBranch(t *testing.T) {
-	at, ok := ApparentTemperature(26.7, 30, 0)
-	if !ok {
-		t.Fatal("expected ok at boundary 26.7")
-	}
-	_ = at
-}
-
 func TestDewPointSpreadZeroHumidity(t *testing.T) {
 	_, ok := DewPointSpread(20, 0)
 	if ok {
@@ -215,25 +166,6 @@ func TestVaporConcentrationAbsoluteZeroKelvin(t *testing.T) {
 	}
 }
 
-func TestWindChillOutsideRange(t *testing.T) {
-	v, ok := windChill(15, 20)
-	if ok {
-		t.Fatalf("windChill above 10°C: expected false, got v=%v ok=true", v)
-	}
-	v, ok = windChill(5, 4.8)
-	if ok {
-		t.Fatalf("windChill at 4.8 km/h: expected false, got v=%v ok=true", v)
-	}
-}
-
-func TestApparentTemperatureWindChillReturnsFalse(t *testing.T) {
-	at, ok := ApparentTemperature(10, 50, 5)
-	if !ok {
-		t.Fatal("expected ok at boundary temp=10 wind=5")
-	}
-	_ = at
-}
-
 func TestDewPointHighHumidityRange(t *testing.T) {
 	v, ok := DewPoint(30, 100)
 	if !ok {
@@ -284,14 +216,6 @@ func TestVaporConcentrationExtremeHumidity(t *testing.T) {
 	if v <= 0 {
 		t.Fatalf("expected positive value, got %v", v)
 	}
-}
-
-func TestWindChillNearBoundaryValid(t *testing.T) {
-	wc, ok := windChill(10, 5)
-	if !ok {
-		t.Fatal("windChill(10, 5) should succeed")
-	}
-	_ = wc
 }
 
 func TestOperatingVoltageLevel(t *testing.T) {

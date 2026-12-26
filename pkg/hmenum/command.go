@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
@@ -75,8 +75,9 @@ const (
 // String returns the wire representation.
 func (s ServiceScope) String() string { return string(s) }
 
-// SystemEventType names the high-level events the CCU callback server
-// can emit about the daemon's lifecycle.
+// SystemEventType names the CCU's device callbacks and the daemon's own
+// device and hub notifications. Nothing in the daemon uses the type; it is
+// part of the exported enum catalogue.
 type SystemEventType string
 
 // SystemEventType values.

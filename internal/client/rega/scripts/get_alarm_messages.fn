@@ -1,4 +1,6 @@
 !# openccu-loom — get_alarm_messages
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Output: array of active alarm-message records
 !#
 !# Walks ID_SYSTEM_VARIABLES and emits one record per ALARMDP whose

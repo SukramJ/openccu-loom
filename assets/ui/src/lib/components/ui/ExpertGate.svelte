@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // ExpertGate hides its children behind the global expertMode
   // toggle. Used to wrap Settings sections, sub-sections, or

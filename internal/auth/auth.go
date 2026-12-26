@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package auth
 
@@ -38,15 +38,23 @@ const (
 	SchemeOcculiteToken Scheme = "occulite-token" //nolint:gosec // a scheme NAME, not a credential
 )
 
+// Token reports whether the scheme names an API token: a credential handed to
+// a program, as opposed to somebody signing in.
+func (s Scheme) Token() bool {
+	return s == SchemeBearer || s == SchemeOcculiteToken
+}
+
 // Federated reports whether the scheme identifies a principal an external
 // identity provider vouched for rather than one the daemon's own user store
 // owns. Subject-keyed controls over local accounts must not reach a
 // federated principal: an external login name that folds to the same string
 // as a local account belongs to a different person, and the daemon holds no
 // authority over their credentials. A box-shell session is federated in
-// exactly this sense: the box vouches for its user, and for its tokens.
+// exactly this sense: the box vouches for its user, and for its tokens. So is
+// an HA Ingress request: Home Assistant vouches for it, and its fixed subject
+// ("ha-ingress") may equally be the name of a local account.
 func (s Scheme) Federated() bool {
-	return s == SchemeOIDC || s == SchemeOcculite || s == SchemeOcculiteToken
+	return s == SchemeOIDC || s == SchemeIngress || s == SchemeOcculite || s == SchemeOcculiteToken
 }
 
 // BoxVouched reports whether the identity stands only as long as the local
@@ -409,6 +417,10 @@ func looksLikeBcryptHash(s string) bool {
 	return len(s) == 60 &&
 		(strings.HasPrefix(s, "$2a$") || strings.HasPrefix(s, "$2b$") || strings.HasPrefix(s, "$2y$"))
 }
+
+// IsPasswordHash reports whether s already is a password hash rather than a
+// password, which is what [HashPassword] passes through unchanged.
+func IsPasswordHash(s string) bool { return looksLikeBcryptHash(s) }
 
 // HashPassword returns a bcrypt hash of password. A value that is already a
 // bcrypt hash is returned unchanged, so operators may seed pre-hashed

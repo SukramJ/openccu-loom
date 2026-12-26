@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -25,47 +25,36 @@ import (
 
 // fakeUserAdminService is an in-memory UserAdminService for tests.
 type fakeUserAdminService struct {
-	users      []sqlite.UserRow
-	putCalls   []string
-	putErr     error
-	setRoleErr error
-	delErr     error
+	users       []sqlite.UserRow
+	updateCalls []sqlite.UserChange
+	updateErr   error
+	delErr      error
 }
 
-func (f *fakeUserAdminService) Put(_ context.Context, subject, _ string, role auth.Role) error {
-	if f.putErr != nil {
-		return f.putErr
+func (f *fakeUserAdminService) Create(_ context.Context, subject, _ string, role auth.Role) error {
+	if f.roleOf(subject) != "" {
+		return sqlite.ErrUserExists
 	}
-	f.putCalls = append(f.putCalls, subject)
 	now := time.Now().UTC()
-	for i, u := range f.users {
-		if u.Subject == subject {
-			f.users[i].Role = role
-			f.users[i].UpdatedAt = now
-			return nil
-		}
-	}
-	f.users = append(f.users, sqlite.UserRow{
-		Subject:   subject,
-		Role:      role,
-		CreatedAt: now,
-		UpdatedAt: now,
-	})
+	f.users = append(f.users, sqlite.UserRow{Subject: subject, Role: role, CreatedAt: now, UpdatedAt: now})
 	return nil
 }
 
-func (f *fakeUserAdminService) SetRole(_ context.Context, subject string, role auth.Role) error {
-	if f.setRoleErr != nil {
-		return f.setRoleErr
+func (f *fakeUserAdminService) Update(_ context.Context, subject string, change sqlite.UserChange) (auth.Role, error) {
+	if f.updateErr != nil {
+		return "", f.updateErr
 	}
+	f.updateCalls = append(f.updateCalls, change)
 	for i, u := range f.users {
 		if u.Subject == subject {
-			f.users[i].Role = role
+			if change.Role != "" {
+				f.users[i].Role = change.Role
+			}
 			f.users[i].UpdatedAt = time.Now().UTC()
-			return nil
+			return u.Role, nil
 		}
 	}
-	return sqlite.ErrUserNotFound
+	return "", sqlite.ErrUserNotFound
 }
 
 // roleOf reports the stored role of subject, or the empty role when the
@@ -106,6 +95,8 @@ func (f *fakeUserAdminService) Count(_ context.Context) (int, error) {
 type fakeSessionRevoker struct {
 	revokeBySubjectCalls       []string
 	revokeBySubjectExceptCalls []fakeRevokeExceptCall
+	// onRevoke, when set, runs at the start of RevokeBySubject.
+	onRevoke func()
 }
 
 type fakeRevokeExceptCall struct {
@@ -114,9 +105,14 @@ type fakeRevokeExceptCall struct {
 }
 
 func (f *fakeSessionRevoker) RevokeBySubject(subject string) int {
+	if f.onRevoke != nil {
+		f.onRevoke()
+	}
 	f.revokeBySubjectCalls = append(f.revokeBySubjectCalls, subject)
 	return 1
 }
+
+func (f *fakeSessionRevoker) RevokeFederated(auth.Scheme, string) int { return 0 }
 
 func (f *fakeSessionRevoker) RevokeBySubjectExcept(subject, keepSID string) int {
 	f.revokeBySubjectExceptCalls = append(f.revokeBySubjectExceptCalls, fakeRevokeExceptCall{subject: subject, keepSID: keepSID})
@@ -241,6 +237,8 @@ func TestCreateUser_SpoofableUsername_Returns400(t *testing.T) {
 		"eve=admin",       // bare '='
 		"eve\nrole=admin", // control character (newline / log injection)
 		"a\tb",            // tab
+		"paired:client",   // the subject of a paired token
+		"PAIRED:client",   // the store folds the case
 	} {
 		svc := &fakeUserAdminService{}
 		spy := &captureRecorder{}
@@ -376,7 +374,7 @@ func TestUpdateUser_RevokesSessionIssuedWithDifferentCasing(t *testing.T) {
 func TestUpdateUser_LastAdmin_Returns409(t *testing.T) {
 	t.Parallel()
 	svc := newFakeUserSvc()
-	svc.putErr = sqlite.ErrLastAdmin
+	svc.updateErr = sqlite.ErrLastAdmin
 	revoker := &fakeSessionRevoker{}
 	body := strings.NewReader(`{"password":"newpass","role":"viewer"}`)
 	req := httptest.NewRequest(http.MethodPatch, "/admin/users/admin", body)
@@ -411,8 +409,8 @@ func TestUpdateUser_RoleOnlyBodyChangesTheRole(t *testing.T) {
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d body=%s", w.Code, w.Body.String())
 	}
-	if len(svc.putCalls) != 0 {
-		t.Errorf("a role-only update must not rewrite the password, got Put calls %v", svc.putCalls)
+	if len(svc.updateCalls) != 1 || svc.updateCalls[0].Password != "" {
+		t.Errorf("a role-only update must not rewrite the password, got %v", svc.updateCalls)
 	}
 	if got := svc.roleOf("bob"); got != auth.RoleViewer {
 		t.Errorf("role after update = %q, want viewer", got)
@@ -436,7 +434,7 @@ func TestUpdateUser_RoleOnlyBodyChangesTheRole(t *testing.T) {
 func TestUpdateUser_RoleOnlyLastAdmin_Returns409(t *testing.T) {
 	t.Parallel()
 	svc := newFakeUserSvc()
-	svc.setRoleErr = sqlite.ErrLastAdmin
+	svc.updateErr = sqlite.ErrLastAdmin
 	revoker := &fakeSessionRevoker{}
 	tokens := &fakeTokenPurger{}
 	body := strings.NewReader(`{"role":"viewer"}`)
@@ -613,6 +611,39 @@ func TestDeleteUser_RevokesSessionIssuedWithDifferentCasing(t *testing.T) {
 	}
 	if len(tokens.deleteBySubjectCalls) != 1 || tokens.deleteBySubjectCalls[0] != "markus" {
 		t.Errorf("token purge calls=%v, want one call for the canonical subject", tokens.deleteBySubjectCalls)
+	}
+}
+
+// TestUserWrites_PurgeTokensBeforeClosingConnections pins the order of the
+// two revocations. Closing a connection only helps when its credential is
+// already gone: a client whose bearer token still works reconnects at once,
+// with the role the write has just taken away.
+func TestUserWrites_PurgeTokensBeforeClosingConnections(t *testing.T) {
+	t.Parallel()
+	for name, serve := range map[string]func(http.ResponseWriter, *http.Request, SessionRevoker, TokenPurger){
+		"role change": func(w http.ResponseWriter, r *http.Request, rev SessionRevoker, tok TokenPurger) {
+			UpdateUser(newFakeUserSvc(), audit.NoopRecorder(), rev, tok).ServeHTTP(w, r)
+		},
+		"deletion": func(w http.ResponseWriter, r *http.Request, rev SessionRevoker, tok TokenPurger) {
+			DeleteUser(newFakeUserSvc(), audit.NoopRecorder(), rev, tok).ServeHTTP(w, r)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tokens := &fakeTokenPurger{}
+			purgedFirst := false
+			revoker := &fakeSessionRevoker{onRevoke: func() { purgedFirst = len(tokens.deleteBySubjectCalls) == 1 }}
+			req := withChiParam(httptest.NewRequest(http.MethodPatch, "/admin/users/bob", strings.NewReader(`{"role":"viewer"}`)), "subject", "bob")
+			w := httptest.NewRecorder()
+			serve(w, req, revoker, tokens)
+			if w.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, want 204 body=%s", w.Code, w.Body.String())
+			}
+			if len(revoker.revokeBySubjectCalls) != 1 || !purgedFirst {
+				t.Fatalf("revocations = %v, tokens purged first = %v, want one revocation after the purge",
+					revoker.revokeBySubjectCalls, purgedFirst)
+			}
+		})
 	}
 }
 

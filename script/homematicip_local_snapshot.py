@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # homematicip_local_snapshot.py — produces the canonical
 # HA-Entity-attribute snapshot from `homematicip_local` (the Home
-# Assistant custom integration). This is the **primary** Soll-Quelle
+# Assistant custom integration). This is the **primary** reference
 # for the openccu-loom-MQTT discovery diff: openccu-loom must produce
 # entities that look identical in HA to what `homematicip_local` would
 # create directly.
@@ -120,7 +120,7 @@ except ImportError as exc:
 
 try:
     # Importing the entity_helpers package runs `_initialize_registry()`
-    # (entity_helpers/__init__.py:85) which populates REGISTRY exactly
+    # (entity_helpers/__init__.py:84) which populates REGISTRY exactly
     # once. Importing the package as a side-effect — REGISTRY then
     # exposes the populated rules via the symbol below.
     import custom_components.homematicip_local.entity_helpers  # noqa: F401
@@ -128,7 +128,7 @@ try:
 except ImportError as exc:
     print(f"ERROR: cannot import homematicip_local: {exc}", file=sys.stderr)
     print(
-        "hint: ensure /Users/markus/Documents/GitHub/homematicip_local exists and "
+        f"hint: ensure {_HMIP_LOCAL_ROOT} exists and "
         "the venv has homeassistant + custom_components installed.",
         file=sys.stderr,
     )
@@ -182,10 +182,10 @@ _INIT_TIMEOUT_S = 600
 
 
 # Map aiohomematic's fine-grained DataPointCategory onto the HA
-# Discovery component string. Mirrors openccu-loom's
+# Discovery component string. It follows openccu-loom's
 # `componentFromCategory` helper (`internal/north/mqtt/category_component.go`)
-# 1:1 — ensures both stacks settle on the same HA platform when the
-# wire DP has a stable model-derived category.
+# with two additions: `action` and `action_number` have no component there
+# and map to button and number here.
 _CATEGORY_TO_HA_COMPONENT: dict[str, str] = {
     "sensor": "sensor",
     "hub_sensor": "sensor",
@@ -290,8 +290,8 @@ def _description_payload(desc: Any) -> dict[str, Any]:
     if (v := getattr(desc, "entity_registry_enabled_default", None)) is False:
         out["enabled_by_default"] = False
     elif v is True:
-        # True is the HA default — Mosquitto / aiohomematic2mqtt / openccu-loom
-        # all omit it from the payload when true. Mirror the same omission so
+        # True is the HA default — aiohomematic2mqtt and openccu-loom
+        # both omit it from the payload when true. Mirror the same omission so
         # the snapshot diff doesn't report a noisy default-vs-omitted drift.
         pass
 
@@ -339,7 +339,7 @@ def _read_generic_dynamic(dp: Any, desc: Any, category: str) -> dict[str, Any]:
     Per-platform behaviour:
       - NUMBER: emits `_attr_native_min_value`, `_attr_native_max_value`,
         `_attr_native_step` (number.py:233-235). Bounds are wire * multiplier.
-      - SELECT: emits `_attr_options` from `dp.values` (select.py).
+      - SELECT: the entity's `options` come from `dp.values` (select.py).
       - Other (sensor, binary_sensor, button, switch, …): no
         descriptor-derived bounds — HA does not attach min/max/step
         to those entity types.
@@ -380,10 +380,9 @@ def _read_generic_dynamic(dp: Any, desc: Any, category: str) -> dict[str, Any]:
             out["options"] = list(v)
 
     # Sensor with device_class=enum: HA requires `options` for the
-    # enum-typed sensor — mirrors `aiohomematic2mqtt/platforms/sensor.py:117`
-    # and `homematicip_local`'s sensor platform which forwards
-    # `data_point.values` as `_attr_options`. Without this enum-sensors
-    # in HA fail validation.
+    # enum-typed sensor. `homematicip_local`'s sensor platform sets
+    # `_attr_options` from the lower-cased `data_point.values`
+    # (sensor.py:227); the values are kept in their own case here.
     if cat == "sensor":
         dc = (getattr(desc, "device_class", None) if desc is not None else None)
         if dc is not None and str(_val(dc)) == "enum":
@@ -548,8 +547,7 @@ def _entity_row(dp: Any) -> dict[str, Any] | None:
     # translation tables, has_entity_name, name_source and
     # device_class_translation; we capture the data-point's
     # `translated_name` which is what the integration's name() method
-    # primarily uses. Drift on `name` is therefore expected and is
-    # tracked but not P0.
+    # primarily uses. Drift on `name` is therefore expected.
     if (n := _opt(getattr(dp, "translated_name", None))) is not None:
         payload["name"] = n
     elif (n := _opt(getattr(dp, "name", None))) is not None:

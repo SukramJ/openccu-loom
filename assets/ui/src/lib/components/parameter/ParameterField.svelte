@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import type { UISchemaParameter } from "$lib/api/types";
   import Input from "$lib/components/ui/Input.svelte";
@@ -205,17 +207,18 @@
   // Help-Text rendering. Short hints (≤ 80 chars, no newlines) sit
   // inline below the field — they are quick context. Longer help
   // collapses behind an inline `(i)` icon next to the label that
-  // toggles a popover-styled card. Mirrors HA's pattern (info icon
-  // → on-click expanded description) instead of an always-present
-  // toggle button below the widget.
+  // toggles a popover-styled card, so the row carries no
+  // always-present toggle button below the widget.
   let helpExpanded = $state(false);
   const helpInline = $derived.by(() => {
     if (!parameter.help) return false;
     return parameter.help.length <= 80 && !parameter.help.includes("\n");
   });
 
-  // Widget heuristic, port of aiohomematic-config's widgets.py
-  // determine_widget():
+  // Widget heuristic. The radio threshold is the one of
+  // aiohomematic-config's determine_widget() (widgets.py); the slider
+  // rule is wider: there it needs a range of at most 20 (INTEGER) or
+  // 100 (FLOAT), here any finite range qualifies.
   //   • ENUMs with ≤4 options → radio group (faster to scan, no
   //     extra click to open a dropdown).
   //   • INTEGER/FLOAT with a finite numeric [min, max] → slider plus
@@ -591,8 +594,8 @@
 
   {#if !interactionDisabled && parameter.presets && parameter.presets.length > 0}
     <!-- EasyMode-Presets: clickable chips that patch the field to
-         the preset value. Mirrors aiohomematic-config's preset
-         picker; useful for ENUM/INTEGER/FLOAT-shaped MASTER fields. -->
+         the preset value. The backend supplies them per parameter;
+         useful for ENUM/INTEGER/FLOAT-shaped MASTER fields. -->
     <div class="flex flex-wrap gap-1.5">
       {#each parameter.presets as preset, i (`${preset.label}-${i}`)}
         {@const selected =

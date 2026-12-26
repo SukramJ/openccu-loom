@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // mqtt_sink_coerce_test.go pins that MQTTCommandSink coerces a
 // descriptor-blind topic payload against the resolved parameter's

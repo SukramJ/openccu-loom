@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package registry
 
@@ -12,7 +12,7 @@ import (
 )
 
 // DeviceEntry is the registry's light-weight view of an active device.
-// The full [model.Device] lives in the domain model; the registry only
+// The full device.Device lives in the domain model; the registry only
 // tracks identity and classification so coordinators don't need to
 // import the model package to route events.
 type DeviceEntry struct {

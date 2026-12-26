@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -29,8 +29,8 @@ type DiagnosticsBuild struct {
 	BuildTime string `json:"build_time,omitempty"`
 }
 
-// DiagnosticsHealth mirrors [HealthResponse] but adds the numeric
-// score that the SPA tachometer renders.
+// DiagnosticsHealth mirrors [HealthResponse] but adds the numeric score that
+// the SPA shows as a percentage.
 type DiagnosticsHealth struct {
 	Status         string              `json:"status"`
 	Score          int                 `json:"score"`
@@ -128,8 +128,8 @@ type HealthExtras interface {
 	CentralScoreInt(centralName string) int
 }
 
-// Diagnostics renders the combined dump. The endpoint is anonymous by
-// default to keep the artefact safe-to-share; pass `?anonymize=0` (or
+// Diagnostics renders the combined dump. The dump is anonymised by default to
+// keep the artefact safe to share; pass `?anonymize=0` (or
 // `false`) explicitly to receive raw values. See [anonymiseDiagnostics]
 // for what anonymisation covers; structural relationships (interface
 // counts, status verdicts, sample counts) stay intact either way.

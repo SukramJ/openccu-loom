@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -14,8 +14,8 @@ import (
 )
 
 // alarmIncidentRef mirrors hmapi.AlarmIncidentRef: the open-incident
-// reference nested in an zone's live status, present only while the
-// zone is triggered.
+// reference nested in a zone's live status, present only while the zone is
+// triggered.
 type alarmIncidentRef struct {
 	ID       string `json:"id"`
 	Silenced bool   `json:"silenced"`
@@ -259,10 +259,9 @@ func cmdAlarmAck(args []string, stdout, stderr io.Writer) error {
 	return writeOKResult(stdout, f.jsonOut, map[string]any{"zone": *zone})
 }
 
-// alarmZoneLabel formats an zone's AREA column: the id alone, or
-// "id (name)" when a distinct display name is set. The id is kept
-// primary because it is what --zone <id> expects on every other
-// subcommand.
+// alarmZoneLabel formats a zone's ZONE column: the id alone, or "id (name)"
+// when a distinct display name is set. The id is kept primary because it is
+// what --zone <id> expects on every other subcommand.
 func alarmZoneLabel(a alarmZoneStatus) string {
 	if a.Name == "" || a.Name == a.ID {
 		return a.ID

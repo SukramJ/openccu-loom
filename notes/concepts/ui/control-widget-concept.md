@@ -326,7 +326,7 @@ discussion or a non-trivial code change beyond a per-widget addition.
 - **HA frontend (Apache-2.0)**: source-of-truth for visual design + sizes.
   Each Svelte primitive opens with a comment naming the HA file + line
   range it mirrors. No verbatim Lit code lands in the tree.
-- **OCCU (eQ-3 HMSL, non-commercial)**: the CONTROL family inventory is
+- **OCCU (eQ-3 HMSL)**: the CONTROL family inventory is
   factual API metadata extracted via `grep`. No ReGa code, no `.fn`
   files. `notes/reference/control-inventory.md` documents the extraction.
 - **homematicip-local-frontend (MIT)**: structural reference for

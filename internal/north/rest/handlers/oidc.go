@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -18,9 +18,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/auth/oidc"
 )
 
-// OIDCDeps bundles what the OIDC REST endpoints need. Mirrors
-// `internal/north/ui.OIDCDeps` but lives in the REST package so the
-// REST router can mount it without depending on the UI package.
+// OIDCDeps bundles what the OIDC REST endpoints need.
 //
 // When nil, the routes 503. The SPA's login page should hide the
 // "Login with OIDC"-button in that case.
@@ -251,7 +249,7 @@ func oidcRedirectError(w http.ResponseWriter, r *http.Request, reason, target st
 	// `target` was vetted by isSafeRelativeTarget above (path-only,
 	// same-origin); `reason` is a fixed error code from this package
 	// and is URL-encoded as a query value.
-	http.Redirect(w, r, target+"?error="+url.QueryEscape(reason), http.StatusSeeOther) //nolint:gosec // target validated, reason encoded; see #20
+	http.Redirect(w, r, target+"?error="+url.QueryEscape(reason), http.StatusSeeOther) //nolint:gosec // target validated, reason encoded
 }
 
 // isSafeRelativeTarget returns true when target is a path-only

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // hub_wiring_message_ack_test.go covers hubMessageAck in hub_wiring.go: the
 // adapter that wires the ReGa runner's single- and bulk-message acknowledge

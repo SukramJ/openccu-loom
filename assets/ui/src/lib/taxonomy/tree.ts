@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import type { TaxonomyAssignment, TaxonomyEnum, TaxonomyNode } from "$lib/api/client";
 import type { DeviceSummary } from "$lib/api/types";
 

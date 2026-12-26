@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -13,9 +13,9 @@ import (
 )
 
 // RecordingOverrideService is the per-datapoint recording-toggle surface
-// the SPA consumes. A present override forces
-// recording on/off for one (central, interface, channel, parameter)
-// tuple; clearing it reverts to the parameter-name glob policy.
+// the SPA consumes. A present override forces recording on/off for one
+// (central, interface, channel, parameter) tuple; clearing it reverts to
+// the parameter-name glob policy.
 type RecordingOverrideService interface {
 	// Effective reports the current recording decision for a data point
 	// and whether it comes from an explicit override or the glob policy.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -89,10 +89,9 @@ func newLoggerStack(lc config.LoggingConfig, w io.Writer) (*slog.Logger, *hmlog.
 	return stack.Logger, stack.Levels, nil
 }
 
-// newFullLoggerStack is the new entry point used by daemon code paths
-// that also need the [hmlog.TeeHandler] for the diagnostics capture
-// endpoint. The legacy [newLoggerStack] stays as a thin wrapper so
-// the test surface in [daemon_io_test.go] continues to compile.
+// newFullLoggerStack builds the logger stack the daemon runs on, including
+// the [hmlog.TeeHandler] the diagnostics capture endpoint needs.
+// newLoggerStack and newLogger are narrower views of it that only tests use.
 func newFullLoggerStack(lc config.LoggingConfig, w io.Writer) (hmlog.Stack, error) {
 	defaultLevel, _ := hmlog.ParseLevel(lc.Level)
 	opts := hmlog.StackOptions{

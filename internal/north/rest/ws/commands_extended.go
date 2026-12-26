@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -20,13 +20,13 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
-// DeviceWriter is the mutating surface the daemon exposes for
-// device-level operations beyond paramset writes. Wires against the
-// central's device coordinator.
+// DeviceWriter is the surface the daemon exposes for device-level
+// operations beyond paramset writes. The daemon's implementation delegates
+// to adapter.DeviceAdminDomain.
 //
-// Note: `devices.copy` and `devices.export` were removed in favour of
-// the REST equivalents `/devices/{addr}/channels/{no}/config/export`
-// and the channel-level paramset-copy flow — see
+// There is no `devices.copy` and no `devices.export` command: the
+// configuration export is REST (`/devices/{addr}/channels/{no}/config/export`)
+// and a copy goes through `paramset.copy` — see
 // notes/parity/by_design.md (entry "ws-rest-split").
 type DeviceWriter interface {
 	// Rename renames the device (CCU JSON-RPC `Device.setName`). When
@@ -107,9 +107,10 @@ type ParamsetReader interface {
 
 // EditLockVerifier reports whether `token` currently holds the edit
 // lock for a resource `key`. It mirrors the REST strict edit-lock
-// gate so every WS command that writes a configuration paramset —
-// `paramset.put` — enforces the same contract as
-// `PUT /devices/{addr}/paramsets/{key}`. *handlers.EditSessions
+// gate for the WS commands that write a configuration paramset in one
+// shot: `paramset.put` and `paramset.copy` (MASTER), `links.put_paramset`
+// and `links.apply_profile` (LINK). `config.session.save` does not consult
+// it. *handlers.EditSessions
 // satisfies it. A nil verifier disables enforcement — a test-only
 // escape hatch; the production mount always wires the shared registry
 // (see cmd/openccu-loom/ws_adapters.go).
@@ -118,8 +119,8 @@ type EditLockVerifier interface {
 }
 
 // ChangeHistoryQuery is the read-only contract for `change_history.list`.
-// The daemon journals every paramset write via the change-history store;
-// the WebSocket command exposes the most recent entries.
+// The daemon wires no implementation, so the command answers
+// not_implemented there (notes/parity/by_design.md, "ws-rest-split").
 type ChangeHistoryQuery interface {
 	List(ctx context.Context, limit int, channelAddress string) ([]map[string]any, error)
 }
@@ -134,8 +135,8 @@ type CentralInfo interface {
 	Reconcile(ctx context.Context) error
 }
 
-// ExtendedHub adds the niche service-message operations that were
-// missing from the base [HubQuery] contract: durable suppression of a
+// ExtendedHub adds the service-message operations the [HubQuery] contract
+// does not carry: durable suppression of a
 // message ([ExtendedHub.DisableServiceMessage]), listing the current
 // suppressions, and clearing one.
 type ExtendedHub interface {
@@ -167,10 +168,10 @@ type CentralLinksManager interface {
 
 // SessionRecorder is the diagnostic start/stop/status surface for the
 // `recording.start` / `recording.stop` / `recording.status` command family.
-// It mirrors Python `record_session` (start/stop) and toggles the per-central
-// RPC session recorder used to capture golden-file replay traces. Start clears
-// and arms the recorder; Stop disarms it; IsActive reports whether new RPC
-// calls are being captured.
+// It toggles the per-central RPC session recorder. The integration offers a
+// recording as its `record_session` service (services.py). Start arms the
+// recorder; Stop disarms it; IsActive reports whether new RPC calls are being
+// captured.
 type SessionRecorder interface {
 	// Start activates recording and reports the resulting active state.
 	Start() bool
@@ -182,8 +183,9 @@ type SessionRecorder interface {
 
 // ThrottleStats is the read contract for `ccu.throttle_stats`.
 // Returns per-interface command-throttle diagnostics (in_flight, waiting,
-// burst_downgrades, waited_for_burst_slot). Mirrors Python
-// `ws_get_command_throttle_stats` (websocket_api.py).
+// burst_downgrades, waited_for_burst_slot). The integration's
+// `ws_get_command_throttle_stats` (websocket_api.py) answers the same question
+// with other fields.
 type ThrottleStats interface {
 	CommandThrottleStats(ctx context.Context) ([]map[string]any, error)
 }
@@ -191,7 +193,8 @@ type ThrottleStats interface {
 // CacheClearer is the write contract for `ccu.cache_clear`.
 // Clears CCU-derivable caches scoped by kind (global/central/interface/device)
 // and triggers a re-pull so the next read fetches fresh data from the CCU.
-// Mirrors Python `ws_clear_cache` (websocket_api.py).
+// The integration's `ws_clear_cache` (websocket_api.py) has no scope: it
+// clears every cache of one config entry.
 type CacheClearer interface {
 	ClearCache(ctx context.Context, scope cachereset.Scope) (cachereset.Report, error)
 }
@@ -230,10 +233,10 @@ type AddonUpdater interface {
 
 // UISchemaQuery is the read contract for `paramset.form_schema`.
 // Returns a full UI schema (groups, parameters, visibility rules,
-// profiles) for one channel/paramset pair. Mirrors Python
-// `ws_get_form_schema` (websocket_api.py): input channel_address +
-// paramset_key (MASTER|VALUES), output the FormSchema object.
-// The concrete implementation is [handlers.UISchemaService].
+// profiles) for one channel/paramset pair. Counterpart of the
+// integration's `ws_get_form_schema` (websocket_api.py), with other argument
+// names. The daemon wires no implementation: its schema is served over REST
+// ([handlers.UISchemaService]) and the command answers not_implemented.
 type UISchemaQuery interface {
 	// FormSchema returns the UI schema for address/channel/paramset.
 	// address is the channel address, channelNo the channel number
@@ -243,16 +246,16 @@ type UISchemaQuery interface {
 	FormSchema(ctx context.Context, address string, channelNo int, paramset, locale, peer string) (map[string]any, error)
 }
 
-// ExtendedCommandsConfig bundles the optional providers the new
-// `RegisterExtendedCommands` consumes. Same nil-disables semantics
-// as [DefaultCommandsConfig].
+// ExtendedCommandsConfig bundles the optional providers
+// [RegisterExtendedCommands] consumes. A nil provider leaves its commands
+// unregistered or registers a stub for them; [registerReportCommands] says
+// which.
 type ExtendedCommandsConfig struct {
 	Devices   DeviceWriter
 	Paramsets ParamsetWriter
 	// EditLocks enforces the strict per-resource edit lock on the
-	// commands that write a configuration paramset — `paramset.put`,
-	// which carries the MASTER and LINK keys alike, and `paramset.copy`,
-	// whose MASTER target is the same configuration write.
+	// commands that write a MASTER paramset, `paramset.put` and
+	// `paramset.copy`. Both refuse the LINK key.
 	// Nil disables enforcement (test-only); production wires the shared
 	// REST edit-session registry so REST and WS share one lock namespace.
 	EditLocks     EditLockVerifier
@@ -274,7 +277,7 @@ type ExtendedCommandsConfig struct {
 	// UISchema backs `paramset.form_schema`.
 	UISchema UISchemaQuery
 	// ParamsetReader backs the read half of `paramset.copy`.
-	// When nil, paramset.copy is not registered.
+	// When nil, paramset.copy is registered as a stub.
 	ParamsetReader ParamsetReader
 	// CentralLinks backs `central.create_links`, `central.remove_links`,
 	// and `central.links_status`.
@@ -290,7 +293,7 @@ type ExtendedCommandsConfig struct {
 	RecordingAudit audit.Recorder
 	// Groups backs `groups.list` — the read-only heating-group listing.
 	Groups GroupsQuery
-	// GroupsAdmin backs the heating-group administration commands (GR02):
+	// GroupsAdmin backs the heating-group administration commands:
 	// groups.create / groups.update / groups.delete plus the groups.types /
 	// groups.suitable_members read helpers. Same cmd-level adapter as the
 	// REST group-admin surface.
@@ -323,9 +326,9 @@ func registerDeviceCommands(router *Router, d DeviceWriter) {
 }
 
 // RegisterExtendedCommands registers the extended (non-default) WS
-// command families onto router — device lifecycle, paramsets, master
-// profiles, schedules, links and the rest — each guarded by its
-// corresponding non-nil config facade.
+// command families onto router: device administration, paramset writes, the
+// reports family of [registerReportCommands], the central links and the RPC
+// recording.
 func RegisterExtendedCommands(router *Router, cfg ExtendedCommandsConfig) {
 	if router == nil {
 		return
@@ -340,14 +343,13 @@ func RegisterExtendedCommands(router *Router, cfg ExtendedCommandsConfig) {
 	if cfg.CentralLinks != nil {
 		// central.create_links / central.remove_links — toggle CCU
 		// click-event forwarding for a device's press-event channels.
-		// Mirrors Python create_central_links / remove_central_links.
 		router.Register("central.create_links", centralCreateLinksHandler(cfg.CentralLinks))
 		router.Register("central.remove_links", centralRemoveLinksHandler(cfg.CentralLinks))
 		router.Register("central.links_status", centralLinksStatusHandler(cfg.CentralLinks))
 	}
 	if cfg.SessionRecorder != nil {
 		// recording.start / recording.stop — toggle the diagnostic RPC
-		// session recorder. Mirrors Python record_session.
+		// session recorder.
 		router.Register("recording.start", recordingStartHandler(cfg.SessionRecorder, cfg.RecordingAudit))
 		router.Register("recording.stop", recordingStopHandler(cfg.SessionRecorder, cfg.RecordingAudit))
 		router.Register("recording.status", recordingStatusHandler(cfg.SessionRecorder))
@@ -370,7 +372,7 @@ func RegisterExtendedCommands(router *Router, cfg ExtendedCommandsConfig) {
 // system.commands, so a client — or the schema's own catalogue — can
 // distinguish "not available in this deployment" from "not a command".
 // The exceptions register nothing when their provider is nil: ccu.cache_clear,
-// firmware.refresh, addon_update.*, groups.* and taxonomy.*.
+// firmware.refresh, groups.* and taxonomy.*.
 func registerReportCommands(router *Router, cfg ExtendedCommandsConfig) {
 	if cfg.ChangeHistory != nil {
 		router.Register("change_history.list", changeHistoryListHandler(cfg.ChangeHistory))
@@ -432,7 +434,7 @@ func registerReportCommands(router *Router, cfg ExtendedCommandsConfig) {
 		router.Register("groups.list", groupsListHandler(cfg.Groups))
 	}
 	if cfg.GroupsAdmin != nil {
-		// Heating-group administration (GR02): create / update / delete via
+		// Heating-group administration: create / update / delete via
 		// the CCU jpages proxy, plus the type / suitable-member read helpers.
 		router.Register("groups.types", groupsTypesHandler(cfg.GroupsAdmin))
 		router.Register("groups.suitable_members", groupsSuitableMembersHandler(cfg.GroupsAdmin))
@@ -459,7 +461,6 @@ func registerReportCommands(router *Router, cfg ExtendedCommandsConfig) {
 	}
 	if cfg.UISchema != nil {
 		// paramset.form_schema — full UI schema for one channel/paramset.
-		// Mirrors Python `ws_get_form_schema` (websocket_api.py).
 		router.Register("paramset.form_schema", paramsetFormSchemaHandler(cfg.UISchema))
 	} else {
 		router.Register("paramset.form_schema", stubHandler("ws: paramset.form_schema: UI-schema provider not configured in this deployment"))
@@ -467,8 +468,8 @@ func registerReportCommands(router *Router, cfg ExtendedCommandsConfig) {
 	if cfg.ParamsetReader != nil && cfg.Paramsets != nil {
 		// paramset.copy — generic paramset-to-paramset copy between
 		// channels of matching type. Reads the VALUES or MASTER paramset
-		// from the source channel and writes the writable subset to the
-		// target. Mirrors Python `ws_copy_paramset` (websocket_api.py).
+		// from the source channel and writes the values it got to the
+		// target.
 		router.Register("paramset.copy", paramsetCopyHandler(cfg.ParamsetReader, cfg.Paramsets, cfg.EditLocks))
 	} else {
 		router.Register("paramset.copy", stubHandler("ws: paramset.copy: paramset-reader provider not configured in this deployment"))
@@ -768,8 +769,8 @@ func paramsetPutHandler(w ParamsetWriter, locks EditLockVerifier) CommandHandler
 			Channel  string         `json:"channel_address"`
 			Paramset string         `json:"paramset_key"`
 			Values   map[string]any `json:"values"`
-			// EditToken carries the edit-lock token for MASTER/LINK
-			// writes under strict enforcement. Ignored for VALUES.
+			// EditToken carries the edit-lock token for MASTER writes
+			// under strict enforcement. Ignored for VALUES.
 			EditToken string `json:"edit_token"`
 		}
 		if err := decodeOrEmpty(raw, &p); err != nil {
@@ -786,10 +787,10 @@ func paramsetPutHandler(w ParamsetWriter, locks EditLockVerifier) CommandHandler
 			return nil, NewCommandError(CommandErrorBadRequest,
 				fmt.Sprintf("paramset_key must be MASTER or VALUES, got %q", p.Paramset))
 		}
-		// LINK is not writable here, and never was. A LINK paramset belongs
-		// to a channel PAIR, so its values are addressed by the partner
-		// channel; this command carries no partner, so the key reached the
-		// wire as the literal string "LINK", which addresses no link. Use
+		// LINK is not writable here. A LINK paramset belongs to a channel
+		// PAIR, so its values are addressed by the partner channel; this
+		// command carries no partner, and the literal key "LINK" addresses no
+		// link on the wire. Use
 		// `links.put_paramset`, which takes the peer.
 		if psKey == hmenum.ParamsetKeyLink {
 			return nil, NewCommandError(CommandErrorBadRequest,
@@ -917,7 +918,6 @@ func serviceMessagesUnsuppressHandler(h ExtendedHub) CommandHandler {
 // ccuThrottleStatsHandler implements `ccu.throttle_stats`.
 // Returns per-interface throttle diagnostics (in_flight, waiting,
 // burst_downgrades, waited_for_burst_slot).
-// Mirrors Python `ws_get_command_throttle_stats` (websocket_api.py).
 func ccuThrottleStatsHandler(s ThrottleStats) CommandHandler {
 	return func(ctx context.Context, _ json.RawMessage) (any, error) {
 		stats, err := s.CommandThrottleStats(ctx)
@@ -931,7 +931,6 @@ func ccuThrottleStatsHandler(s ThrottleStats) CommandHandler {
 // ccuCacheClearHandler implements `ccu.cache_clear`.
 // Accepts optional params {kind, central, interface, device} to scope the
 // clear; omitting kind (or passing "global") clears every central.
-// Mirrors Python `ws_clear_cache` (websocket_api.py).
 func ccuCacheClearHandler(c CacheClearer) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var p struct {
@@ -1076,8 +1075,6 @@ func groupsListHandler(q GroupsQuery) CommandHandler {
 // defaults to "MASTER". Typically used to clone configuration from one
 // actor channel to another after pairing a replacement device.
 //
-// Mirrors Python `ws_copy_paramset` (websocket_api.py).
-//
 // Request: {
 //
 //	"source_channel_address": str,
@@ -1186,7 +1183,8 @@ func centralLinksTarget(raw json.RawMessage) (address, channel string, err error
 // centralCreateLinksHandler implements `central.create_links`.
 // Enables CCU click-event forwarding. Without `channel` every press-event
 // channel of the device is switched on; with `channel` only that single
-// channel is touched. Mirrors Python create_central_links.
+// channel is touched. Without `channel` it does what the reference's
+// Device.create_central_links (model/device.py) does.
 //
 // Request: { "device_address": str (alias "address"), "channel"?: str }.
 // Response: { "touched": int, "skipped": int, "failed": int }
@@ -1206,8 +1204,8 @@ func centralCreateLinksHandler(m CentralLinksManager) CommandHandler {
 
 // centralRemoveLinksHandler implements `central.remove_links`.
 // Tears down CCU click-event forwarding. Without `channel` the whole device
-// is switched off; with `channel` only that single channel is touched.
-// Mirrors Python remove_central_links.
+// is switched off, as the reference's Device.remove_central_links
+// (model/device.py) does; with `channel` only that single channel is touched.
 //
 // Request: { "device_address": str (alias "address"), "channel"?: str }.
 // Response: { "touched": int, "skipped": int, "failed": int }
@@ -1328,8 +1326,8 @@ func decodeOrEmpty(raw json.RawMessage, into any) error {
 }
 
 // paramsetFormSchemaHandler implements `paramset.form_schema`.
-// Mirrors Python `ws_get_form_schema` (websocket_api.py).
-// Input: {address, channel_no, paramset, locale?, peer?}.
+// Input: {address, channel_no, paramset?, locale?, peer?}; paramset defaults
+// to VALUES.
 // Output: the FormSchema object (same as REST GET /ui-schema).
 func paramsetFormSchemaHandler(q UISchemaQuery) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {

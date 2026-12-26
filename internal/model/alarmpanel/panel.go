@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package alarmpanel models the alarm-control-panel entity: the
 // HA-facing projection of an alarm zone (and of the aggregate master
@@ -52,5 +52,5 @@ func (Panel) Category() hmenum.DataPointCategory {
 	return hmenum.DataPointCategoryAlarmControlPanel
 }
 
-// PanelUniqueID derives the stable unique ID of an zone's panel.
+// PanelUniqueID derives the stable unique ID of a zone's panel.
 func PanelUniqueID(zoneID string) string { return "openccu-loom_alarm_" + zoneID }

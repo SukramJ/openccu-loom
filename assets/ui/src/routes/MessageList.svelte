@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { centralStore } from "$lib/stores/centrals.svelte";
   import { onMount, onDestroy } from "svelte";
@@ -18,6 +20,7 @@
   import Select from "$lib/components/ui/Select.svelte";
   import PageShell from "$lib/components/ui/PageShell.svelte";
   import Tabs from "$lib/components/ui/Tabs.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { loadLS, saveLS } from "$lib/utils";
   import { prefs } from "$lib/stores/preferences.svelte";
@@ -320,13 +323,9 @@
   // after the CCU was renamed. Keep the stored value among the options so
   // the filter never hides every row with no control to clear it.
   function centralOptions(list: string[]): { value: string; label: string }[] {
-    const names =
-      centralFilter && !list.includes(centralFilter)
-        ? [...list, centralFilter]
-        : list;
     return [
       { value: "", label: t("common.all_ccus") },
-      ...names.map((c) => ({ value: c, label: c })),
+      ...withStoredChoice(list, centralFilter).map((c) => ({ value: c, label: c })),
     ];
   }
 

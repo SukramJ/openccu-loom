@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // State-color rules for the AutoTile composer.
 // The backend `ui_hint.state_color_rule` carries a named threshold
@@ -6,8 +7,8 @@
 // module turns the rule + the DP's current value into a CSS colour
 // token, or undefined when the rule doesn't fire for this value.
 //
-// Adding a rule is a single switch-case below + a row in the Go
-// catalogue. Keep them in sync.
+// A new rule needs a switch case below and its name on the quantity in
+// pkg/hmui/quantity.go, which the hint is built from.
 
 import type { DataPointSummary } from "$lib/api/types";
 
@@ -52,8 +53,8 @@ export function stateColorFor(dp: DataPointSummary): string | undefined {
 
 /**
  * Tile-level tint colour for the worst-case lifecycle across a
- * channel's DPs. Used as the AutoTile background hint per wizard
- * Q3 (hybrid: tile tint + per-readout age stamp).
+ * channel's DPs. AutoTile uses it as the tile background; the age of
+ * the single value stays with its readout.
  */
 export function lifecycleTint(
   worst: "live" | "cache" | "stale" | "unobserved",

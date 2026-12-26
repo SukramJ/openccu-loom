@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -19,7 +19,7 @@ import (
 // type name in notes/parity/matter/scenarios. New Matter-mappable
 // custom DPs cannot land without scenario coverage — the
 // behavior-scenario harness is the regression net for the very class
-// of cross-layer bug single-package unit tests cannot catch (see F4).
+// of cross-layer bug single-package unit tests cannot catch.
 //
 // The gate is intentionally simple: the tag matrix lives in the
 // scenario JSON itself, so adding a scenario for a new type

@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Command hmcli is the admin CLI counterpart to the openccu-loom daemon.
-// It offers `version`, `config validate`, `cache clear`, `devices`, and
-// `export-def` subcommands so operators can inspect and drive a daemon
+// Command hmcli is the admin CLI counterpart to the openccu-loom daemon. Its
+// subcommands (see newRootCmd) let operators inspect and drive a daemon
 // without curl. Commands are structured with the Cobra CLI framework; the
-// command groups that carry their own `flag.FlagSet` (config, cache,
-// devices, export-def) run with Cobra flag-parsing disabled so their
-// existing flag surface is preserved verbatim.
+// command groups parse their own `flag.FlagSet` and run with Cobra
+// flag-parsing disabled.
 //
 // Exit codes: 0 on success. On failure the code distinguishes the failure
 // class so scripts do not have to parse the error text: exitAuthFailed (3)
@@ -88,10 +86,9 @@ func exitCodeFor(err error) int {
 }
 
 // run is the test seam: it builds the Cobra command tree wired to the given
-// writers and executes it against args. It returns the error Cobra surfaces so
-// callers (and tests) decide how to report it. On a missing or unknown
-// subcommand the root usage block is written to stderr, mirroring the pre-Cobra
-// behaviour operators relied on.
+// writers and executes it against args. It returns the error Cobra surfaces
+// so callers (and tests) decide how to report it. On a missing or unknown
+// subcommand the root usage block is written to stderr.
 func run(args []string, stdout, stderr io.Writer) error {
 	root := newRootCmd(stdout, stderr)
 	root.SetArgs(args)
@@ -160,7 +157,7 @@ func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 
 	root.AddCommand(
 		newVersionCmd(stdout),
-		newDelegateCmd("config", "Validate a openccu-loom YAML config (config validate <file>)", cmdConfig, stdout, stderr),
+		newDelegateCmd("config", "Validate an openccu-loom YAML config (config validate <file>)", cmdConfig, stdout, stderr),
 		newDelegateCmd("cache", "Clear CCU-derivable caches (online) or SQLite rows (--offline)", cmdCache, stdout, stderr),
 		newDelegateCmd("devices", "List and drive devices (list, get, get-value, set)", cmdDevices, stdout, stderr),
 		newDelegateCmd("export-def", "Download a device-definition zip from a daemon", cmdExportDef, stdout, stderr),

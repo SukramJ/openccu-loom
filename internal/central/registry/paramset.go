@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package registry
 
@@ -128,8 +128,6 @@ func (r *ParamsetRegistry) Get(iface hmtypes.WireInterfaceID, channelAddress str
 // GetChannelParamsetDescriptions returns all paramsets stored for a specific
 // channel, keyed by ParamsetKey. Returns an empty map when the channel is
 // unknown on the given interface.
-//
-// get_channel_paramset_descriptions().
 func (r *ParamsetRegistry) GetChannelParamsetDescriptions(iface hmtypes.WireInterfaceID, channelAddress string) map[hmenum.ParamsetKey]hmproto.Paramset {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -144,8 +142,6 @@ func (r *ParamsetRegistry) GetChannelParamsetDescriptions(iface hmtypes.WireInte
 
 // GetParameterData returns the descriptor for a single parameter on a specific
 // channel + paramset. ok is false when any part of the path is absent.
-//
-// get_parameter_data().
 func (r *ParamsetRegistry) GetParameterData(iface hmtypes.WireInterfaceID, channelAddress string, psKey hmenum.ParamsetKey, parameter string) (hmproto.ParameterData, bool) {
 	ps, ok := r.Get(iface, channelAddress, psKey)
 	if !ok {
@@ -156,9 +152,7 @@ func (r *ParamsetRegistry) GetParameterData(iface hmtypes.WireInterfaceID, chann
 }
 
 // GetParamsetKeys returns the paramset keys available for a given channel.
-// Returns an empty tuple when the channel has no stored paramsets.
-//
-// get_paramset_keys().
+// Returns nil when the channel has no stored paramsets.
 func (r *ParamsetRegistry) GetParamsetKeys(iface hmtypes.WireInterfaceID, channelAddress string) []hmenum.ParamsetKey {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -174,8 +168,6 @@ func (r *ParamsetRegistry) GetParamsetKeys(iface hmtypes.WireInterfaceID, channe
 // GetChannelAddressesByParamsetKey returns a map of ParamsetKey → channel
 // addresses that belong to deviceAddress (prefix match) and expose that
 // paramset key on the given interface.
-//
-// get_channel_addresses_by_paramset_key().
 func (r *ParamsetRegistry) GetChannelAddressesByParamsetKey(iface hmtypes.WireInterfaceID, deviceAddress string) map[hmenum.ParamsetKey][]string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -194,8 +186,6 @@ func (r *ParamsetRegistry) GetChannelAddressesByParamsetKey(iface hmtypes.WireIn
 }
 
 // HasInterfaceID reports whether any paramset is stored for interfaceID.
-//
-// has_interface_id().
 func (r *ParamsetRegistry) HasInterfaceID(iface hmtypes.WireInterfaceID) bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -209,8 +199,6 @@ func (r *ParamsetRegistry) HasInterfaceID(iface hmtypes.WireInterfaceID) bool {
 
 // HasParameter reports whether parameter is declared on a specific channel +
 // paramset. Returns false for any missing part of the path.
-//
-// has_parameter().
 func (r *ParamsetRegistry) HasParameter(iface hmtypes.WireInterfaceID, channelAddress string, psKey hmenum.ParamsetKey, parameter string) bool {
 	_, ok := r.GetParameterData(iface, channelAddress, psKey, parameter)
 	return ok

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package observability
 
@@ -66,3 +66,10 @@ type discardWriter struct{}
 
 func newDiscardWriter() *discardWriter             { return &discardWriter{} }
 func (*discardWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func TestSpanStringShortTraceID(t *testing.T) {
+	t.Parallel()
+	if got := (&Span{Name: "s", TraceID: "abc"}).String(); !strings.Contains(got, "trace=abc ") {
+		t.Errorf("String() = %q", got)
+	}
+}

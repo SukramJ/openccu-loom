@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { api, ApiError } from "$lib/api/client";
   import type { ConfigSchemaField } from "$lib/api/client";

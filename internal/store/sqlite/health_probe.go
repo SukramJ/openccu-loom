@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -18,14 +18,11 @@ const StoreComponentName = "sqlite"
 
 // DefaultProbeInterval is the cadence at which the probe pings the
 // database. 30 s sits comfortably under the tracker's default
-// [health.DefaultStaleAfter] (90 s) — two missed probes already
-// downgrade the store to UNKNOWN.
+// [health.DefaultStaleAfter] (90 s): the store turns UNKNOWN once three
+// samples in a row are missing.
 const DefaultProbeInterval = 30 * time.Second
 
-// Latency thresholds applied to the `SELECT 1` round-trip. The
-// healthy budget mirrors the §13.2 spec ("response p99 under
-// 100 ms"); 500 ms is the established degraded boundary used by the
-// daemon's REST-side budget warnings.
+// Latency thresholds applied to the `SELECT 1` round-trip.
 //
 // Declared as vars (not consts) so a test can shrink them temporarily and
 // force the elevated/slow branches deterministically, without depending on

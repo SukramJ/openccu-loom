@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
@@ -65,8 +65,8 @@ func TestParameterStatusPairRoundTrip(t *testing.T) {
 	}
 }
 
-// TestParameterIsOptional verifies the M14 optional-parameter set.
-// used in _allows_none_value (data_point.py:1309).
+// TestParameterIsOptional verifies the set of parameters a device may
+// report without a value.
 func TestParameterIsOptional(t *testing.T) {
 	t.Parallel()
 	optional := []Parameter{

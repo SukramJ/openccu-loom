@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import type { UISchemaParameter } from "$lib/api/types";
 import { t } from "$lib/i18n";
 
@@ -10,7 +13,8 @@ import { t } from "$lib/i18n";
  *
  * Port of:
  *   homematicip-local-frontend/packages/config-panel/src/components/
- *     config-form.ts :: _detectDstGroups / _renderDstGroup
+ *     config-form.ts :: _detectDstGroups, _formatMinutesAsTime and the
+ *     time conversion inside _renderDstGroup
  */
 
 export type DstGroupName = "start" | "end";

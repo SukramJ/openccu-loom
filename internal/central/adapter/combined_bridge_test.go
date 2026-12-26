@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -31,7 +31,7 @@ func (f *fakeCombinedDP) Emit(old, next any) {
 }
 
 // TestBridgeCombinedDataPointPublishesValueChangedEvent pins the
-// PR-9 contract: every emission from a combined DP yields exactly
+// contract that every emission from a combined DP yields exactly
 // one DataPointValueChangedEvent on the bus, with the channel /
 // parameter / interface coordinates the caller supplied.
 func TestBridgeCombinedDataPointPublishesValueChangedEvent(t *testing.T) {

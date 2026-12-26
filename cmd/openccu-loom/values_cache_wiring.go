@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -13,10 +13,10 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
-// wireValuesCacheStore opens the shared SQLite DB and returns the
-// persistent VALUES cache. Returns nil when the DB cannot be opened
-// — the device pipeline then degrades to a cache-less mode where
-// every cold boot starts with all DPs unobserved until the live
+// wireValuesCacheStore opens its own handle on the shared SQLite file and
+// returns the persistent VALUES cache. Returns nil when the DB cannot be
+// opened — the device pipeline then degrades to a cache-less mode where every
+// cold boot starts with all DPs unobserved until the live
 // fetch_all_device_data round populates them.
 func wireValuesCacheStore(cfg *config.Config, logger *slog.Logger) *sqlite.ValuesCacheStore {
 	if cfg == nil {

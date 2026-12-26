@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package discovery holds cross-cutting helpers shared by the LAN-discovery
 // surfaces (SSDP/UPnP, mDNS). HostSuggester turns the raw address SSDP reports

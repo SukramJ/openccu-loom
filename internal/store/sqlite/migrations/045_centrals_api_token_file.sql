@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- An openccu-lite central may read its API token from a file per request
 -- (occulited mints an add-on's token anew at every start; a container may

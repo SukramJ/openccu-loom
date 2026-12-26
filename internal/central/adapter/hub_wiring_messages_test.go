@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // hub_wiring_messages_test.go covers messageDisplayName and the DisplayName
 // population in loadAlarmMessages / loadServiceMessages.

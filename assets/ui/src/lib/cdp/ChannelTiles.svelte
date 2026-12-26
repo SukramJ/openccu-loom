@@ -1,7 +1,10 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   ChannelTiles — the flat CDP-tile + AutoTile-fallback grid of one
   device, kept apart from CdpTilesPanel so the dispatch logic stays in
-  one place. See ADR 0016 and docs/ui/auto-tile-concept.md.
+  one place. See ADR 0016 and
+  notes/concepts/ui/auto-tile-concept.md.
 
   Pure presentational component: the caller owns fetching `cdps`
   (`api.listCustomDataPoints`) plus loading/error/empty handling —
@@ -40,7 +43,7 @@
     ),
   );
 
-  // AutoTile coverage (docs/ui/auto-tile-concept.md). Each orphan
+  // AutoTile coverage (notes/concepts/ui/auto-tile-concept.md). Each orphan
   // channel that ships at least one DP renders as its own AutoTile —
   // peers like HmIP-SMO230's four motion channels and HmIP-STE2-PCB's
   // three temperature sensors all deserve equal tiles.

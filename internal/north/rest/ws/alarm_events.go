@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -67,7 +67,7 @@ type AlarmReadinessChangedPayload struct {
 	Readiness map[string]hmapi.AlarmModeReadiness `json:"readiness"`
 }
 
-// AlarmTriggeredPayload is the broadcast payload for an zone entering
+// AlarmTriggeredPayload is the broadcast payload for a zone entering
 // triggered (alarm.triggered).
 type AlarmTriggeredPayload struct {
 	ZoneID     string `json:"zone_id"`

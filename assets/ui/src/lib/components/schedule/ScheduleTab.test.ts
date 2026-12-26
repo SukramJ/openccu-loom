@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, screen, waitFor, fireEvent } from "@testing-library/svelte";
@@ -152,6 +155,30 @@ describe("ScheduleTab — a device with two schedules", () => {
       expect(mockGetSchedule).toHaveBeenCalledWith(address, 8);
       expect(document.body.getAttribute("data-rendered")).toBe("climate");
     });
+  });
+
+  it("ignores the answer of the tab that was left", async () => {
+    let answerFirst: (s: unknown) => void = () => {};
+    mockGetSchedule.mockImplementation((_addr: string, no: number) =>
+      no === 7
+        ? new Promise((resolve) => (answerFirst = resolve))
+        : Promise.resolve({
+            channel: { address: `${address}:8`, number: 8, device_address: address },
+            kind: "climate",
+          }),
+    );
+    render(ScheduleTab, { props: { address } });
+    await waitFor(() => expect(mockGetSchedule).toHaveBeenCalledWith(address, 7));
+    await fireEvent.click(screen.getByText("schedule.kind.climate"));
+    await waitFor(() => expect(document.body.getAttribute("data-rendered")).toBe("climate"));
+
+    answerFirst({
+      channel: { address: `${address}:7`, number: 7, device_address: address },
+      kind: "simple",
+      simple_entries: [],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.body.getAttribute("data-rendered")).toBe("climate");
   });
 
   it("falls back to the device-level schedule when the list cannot be read", async () => {

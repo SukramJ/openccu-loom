@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // model_rules_test.go covers the ChannelParamsetRules and ModelRules data
 // structures, the HiddenParameters / IgnoreParametersByDeviceLower /
 // RelevantMasterParamsetsByDevice accessor functions, Registry.ParameterIsHidden,
-// Registry.ShouldSkipParameter, ParameterIsHiddenConst, ModelValidator mutators
-// (UnIgnoreModel, InvalidatePrefixCache), ParameterDecider.IsRelevantMasterParameter
-// and InvalidatePrefixCache, Registry.LoadUnIgnore and InvalidatePrefixCache, and
-// nil-safety guards for Apply* helpers.
+// ParameterIsHiddenConst, ModelValidator.UnIgnoreModel,
+// IsRelevantMasterParameter, Registry.LoadUnIgnore, and nil-safety guards for Apply* helpers.
 
 package visibility
 
@@ -69,44 +67,6 @@ func TestRegistryParameterIsHiddenKnownVisible(t *testing.T) {
 	// SET_TEMPERATURE is NOT in hiddenParameters.
 	if r.ParameterIsHidden(hmenum.ParameterSetTemperature) {
 		t.Error("ParameterIsHidden(SET_TEMPERATURE) must return false")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Registry.ShouldSkipParameter
-// ---------------------------------------------------------------------------
-
-func TestRegistryShouldSkipParameterIgnoredValues(t *testing.T) {
-	t.Parallel()
-	r := NewRegistry()
-	// AES_KEY is in IGNORED_PARAMETERS; should be skipped for VALUES.
-	got := r.ShouldSkipParameter("HM-CC-RT-DN", "CLIMATECONTROL_RT_TRANSCEIVER",
-		channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.Parameter("AES_KEY"))
-	if !got {
-		t.Error("ShouldSkipParameter must return true for AES_KEY in VALUES paramset")
-	}
-}
-
-func TestRegistryShouldSkipParameterAllowed(t *testing.T) {
-	t.Parallel()
-	r := NewRegistry()
-	// SET_TEMPERATURE is a normal, non-ignored VALUES parameter.
-	got := r.ShouldSkipParameter("HM-CC-RT-DN", "CLIMATECONTROL_RT_TRANSCEIVER",
-		1, hmenum.ParamsetKeyValues, hmenum.ParameterSetTemperature)
-	if got {
-		t.Error("ShouldSkipParameter must return false for SET_TEMPERATURE (normal parameter)")
-	}
-}
-
-func TestRegistryShouldSkipParameterIgnoredModel(t *testing.T) {
-	t.Parallel()
-	r := NewRegistry()
-	// Register an ignored model so any parameter for it returns true.
-	r.Model().IgnoreModel("FAKE-DEVICE")
-	got := r.ShouldSkipParameter("FAKE-DEVICE", "ANY_CHANNEL",
-		0, hmenum.ParamsetKeyValues, hmenum.ParameterSetTemperature)
-	if !got {
-		t.Error("ShouldSkipParameter must return true for an ignored model")
 	}
 }
 
@@ -191,7 +151,7 @@ func TestIgnoreParametersByDeviceLowerContainsKnown(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ModelValidator — UnIgnoreModel, InvalidatePrefixCache
+// ModelValidator — UnIgnoreModel
 // ---------------------------------------------------------------------------
 
 func TestModelValidatorUnIgnoreModel(t *testing.T) {
@@ -207,18 +167,8 @@ func TestModelValidatorUnIgnoreModel(t *testing.T) {
 	}
 }
 
-func TestModelValidatorInvalidatePrefixCacheIsNoop(t *testing.T) {
-	t.Parallel()
-	v := NewModelValidator()
-	// Must not panic; result is unchanged.
-	v.InvalidatePrefixCache()
-	if v.IsModelIgnored("any-model") {
-		t.Error("fresh validator must not have any ignored models")
-	}
-}
-
 // ---------------------------------------------------------------------------
-// ParameterDecider — IsRelevantMasterParameter, InvalidatePrefixCache
+// IsRelevantMasterParameter
 // ---------------------------------------------------------------------------
 
 func TestParameterDeciderIsRelevantMasterParameter(t *testing.T) {
@@ -229,21 +179,8 @@ func TestParameterDeciderIsRelevantMasterParameter(t *testing.T) {
 	}
 }
 
-func TestParameterDeciderInvalidatePrefixCacheIsNoop(t *testing.T) {
-	t.Parallel()
-	d := NewParameterDecider(nil)
-	// Warm cache.
-	_ = d.IsParameterIgnored("HmIP-STH", "CLIMATECONTROL_RT_TRANSCEIVER", channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterLevel)
-	before := d.Len()
-	// No-op call must not panic or change cache.
-	d.InvalidatePrefixCache()
-	if d.Len() != before {
-		t.Errorf("InvalidatePrefixCache changed cache len from %d to %d", before, d.Len())
-	}
-}
-
 // ---------------------------------------------------------------------------
-// Registry — LoadUnIgnore, InvalidatePrefixCache
+// Registry — LoadUnIgnore
 // ---------------------------------------------------------------------------
 
 func TestRegistryLoadUnIgnoreEmptyReader(t *testing.T) {
@@ -252,18 +189,6 @@ func TestRegistryLoadUnIgnoreEmptyReader(t *testing.T) {
 	// empty reader should load empty set without error.
 	if err := reg.LoadUnIgnore(strings.NewReader("")); err != nil {
 		t.Fatalf("LoadUnIgnore(empty) returned error: %v", err)
-	}
-}
-
-func TestRegistryInvalidatePrefixCacheIsNoop(t *testing.T) {
-	t.Parallel()
-	reg := NewRegistry()
-	// Warm the decider cache.
-	_ = reg.IsAllowed("HmIP-STH", "CLIMATECONTROL_RT_TRANSCEIVER", hmenum.ParamsetKeyValues, hmenum.ParameterLevel)
-	before := reg.Len()
-	reg.InvalidatePrefixCache()
-	if reg.Len() != before {
-		t.Errorf("InvalidatePrefixCache changed cache len from %d to %d", before, reg.Len())
 	}
 }
 

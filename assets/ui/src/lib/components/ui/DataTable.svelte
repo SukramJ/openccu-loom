@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts" generics="Row">
   import { host } from "$lib/host/host";
   import type { Snippet } from "svelte";

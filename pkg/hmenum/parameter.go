@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
@@ -289,7 +289,7 @@ var DeviceChannel0Parameters = map[Parameter]struct{}{
 // tracking: the bulk device-data fetch does not always include them, so
 // without an explicit load the daemon would report "reachable" until the
 // first push event ever arrives.
-// loom:reachable:reason="ranged over in production at internal/central/adapter/relevant_init.go:41 and internal/central/adapter/unobserved_sweep.go:103, the two paths that fetch channel-0 init values at boot and on the unobserved sweep; a package-level slice, which the analyzer counts as reachable only through a function of its own package"
+// loom:reachable:reason="ranged over in production by seedRelevantInitParameters and UnobservedSweep.sweepDevice in internal/central/adapter, the two paths that fetch channel-0 init values at boot and on the unobserved sweep; a package-level slice, which the analyzer counts as reachable only through a function of its own package"
 var RelevantInitParameters = []Parameter{
 	ParameterConfigPending,
 	ParameterStickyUnreach,
@@ -308,8 +308,7 @@ func (p Parameter) IsDeviceLevel() bool {
 // What reads it: the wire side. [Parameter.IsStatusPair] and
 // [Parameter.BasePair] recover the base name from an incoming
 // "<X>_STATUS" event so the value is routed to the base data point's
-// *status* (its quality/validity), deliberately never to its value —
-// which is the opposite of what an earlier comment here claimed. No
+// *status* (its quality/validity), deliberately never to its value. No
 // code counts optimistic-update confirmations from a status event.
 //
 // [Parameter.StatusPair] spells the same grammar in the forward
@@ -353,8 +352,8 @@ func (p Parameter) BasePair() (Parameter, bool) {
 	return Parameter(s[:len(s)-len(statusParameterSuffix)]), true
 }
 
-// hasStatusSuffix reports whether s ends in "_STATUS". Inlined to avoid
-// pulling `strings` into pkg/hmenum just for this check.
+// hasStatusSuffix reports whether s ends in "_STATUS" and has a base name in
+// front of it; the bare suffix does not count.
 func hasStatusSuffix(s string) bool {
 	const suf = statusParameterSuffix
 	return len(s) > len(suf) && s[len(s)-len(suf):] == suf
@@ -364,9 +363,8 @@ func hasStatusSuffix(s string) bool {
 // point may legitimately never carry a value for.
 //
 // Consumers use [Parameter.IsOptional] to decide whether an unobserved
-// data point still counts as valid. That is the only thing the flag
-// does today; the older "the CCU sends an empty string for LEVEL_2"
-// rationale described a wire surface the firmware does not have —
+// data point still counts as valid; the flag does nothing else. It does not
+// describe an empty value on the wire, which BidCos-RF does not have:
 // getValue on a non-readable parameter faults outright
 // (../OpenCCU-Base/src/rfd/RFChannel.cpp:141-144) and getParamset skips
 // non-readable parameters rather than emitting a placeholder
@@ -380,10 +378,10 @@ func hasStatusSuffix(s string) bool {
 // DURATION_UNIT, EFFECT, RAMP_TIME_UNIT and RAMP_TIME_TO_OFF_UNIT
 // declare WRITE only in every occurrence, and ON_TIME and RAMP_TIME in
 // all but two each. It does not answer it for the rest — LEVEL_2,
-// COLOR, COLOR_TEMPERATURE, HUE, SATURATION, INHIBIT and
-// PARTY_TEMPERATURE declare READ everywhere they occur, so for those
-// this list is carrying knowledge the descriptor does not hold.
-// INSTALL_TEST is mixed (124 READ declarations against 35 without).
+// COLOR, COLOR_TEMPERATURE, HUE, SATURATION and PARTY_TEMPERATURE
+// declare READ everywhere they occur and INHIBIT in all but one place, so
+// for those this list is carrying knowledge the descriptor does not hold.
+// INSTALL_TEST is mixed: most occurrences lack READ, a minority declare it.
 // ON_TIME_UNIT occurs in no captured descriptor at all: unverified
 // whether any shipping firmware still declares it.
 //
@@ -428,8 +426,7 @@ func (p Parameter) IsOptional() bool {
 // value carries no information worth a boot-time read: diagnostics that
 // the next event delivers anyway.
 //
-// It is NOT a radio-cost list, whatever [Parameter.IgnoreOnInitialLoad]
-// used to claim. See that comment for the measurement.
+// It is not a radio-cost list; see [Parameter.IgnoreOnInitialLoad].
 var ignoreOnInitialLoadExact = map[Parameter]struct{}{
 	ParameterDutyCycle:        {},
 	ParameterDutycycle:        {},
@@ -441,32 +438,26 @@ var ignoreOnInitialLoadExact = map[Parameter]struct{}{
 // IgnoreOnInitialLoad reports whether fetching this parameter during the
 // initial device load should be skipped.
 //
-// The rationale it used to carry — "wakes battery-powered devices and may
-// exceed duty-cycle limits" — is false for every member of its own set,
-// and saying so here matters more than the members do, because the
-// sentence is what a future reader would extend the set from. On BidCos
-// a getValue only builds a radio frame when the parameter's <physical>
-// declares a <get request=…> child; without one, GetData short-circuits
-// to the local store (../OpenCCU-Base/src/rfd/RFPhysicalDataInterfaceCommand.cpp:151-155).
-// Across the 142 shipped rftypes + hs485types device descriptions not
-// one occurrence of DUTYCYCLE, LOWBAT, RSSI_*, ERROR_* or *_ERROR
-// carries a <get> — while 255 <physical> elements elsewhere in the same
-// corpus do, so the discriminating case exists and simply is not these.
-// And even a get-capable parameter on a sleeping device is queued for
-// the next wakeup rather than transmitted (:168-172), so a getValue
-// cannot wake a BidCos device at all.
+// The reason is not radio cost: on BidCos a getValue only builds a radio
+// frame when the parameter's <physical> element declares a <get request=…>
+// child. Without one the interface process answers from its local store
+// (../OpenCCU-Base/src/rfd/RFPhysicalDataInterfaceCommand.cpp:151-155), and no
+// DUTYCYCLE, LOWBAT, OPERATING_VOLTAGE, RSSI_*, ERROR_* or *_ERROR parameter
+// of the shipped device descriptions
+// (../OpenCCU-Base/src/devicetypes/rftypes, hs485types) has one, while
+// several hundred other parameters do. For a sleeping device even such a
+// parameter is queued until the next wakeup instead of being transmitted
+// (:168-172), so a getValue does not wake a BidCos device.
 //
-// What the set is good for is the weaker claim above: these values are
-// diagnostics, delivered by event soon enough that reading them at boot
-// buys nothing.
+// What the set rests on is weaker: these values are diagnostics, delivered by
+// event soon enough that reading them at boot buys nothing.
 //
-// The parameters a getValue genuinely does put on air are on the other
-// transport and are absent here: the HmIP server answers getValue for every
-// key from its server-side device model except INSTALL_TEST and
-// CURRENT_ILLUMINATION, which ask the device and block for the answer.
-// Whether they belong in this set is unverified: no production code
-// reads this predicate today, so there is no boot path whose behaviour
-// would settle it. Wiring one is what would.
+// HmIP is different: a getValue there is expected to be answered by the HmIP
+// server itself, except for INSTALL_TEST and CURRENT_ILLUMINATION, which ask
+// the device and wait for the answer. That is unverified here — no recorded
+// exchange shows it — and neither parameter is in the set. The generic data
+// point stores the result and exposes it, but nothing in production reads it,
+// so no boot path skips a parameter because of it.
 //
 // Matches when: 1. the parameter is an exact member of
 // ignoreOnInitialLoadExact. 2. the parameter name starts with `"ERROR_"` or

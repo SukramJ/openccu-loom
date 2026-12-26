@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -205,5 +205,25 @@ describe("LinkWizard — anchored", () => {
     await fireEvent.click(await waitFor(() => screen.getByText("links.add.create")));
     await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("links.wizard.create_failed", "nope"));
     expect(location.hash).toBe("");
+  });
+});
+
+describe("LinkWizard — moving on to another anchor", () => {
+  it("drops the channel of the anchor that was left", async () => {
+    let answerKey: (d: unknown) => void = () => {};
+    mockGetDevice.mockImplementation((addr: string) =>
+      addr === "KEY"
+        ? new Promise((resolve) => (answerKey = resolve))
+        : Promise.resolve(LAMP_DETAIL),
+    );
+    mockLinkable.mockResolvedValue([]);
+    const { rerender } = mount("sender=KEY%3A1");
+    await rerender({ query: "receiver=LAMP%3A4", locale: "en" });
+    await waitFor(() => expect(screen.getByText("Licht Küche")).toBeTruthy());
+
+    answerKey(KEY_DETAIL);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByText("Taste oben")).toBeNull();
+    expect(screen.getByText("Licht Küche")).toBeTruthy();
   });
 });

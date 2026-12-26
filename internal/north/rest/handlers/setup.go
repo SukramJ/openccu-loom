@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
+	"github.com/SukramJ/openccu-loom/internal/pairing"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
@@ -35,7 +36,7 @@ type SetupService struct {
 	Sections *sqlite.ConfigSectionStore
 	// Required reports first-run state: true only when there is no way to
 	// authenticate yet (no local admin, no YAML user, no CCU-delegated login,
-	// no OIDC) AND the operator has not closed the surface. Mirrors the
+	// no OIDC) AND the operator has not closed the surface. It is the
 	// daemon's firstRunNeedsSetup probe. When false the finalize endpoint is
 	// closed so nobody can register a second admin.
 	Required func(context.Context) bool
@@ -131,7 +132,7 @@ func (c *setupCCU) centralConfig() *config.CentralConfig {
 	}
 }
 
-// minSetupPasswordLen mirrors the wizard's prior server-rendered validation.
+// minSetupPasswordLen is the least length of the first admin password.
 const minSetupPasswordLen = 8
 
 // SetupStatus reports whether first-run onboarding is still required. The SPA
@@ -243,15 +244,21 @@ func setupRequired(ctx context.Context, s *SetupService) bool {
 	return s.Required(ctx)
 }
 
-// validateSetup mirrors the prior wizard's per-step validation. Returns an
+// validateSetup checks the payload of the setup wizard. It returns an
 // empty string when the payload is valid, otherwise a human-readable reason.
 func validateSetup(req *setupRequest) string {
 	req.Admin.Username = strings.TrimSpace(req.Admin.Username)
 	if req.Admin.Username == "" {
 		return "admin.username must not be empty"
 	}
+	if reservedUsername(req.Admin.Username) {
+		return "admin.username must not start with '" + pairing.SubjectPrefix + "'"
+	}
 	if len(req.Admin.Password) < minSetupPasswordLen {
 		return "admin.password must be at least 8 characters"
+	}
+	if auth.IsPasswordHash(req.Admin.Password) {
+		return "admin.password must not be a password hash"
 	}
 	if req.Locale.Locale != "de" && req.Locale.Locale != "en" {
 		return "locale.locale must be one of: de, en"

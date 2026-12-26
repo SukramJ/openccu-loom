@@ -1,28 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // Scenario-fixture recorder. Walks every *.json scenario in this
 // directory, identifies the bridge.expect_tx steps that ship
 // ReportData, and emits a matter.js-canonical sidecar
 // `<scenario>__matter_js_reference.json` capturing the TLV wire
-// bytes matter.js HEAD would produce for the same envelope shape.
+// bytes the checked-out ../matter.js produces for the same envelope
+// shape; its revision is recorded in `matter_js_pinned_at`.
 //
 // The sidecar pins the deterministic envelope fields the bridge
 // controls (suppressResponse, interactionModelRevision, the
-// presence/absence of attributeReports) so a later phase can extend
-// the Go harness with byte-exact envelope comparison against the
-// matter.js reference. Fields the bridge picks dynamically
+// presence/absence of attributeReports) as reference
+// data. The Go harness does not compare against the sidecars today; it
+// skips them when it loads the scenarios. Fields the bridge picks dynamically
 // (subscriptionId, message counter, fresh exchange ID) stay
 // placeholder-encoded — those bind via $variables in the scenario
-// step list and are excluded from any byte comparison.
+// step list and are not meant for a byte comparison.
 //
 // Run from any directory; the script resolves ../matter.js via its
 // own __dirname. Regen workflow:
 //
 //   make scenarios-regen-sidecars
 //
-// Phase-G scope: enumerate scenarios, emit one sidecar per scenario
-// with ≥1 ReportData step. Per-cluster AttributeData pre-encoding
-// (so inner data bytes are also pinned) is a future enhancement.
+// Scope: one sidecar per scenario with at least one ReportData step.
+// attributeReports is encoded empty, so the inner attribute data is not
+// pinned.
 
 const path = require("path");
 const fs = require("fs");

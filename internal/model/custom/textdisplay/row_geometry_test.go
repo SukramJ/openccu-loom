@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
+package textdisplay
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// The two declarations the HmIP-WRCD makes for the channel this profile is
+// registered on — internal/model/custom/profiles.go registers IPTextDisplay
+// for DeviceType "hmip-wrcd", channel 3, and channel :3 is where both
+// parameters live.
+//
+// Copied verbatim from the HmIP-WRCD's own captured paramset description
+// in the device-descriptor corpus checked out beside this repo, address
+// VCU4243444:3, paramset VALUES:
+//
+//	"DISPLAY_DATA_ID":     {"TYPE": "INTEGER", "MIN": 1, "MAX": 5, …}
+//	"DISPLAY_DATA_STRING": {"TYPE": "STRING",  "MIN": "", "MAX": "[0x20-0x7E]{16}", …}
+//
+// Measured, not sampled: a walk over every file in that corpus finds
+// DISPLAY_DATA_ID exactly once (MIN 1 / MAX 5) and DISPLAY_DATA_STRING
+// exactly once (MAX "[0x20-0x7E]{16}"), both on HmIP-WRCD.
+//
+// The numbers must stay WRCD-scoped: the HmIP server declares DISPLAY_DATA_ID
+// with three different ranges — (1,2), (1,5) and (0,7) — and
+// DISPLAY_DATA_STRING with four different max-value patterns, depending on
+// the device, so neither number is a fleet-wide constant.
+const (
+	wrcdDisplayDataIDMin = 1
+	wrcdDisplayDataIDMax = 5
+	// A STRING parameter's declared MAX is a constraint pattern, not a
+	// number — anything reading it numerically reads nothing.
+	wrcdDisplayDataStringMax = "[0x20-0x7E]{16}"
+)
+
+// declaredRowLength pulls the character count out of the declared
+// DISPLAY_DATA_STRING constraint pattern rather than restating it.
+func declaredRowLength(t *testing.T, pattern string) int {
+	t.Helper()
+	m := regexp.MustCompile(`\{(\d+)\}$`).FindStringSubmatch(strings.TrimSpace(pattern))
+	if m == nil {
+		t.Fatalf("DISPLAY_DATA_STRING MAX %q does not end in a {N} repetition count — the length cannot be read out of it", pattern)
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		t.Fatalf("DISPLAY_DATA_STRING MAX %q: %v", pattern, err)
+	}
+	return n
+}
+
+// TestRowGeometryMatchesTheDeviceDeclaration ties both display-geometry
+// constants to what the one device this profile serves declares.
+//
+// The row length is the one that reaches an operator: [MaxRowLength] is
+// republished into the Home Assistant discovery payload as the text field's
+// `max`, so a value above the device's own limit invites the operator to type
+// characters that cannot arrive, and [Row.Validate] lets them through to the
+// wire.
+func TestRowGeometryMatchesTheDeviceDeclaration(t *testing.T) {
+	t.Parallel()
+
+	declared := declaredRowLength(t, wrcdDisplayDataStringMax)
+	if MaxRowLength != declared {
+		t.Errorf("MaxRowLength = %d, but the HmIP-WRCD declares DISPLAY_DATA_STRING MAX %q — %d characters",
+			MaxRowLength, wrcdDisplayDataStringMax, declared)
+	}
+
+	if maxDisplayID != wrcdDisplayDataIDMax {
+		t.Errorf("maxDisplayID = %d, but the HmIP-WRCD declares DISPLAY_DATA_ID MAX %d", maxDisplayID, wrcdDisplayDataIDMax)
+	}
+
+	// A row exactly at the declared length is accepted; one character more
+	// is refused before it can reach the wire.
+	atLimit := Row{ID: wrcdDisplayDataIDMin, Text: strings.Repeat("A", declared)}
+	if err := atLimit.Validate(); err != nil {
+		t.Errorf("a %d-character row was rejected, but the device declares room for it: %v", declared, err)
+	}
+	overLimit := Row{ID: wrcdDisplayDataIDMin, Text: strings.Repeat("A", declared+1)}
+	if err := overLimit.Validate(); err == nil {
+		t.Errorf("a %d-character row passed validation, but the HmIP-WRCD declares DISPLAY_DATA_STRING MAX %q",
+			declared+1, wrcdDisplayDataStringMax)
+	}
+}

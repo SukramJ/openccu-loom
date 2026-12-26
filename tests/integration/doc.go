@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package integration hosts end-to-end tests that exercise the daemon
 // against a godevccu-based mock CCU started in-process. godevccu is a

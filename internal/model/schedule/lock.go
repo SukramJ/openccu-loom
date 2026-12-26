@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package schedule
 
@@ -42,8 +42,8 @@ var LockActionTable = map[LockAction]LockActionRaw{
 // iterates the table) continues to compile unchanged.
 var lockActionTable = LockActionTable
 
-// LockPermissionGranted and LockPermissionDenied are the canonical level
-// thresholds used by [DetectLockPermission].
+// lockPermissionThreshold is the level from which [DetectLockPermission]
+// reads a permission as granted.
 const lockPermissionThreshold = 0.5
 
 // DetectLockAction maps a (level, durBase, durFactor) wire triplet back to the

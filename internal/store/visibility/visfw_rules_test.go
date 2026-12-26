@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Firmware-grounding guards for the visibility rule tables. Each test here
 // pins a value against what the device itself declares, not against the

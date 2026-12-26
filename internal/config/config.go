@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package config
 
@@ -78,8 +78,9 @@ type InterfaceSpec struct {
 	// Operators with non-standard CCU routing — a reverse proxy in
 	// front of the CCU, say — can pin the value here. Must be an
 	// absolute path that stays on the configured host; the bare "/" is
-	// rejected because POSTing to it crashes the CCU's putParamset
-	// handler. See [InterfaceSpec.Validate].
+	// rejected: it names no interface process, and a putParamset POSTed
+	// to it is reported to crash the CCU's handler (unverified). See
+	// [InterfaceSpec.Validate].
 	RemotePath string `yaml:"remote_path,omitempty" json:"remote_path,omitempty" cfg:"expert"`
 
 	// RPCType states the transport explicitly. Accepted values: "",
@@ -255,8 +256,8 @@ type AddonUpdateConfig struct {
 	// other Enabled toggles.
 	Enabled *bool `yaml:"enabled,omitempty" json:"enabled,omitempty" cfg:"expert"`
 	// CheckInterval is the recurring release-check cadence, layered on
-	// top of the unconditional boot check and the manual check/install
-	// verbs (ADR 0057 §4). Zero means "use the compiled-in default"
+	// top of the delayed boot check and the manual check/install
+	// verbs (ADR 0057 decision 4). Zero means "use the compiled-in default"
 	// (24h, applied in [Config.applyDefaults]); disabling the periodic
 	// check is Enabled=false, not a zero interval.
 	CheckInterval time.Duration `yaml:"check_interval,omitempty" json:"check_interval,omitzero" cfg:"expert"`
@@ -326,8 +327,9 @@ type AlarmConfig struct {
 	// StopVerifySeconds bounds how long an unverified siren stop is
 	// retried before it becomes a health incident.
 	StopVerifySeconds int `yaml:"stop_verify_seconds" json:"stop_verify_seconds" cfg:"expert"`
-	// JournalRetentionDays prunes alarm-journal entries; 0 disables
-	// retention.
+	// JournalRetentionDays is the age at which alarm-journal entries are
+	// pruned. Zero selects the default of 90 days; a negative value turns
+	// the pruning off.
 	JournalRetentionDays int `yaml:"journal_retention_days" json:"journal_retention_days" cfg:"basic"`
 	// RestartLoopBreaker caps restore-driven output re-fires per
 	// incident before degradation to optical and notifications.
@@ -613,10 +615,9 @@ func (c NorthMeasurements) validate() error {
 // adapter that POSTs a signed JSON payload to an operator-configured URL on
 // datapoint, system-status and incident events. Disabled by default.
 //
-// A single endpoint is supported. Multi-endpoint fan-out is a planned
-// follow-up: it requires masking secret-class values inside list elements
-// and a stable element identity across config edits, neither of which the
-// current secret round-trip handles.
+// A single endpoint is supported. Several would need secret-class values
+// masked inside list elements and a stable element identity across config
+// edits, neither of which the secret round-trip handles.
 type NorthWebhook struct {
 	// Enabled is the feature flag. Default false; while disabled the daemon
 	// subscribes to no event bus and POSTs nothing. Changing it is
@@ -936,9 +937,11 @@ type NorthMatter struct {
 	// warning for what was only reported. Empty selects none.
 	ControllerProfile string `yaml:"controller_profile" json:"controller_profile" cfg:"expert"`
 
-	// VendorID is the bridge's IANA-assigned vendor identifier.
-	// Defaults to 0xFFF1 (the test/development vendor block) when unset
-	// — never ship that value in production.
+	// VendorID is the Matter vendor identifier the bridge reports. Vendor
+	// identifiers are allocated by the Connectivity Standards Alliance
+	// (Matter Core 1.6.1 §2.5.2). Defaults to 0xFFF1 when unset, the first
+	// of the test vendor ids 0xFFF1 to 0xFFF4 that section reserves for
+	// test and development — never ship that value in production.
 	VendorID uint16 `yaml:"vendor_id" json:"vendor_id" cfg:"expert"`
 
 	// ProductID is the vendor-assigned product identifier. Defaults
@@ -998,12 +1001,13 @@ type NorthMatter struct {
 	CASE NorthMatterCASE `yaml:"case" json:"case" cfg:"expert"`
 
 	// Attestation configures the bridge's Device Attestation surface
-	// (DAC + PAI + CD bytes + DAC private key). When all four paths
-	// resolve, the bridge's OperationalCredentials cluster
-	// (go-fabric cluster/core) presents the production material to
-	// commissioners; otherwise the node facade builds the CSA test
-	// chain for the configured vendor and product, which the
-	// ecosystems and chip-tool accept as a test device.
+	// (DAC + PAI + CD bytes + DAC private key). When the chain the four
+	// paths name loads, the bridge's OperationalCredentials cluster
+	// (go-fabric cluster/core) presents it to commissioners. With all
+	// four empty the node facade builds the CSA test chain for the
+	// configured vendor and product, which the ecosystems and chip-tool
+	// accept as a test device. A named chain that does not load closes
+	// new commissioning; see [NorthMatterAttestation].
 	Attestation NorthMatterAttestation `yaml:"attestation" json:"attestation" cfg:"expert"`
 
 	// DevRotateUniqueIDs mixes a per-boot 16-byte random salt into
@@ -1013,8 +1017,8 @@ type NorthMatter struct {
 	// installations rely on a stable identity per (bridge, endpoint)
 	// to recognise accessories after a daemon restart. Setting this
 	// to true rotates the identity at every boot, which is useful for
-	// the chip-tool brief's T11 test (asserts UID changes across
-	// restarts) and for the dev-mode "force-fresh-pair" workflow
+	// a controller test that asserts the UID changes across
+	// restarts, and for the dev-mode "force-fresh-pair" workflow
 	// after an Apple HMHome cache corruption. Toggling this in
 	// production breaks accessory recognition; users must re-link
 	// every device in the Home app after each daemon restart.
@@ -1117,17 +1121,19 @@ type NorthMatterAttestation struct {
 // on the device's setup-code label or QR sheet; never check them
 // into source control.
 type NorthMatterCommissioning struct {
-	// Passcode is the 27-bit Matter setup code (Spec §5.1.6.4),
-	// between 00000001 and 99999998. Leave 0 to disable PASE.
+	// Passcode is the 27-bit Matter setup code (Matter Core 1.6.1
+	// §5.1.1.6), between 00000001 and 99999998. With 0 the daemon runs
+	// on a random passcode nobody is shown and refuses the window on
+	// configured credentials; the ephemeral window works without one.
 	//
 	// The range is enforced — together with the trivially-guessable
-	// codes the spec forbids — by validateMatter, which asks
+	// codes the spec forbids (§5.1.7.1) — by validateMatter, which asks
 	// go-fabric's secure/setup.IsValidSetupPIN so the config tier and
 	// the PASE builder accept exactly the same set.
 	Passcode uint32 `yaml:"passcode" json:"passcode" cfg:"secret"`
 
 	// Iterations is the PBKDF2 iteration count (1000..100000 per
-	// Spec §3.10). Defaults to 1000 when 0.
+	// Matter Core 1.6.1 §3.9). Defaults to 1000 when 0.
 	Iterations int `yaml:"iterations" json:"iterations" cfg:"expert"`
 
 	// ConcurrentPairings is accepted for compatibility and has no
@@ -1310,15 +1316,15 @@ type NorthREST struct {
 	// daemon loads it at boot and, when [OpenAPIValidate] is true,
 	// installs the [middleware.OpenAPIValidator] in the REST
 	// chain. Empty falls back to `assets/openapi.yaml` resolved
-	// against the daemon's working directory; missing files are tolerated (validator simply not
-	// installed) so dev iterations on the spec do not block the
-	// daemon.
+	// against the daemon's working directory; a missing file is
+	// tolerated (the validator is not installed), so work on the spec
+	// does not block the daemon.
 	OpenAPISpecPath string `yaml:"openapi_spec_path" json:"openapi_spec_path" cfg:"expert"`
 	// OpenAPIValidate toggles request validation against the spec.
 	// Pointer-bool with three states:
 	//   - nil   → unset in YAML → defaults to TRUE (validation on).
-	//             Documented MVP endpoints are covered by the spec
-	//             (enforced by `TestOpenAPIDeclaresMVPEndpoints`),
+	//             The spec declares the endpoints
+	//             `TestOpenAPIDeclaresMVPEndpoints` lists,
 	//             so production should leave this unset.
 	//   - true  → explicit on (same as nil).
 	//   - false → explicit opt-out; useful during a spec migration
@@ -1368,8 +1374,8 @@ type NorthRESTWS struct {
 	// subscribe-with-since replays (ADR-0022). Default 1024 events;
 	// 0 is rewritten to 1024 at load, so the buffer cannot be
 	// disabled. Operators with high-event-rate deployments can
-	// raise this; the buffer is a fixed Go slice so RAM cost is
-	// roughly capacity × ~200 B per event.
+	// raise this; the memory cost grows with the capacity and the size
+	// of the buffered events.
 	ReplayCapacity int `yaml:"replay_capacity" json:"replay_capacity" cfg:"expert"`
 }
 
@@ -1386,9 +1392,9 @@ type NorthRESTRateLimit struct {
 	// RequestsPerSecond is the steady-state token-refill rate per
 	// identity. Defaults to 10 when zero.
 	RequestsPerSecond float64 `yaml:"requests_per_second" json:"requests_per_second" cfg:"expert"`
-	// Burst is the bucket size (max concurrent requests per
-	// identity before the limiter starts gating). Defaults to 30
-	// when zero.
+	// Burst is the token-bucket size: how many requests one identity
+	// can send in a row after a pause before the refill rate gates it.
+	// Defaults to 30 when zero.
 	Burst int `yaml:"burst" json:"burst" cfg:"expert"`
 }
 
@@ -1899,9 +1905,10 @@ type HAIngressConfig struct {
 	Enabled *bool `yaml:"enabled,omitempty" json:"enabled,omitempty" cfg:"basic"`
 	// TrustedProxyCIDR is the network the Ingress request must originate from
 	// (the request's real RemoteAddr). Empty uses the HA Supervisor default
-	// (172.30.32.0/23), which is applied — and spelled out a second time — as
-	// defaultSupervisorCIDR in the composition root's ingress auth wiring,
-	// the only consumer; a reader changing one has to change that one too.
+	// (172.30.32.0/23), which the composition root applies as
+	// defaultSupervisorCIDR, declared in its ingress auth wiring and used by
+	// the node host check as well; a change to the value here has to be made
+	// there too.
 	// Only the loopback / this CIDR are ever trusted.
 	TrustedProxyCIDR string `yaml:"trusted_proxy_cidr" json:"trusted_proxy_cidr" cfg:"expert"`
 	// Role is the Loom role granted to a trusted Ingress request: "admin"
@@ -2094,8 +2101,8 @@ type CentralBehavior struct {
 	// SysvarValueChange (default false) lets the CCU push system variable
 	// values through its ValueChange long polling as they change, between
 	// the periodic refreshes, which keep running. The methods arrived with
-	// OpenCCU-Base 29a8db15 and are in no firmware release yet; a CCU without
-	// them stays on the periodic refresh. ADR 0095.
+	// OpenCCU-Base 29a8db15 (tag 3.89.15 onwards); a CCU without them stays on
+	// the periodic refresh. ADR 0095.
 	SysvarValueChange *bool `yaml:"sysvar_value_change,omitempty" json:"sysvar_value_change,omitempty" cfg:"expert"`
 
 	// IncludeInternalSysvars (default true) / IncludeInternalPrograms
@@ -2248,7 +2255,7 @@ func Load(path string) (*Config, error) {
 	if path == "" {
 		return nil, ErrNoConfig
 	}
-	buf, err := os.ReadFile(path) //nolint:gosec // path comes from operator-supplied CLI arg; see #20
+	buf, err := os.ReadFile(path) //nolint:gosec // path comes from operator-supplied CLI arg
 	if err != nil {
 		return nil, fmt.Errorf("config: read %s: %w", path, err)
 	}
@@ -2301,7 +2308,7 @@ func rejectRemovedKeys(buf []byte) error {
 		"exclude and disabled_centrals to north.measurements and delete the block", ErrRemovedKey)
 }
 
-// Default returns a Config populated with MVP-safe defaults.
+// Default returns a Config populated with the compiled-in defaults.
 func Default() *Config {
 	cfg := &Config{}
 	cfg.applyDefaults()
@@ -2469,7 +2476,9 @@ func (c *Config) applyDefaults() {
 }
 
 // ApplyDefaults fills any still-unset field with its compiled-in default.
-// It is idempotent — every field is guarded by a zero-value check — so it
+// It is idempotent — a field is filled only while it holds its zero value,
+// and the few normalisations (a trimmed topic base, corrected MQTT planes,
+// the MCP path) give the same result a second time — so it
 // is safe to call again after a config-store overlay has merged a partial
 // section on top of an already-defaulted config. The config-store path
 // relies on this: a stored section that omits a field (e.g. north.mqtt
@@ -2490,9 +2499,8 @@ func (n *NorthREST) CSRFIsEnabled() bool {
 // Each cycle costs the CCU a JSON-RPC call plus a ReGa script run, and the
 // ReGa interpreter is single-threaded: a cadence short enough for cycles to
 // overlap starves the CCU's own automations rather than delivering fresher
-// data. Three seconds matches the tightest interval a comparable gateway
-// polls at, and leaves the compiled-in 30 s default an order of magnitude
-// of room.
+// data. Three seconds is this daemon's own choice; it leaves the compiled-in
+// 30 s default an order of magnitude of room.
 //
 // Zero is not a violation — it selects the compiled-in default.
 const MinHubScanInterval = 3 * time.Second
@@ -3160,9 +3168,9 @@ func (m NorthMQTT) ValidateForSave() error {
 //     not both, and a loadable absolute CA bundle.
 //
 // Optional but range-checked:
-//   - mqtt.topic_base — must be non-empty (filled by applyDefaults so
-//     this is only reachable if someone sets it to an explicit empty
-//     string in YAML).
+//   - mqtt.topic_base — must be non-empty. applyDefaults fills an empty
+//     one, an explicit empty string in YAML included, so this is reachable
+//     only for a value that was emptied after the defaults ran.
 //
 // Username/password are intentionally not required: anonymous brokers
 // are common in development environments. When both are supplied the

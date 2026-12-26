@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -12,12 +12,10 @@ import (
 )
 
 // DefaultUnobservedSweepInterval is the cadence at which
-// [StartUnobservedSweepLoop] re-runs the bootstrap-style LoadValue
-// retry across every device in the central. 5 minutes mirrors
-// scaled up by 60× because openccu-loom has a permanent push channel
-// and only needs a slow safety net for stragglers (event DPs that
-// have not fired since the last CCU restart, RELEVANT_INIT
-// parameters that fetch_all_device_data omitted).
+// [StartUnobservedSweepLoop] retries the values that are still missing. Five
+// minutes is enough because every interface pushes its events: the loop is
+// only a slow safety net for stragglers (event DPs that have not fired since
+// the last CCU restart, values that fetch_all_device_data omitted).
 const DefaultUnobservedSweepInterval = 5 * time.Minute
 
 // StartUnobservedSweepLoop runs an [UnobservedSweep] in a dedicated
@@ -26,22 +24,18 @@ const DefaultUnobservedSweepInterval = 5 * time.Minute
 // for the in-flight tick to complete before returning so the caller
 // can rely on the goroutine being fully drained.
 //
-// The sweep walks every central in the registry and triggers
-// [device.Device.LoadValue] for any DP on the bootstrap whitelist
-// (RELEVANT_INIT_PARAMETERS, readable events) that is still
-// unobserved. Already-observed DPs are skipped without a CCU
-// round-trip. Idempotent — repeated ticks during steady-state
-// degenerate into pure map walks with no wire calls.
+// The sweep walks every central in the registry;
+// [UnobservedSweep.sweepDevice] says which data points it loads.
+// Already-observed DPs are skipped without a CCU round-trip, so repeated
+// ticks in steady state are pure map walks.
 //
 // Pass interval = 0 for [DefaultUnobservedSweepInterval]. A negative
 // value disables the loop (returns a no-op stop closure without
 // spawning a goroutine).
 //
-// The goroutine path bypasses [scheduler.Scheduler] because the
-// scheduler does not allow adding jobs after Start, and the
-// south-bound wiring (which produces the devices the sweep walks)
-// runs after [Registry.StartAll]. A standalone ticker keeps the
-// lifecycle simple.
+// The loop is a plain ticker of its own rather than a [scheduler.Scheduler]
+// job, which keeps its lifecycle with the south-bound wiring that produces
+// the devices the sweep walks.
 func StartUnobservedSweepLoop(
 	ctx context.Context,
 	sweep *UnobservedSweep,
@@ -87,12 +81,10 @@ func StartUnobservedSweepLoop(
 	}
 }
 
-// SweepUnobservedForCentral exposes the per-central walk so callers
-// that already hold a [*central.Unit] handle (e.g. a future
-// REST endpoint that triggers a manual sweep on one CCU) can target
-// it directly without going through the registry. The full
-// [UnobservedSweep.SweepUnobserved] still iterates every central,
-// which is what [StartUnobservedSweepLoop] uses on every tick.
+// SweepUnobservedForCentral sweeps one central for a caller that already
+// holds its [*central.Unit]. No production code calls it;
+// [StartUnobservedSweepLoop] uses [UnobservedSweep.SweepUnobserved], which
+// walks every central.
 func (s *UnobservedSweep) SweepUnobservedForCentral(ctx context.Context, unit *central.Unit) (loaded, errored int) {
 	if s == nil || unit == nil {
 		return 0, 0

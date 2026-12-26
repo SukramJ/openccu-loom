@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package switchdev
 
@@ -16,7 +16,7 @@ import (
 )
 
 // Compile-time guarantee that *Switch satisfies the universal Source
-// contract. ADR-0007 step 5.
+// contract. ADR 0007.
 //
 // Switch inherits ServiceRegistry (and the generic turn_on / turn_off /
 // set service methods) from its embedded *generic.Switch. The only
@@ -89,12 +89,10 @@ func (s *Switch) HADiscoveryEntity() hamodel.Entity {
 		EntityPlatform: hacatalog.PlatformSwitch,
 		Description: hamodel.Description{
 			ValueTemplate: switchValueTemplate,
-			// Explicit false prevents HA MQTT Switch from applying
-			// optimistic local state updates before the CCU confirms the
-			// command via the state topic. Without it, HA defaults to
-			// optimistic=true when a command_topic is present, causing the
-			// entity to flip locally even if the CCU rejects or delays the
-			// write.
+			// Explicit false keeps HA's MQTT switch from flipping locally
+			// before the CCU confirms the command via the state topic. It is
+			// HA's default as long as a state_topic is configured; without
+			// one the entity is optimistic whatever this says.
 			Optimistic: new(false),
 		},
 		Binds: []hamodel.Binding{

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // hub_wiring_serial_test.go covers resolveCCUSerial in hub_wiring.go:
 // immediate success, exhausted attempts on a permanently-empty serial

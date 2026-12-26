@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // "Profileinstellung" — one page per direct link, laid out like the CCU
   // WebUI's link editor (config/ic_setprofiles.cgi): a header naming
@@ -60,12 +62,19 @@
     !!link && (name !== (link.name ?? "") || description !== (link.description ?? "")),
   );
 
+  // The page stays mounted when the route moves on to another link, so an
+  // answer for the previous one may still arrive; only the latest load
+  // writes the page.
+  let loadGeneration = 0;
+
   async function load() {
+    const generation = ++loadGeneration;
     loading = true;
     loadError = null;
     notFound = false;
     try {
       const links = await api.listLinks(senderParts.device, locale);
+      if (generation !== loadGeneration) return;
       const found =
         links.find((l) => l.sender_address === sender && l.receiver_address === receiver) ?? null;
       link = found;
@@ -73,15 +82,16 @@
       name = found?.name ?? "";
       description = found?.description ?? "";
     } catch (err) {
-      loadError = friendlyError(err, t);
+      if (generation === loadGeneration) loadError = friendlyError(err, t);
     } finally {
-      loading = false;
+      if (generation === loadGeneration) loading = false;
     }
   }
 
   $effect(() => {
     void sender;
     void receiver;
+    link = null;
     void load();
   });
 
@@ -113,6 +123,11 @@
   async function apply() {
     if (!link || saving) return;
     saving = true;
+    // What this save is about. The route may move on to another link while
+    // the panels write; the name must not reach that one.
+    const target = link;
+    const meta = { name, description };
+    const saveMeta = metaDirty;
     const failed: string[] = [];
     try {
       if (receiverDirty > 0 && !(await receiverPanel?.save())) {
@@ -121,15 +136,14 @@
       if (senderDirty > 0 && !(await senderPanel?.save())) {
         failed.push(t("links.editor.sender"));
       }
-      if (metaDirty) {
+      if (saveMeta) {
         try {
-          await api.updateLink(senderParts.device, {
-            sender_address: sender,
-            receiver_address: receiver,
-            name,
-            description,
+          await api.updateLink(split(target.sender_address).device, {
+            sender_address: target.sender_address,
+            receiver_address: target.receiver_address,
+            ...meta,
           });
-          link = { ...link, name, description };
+          if (link === target) link = { ...target, ...meta };
         } catch (err) {
           toastStore.error(t("links.rename_failed"), friendlyError(err, t));
           failed.push(t("links.editor.meta"));
@@ -144,7 +158,10 @@
       }
       // A LINK write reaches a battery device only on its next wakeup;
       // that hint replaces the plain success toast when it applies.
-      const wakeupShown = await notifyWakeupPending([sender, receiver]);
+      const wakeupShown = await notifyWakeupPending([
+        target.sender_address,
+        target.receiver_address,
+      ]);
       if (!wakeupShown) toastStore.success(t("links.editor.saved"));
     } finally {
       saving = false;

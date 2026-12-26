@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -31,8 +31,8 @@ import (
 // EnableMDNSDiscoveryEnv is the env var that opt-in enables the
 // mDNS-discovery test cluster. Off by default — multicast advertis-
 // ing tends to contaminate the host's `_matter._tcp.local` namespace
-// and is flaky in CI. Local developer runs that want T1-style cover-
-// age set `OPENCCU_LOOM_CHIPTOOL_MDNS=1`.
+// and is flaky in CI. Local developer runs that want the
+// discovery tests set `OPENCCU_LOOM_CHIPTOOL_MDNS=1`.
 const EnableMDNSDiscoveryEnv = "OPENCCU_LOOM_CHIPTOOL_MDNS"
 
 // AdminUser / AdminPass are the in-memory REST credentials baked
@@ -630,7 +630,7 @@ func (b *Bridge) WaitForExposableRows(ctx context.Context) ([]ExposureItem, erro
 // WaitForBridgedEndpoints polls GET /api/v1/node/endpoints until its
 // `endpoints` list is non-empty. That list carries the bridged endpoints
 // only; the root and the Aggregator are listed apart under `structural`
-// (go-fabric-ui v0.16.1 fabricui/handlers_diagnostics.go:229-236).
+// (endpointList in go-fabric-ui's fabricui package).
 func (b *Bridge) WaitForBridgedEndpoints(ctx context.Context) error {
 	var lastErr error
 	for {

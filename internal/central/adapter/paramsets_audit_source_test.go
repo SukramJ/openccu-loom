@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -37,7 +37,7 @@ func TestPutParamsetRecordsTheCallingSurface(t *testing.T) {
 	t.Parallel()
 
 	rec := &recordingAuditRecorder{}
-	p := buildParamsetBoost10Fixture(t).SetAuditRecorder(rec)
+	p := buildParamsetWriteFixture(t).SetAuditRecorder(rec)
 
 	ctx := hmreqctx.WithOperation(t.Context(), "mcp:paramset-write")
 	if _, err := p.PutParamset(ctx, "DEV021", hmenum.ParamsetKeyValues,
@@ -63,7 +63,7 @@ func TestPutParamsetRecordsWithoutARequestScope(t *testing.T) {
 	t.Parallel()
 
 	rec := &recordingAuditRecorder{}
-	p := buildParamsetBoost10Fixture(t).SetAuditRecorder(rec)
+	p := buildParamsetWriteFixture(t).SetAuditRecorder(rec)
 
 	if _, err := p.PutParamset(t.Context(), "DEV021", hmenum.ParamsetKeyValues,
 		map[string]any{"SET_POINT_TEMPERATURE": 21.0}); err != nil {

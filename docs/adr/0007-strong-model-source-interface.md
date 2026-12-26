@@ -582,8 +582,8 @@ at `-benchtime=300ms` — the figures the gate is calibrated against:
 So the bound is missed on both readings, and missed by more on the reading the
 ADR itself states. The allocation counts are the stable part and they are what
 makes the verdict safe on any machine: the figures above are from an EPYC
-server part, and the slowest target this daemon actually ships to is the
-32-bit ARMv7 build `.goreleaser.yaml` produces for the CCU add-on bundle — so
+server part, and the slowest targets this daemon ships to are the arm64 boards
+the CCU add-on bundle runs on (`.goreleaser.yaml` builds amd64 and arm64) — so
 no plausible change of machine closes a gap of this size; a change of machine
 widens it. The
 per-call cost is one map allocation, then per retained field a `FieldByIndex`,
@@ -750,8 +750,11 @@ cost, and at 1.2 µs against a 95 µs render it is the same 1.2 %.
 
 ### On the hardware that ships
 
+*32-bit targets are no longer built (`.goreleaser.yaml`); this section concerns
+the CCU3, which the add-on bundle supported when it was written.*
+
 **This was not measured on the target, and cannot be honestly claimed to have
-been.** The slowest platform the add-on bundle supports is the CCU3, `armv7l`
+been.** The slowest platform the add-on bundle supported is the CCU3, `armv7l`
 (`docs/user-guide.md`), a 32-bit ARM userland on a Cortex-A53-class part at
 roughly 1.2 GHz. No such hardware was available; nothing below is a
 measurement.

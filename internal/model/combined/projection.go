@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package combined
 
@@ -82,9 +82,9 @@ func (t *Timer) HACombinedDiscovery(ctx payload.CombinedDiscoveryContext) hadisc
 
 // discoveryLabel resolves the operator-facing entity name. The OCCU
 // catalogue translates the underlying DURATION_VALUE wire parameter on
-// the channel type the timer lives on ("Wert Zeitdauer" / "Duration
-// Value"); the leading "Wert " is dropped so HA's entity_id derivation
-// (device name + label) yields "alarmsirene_fl_zeitdauer" rather than
+// the channel type the timer lives on ("Wert Zeitdauer" / "Value
+// duration"); the leading "Wert " or "Value " is dropped so HA's entity_id
+// derivation (device name + label) yields "alarmsirene_fl_zeitdauer" rather than
 // the stutter "…wert_zeitdauer".
 func (t *Timer) discoveryLabel(ctx payload.CombinedDiscoveryContext) string {
 	if raw, ok := ctx.ParameterLabel(t.ValueParameter); ok && raw != "" {
@@ -115,10 +115,9 @@ func (t *Timer) OnCombinedChange(fn func()) func() {
 }
 
 // WriteCombined implements [payload.CombinedWritable]. The payload is a
-// duration in seconds. A fractional payload is accepted, but it does not reach
-// the device as a fraction: DURATION_VALUE is an INTEGER parameter, so the
-// count truncates toward zero at the write boundary and 1.5 s is written as
-// 1 s.
+// duration in seconds. A fraction is encoded as [custom.DurationUnits.Encode]
+// does it: in 10MS steps where the channel's DURATION_UNIT declares that unit,
+// otherwise rounded half-up, so 1.5 s is written as 2 s.
 func (t *Timer) WriteCombined(ctx context.Context, raw string, priority hmenum.CommandPriority) error {
 	seconds, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
 	if err != nil {

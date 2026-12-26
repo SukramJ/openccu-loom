@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -25,6 +25,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
@@ -37,8 +38,10 @@ var _ interfaces.ClimateScheduleWriter = (*SchedulesDomain)(nil)
 // P<n>_<FIELD>_<WEEKDAY>_<slot> format and the structured
 // ClimateSchedule DTO the SPA renders.
 //
-// openccu-loom supports up to 6 profiles per device; most HmIP
-// thermostats expose P1..P3.
+// A device holds up to 6 profiles. How many it exposes follows from its
+// profile pointer: in the device corpus of the simulator the HmIP radiator
+// thermostats have three (HmIP-eTRV-F six), the HmIP wall thermostats six and
+// the classic RF wall thermostats three.
 type SchedulesDomain struct {
 	registry *central.Registry
 	writer   *client.ValueWriter
@@ -116,9 +119,11 @@ var slotPattern = regexp.MustCompile(
 		`)_([0-9]+)$`,
 )
 
-// climateScheduleChannelTypes lists the channel types that carry the
-// climate week-profile paramset on supported thermostats. Used as
-// the candidate set when no dedicated WEEK_PROFILE channel exists
+// climateScheduleChannelTypes lists the channel types whose MASTER paramset
+// [SchedulesDomain.FindScheduleChannel] probes for a week profile when the
+// device has no *_WEEK_PROFILE channel. A type in this list is a candidate,
+// not a promise: the HM-CC-RT-DN has such a channel and still keeps its
+// profile on the device root.
 var climateScheduleChannelTypes = map[string]struct{}{
 	"CLIMATECONTROL_RT_TRANSCEIVER":      {},
 	"CLIMATECONTROL_REGULATOR":           {},
@@ -129,32 +134,29 @@ var climateScheduleChannelTypes = map[string]struct{}{
 // WEEK_PROFILE. The types real devices carry are enumerated in
 // [weekProfileDomains]; the pattern stays open-ended so a firmware that
 // adds one is still recognised as a schedule channel.
-//
-// 1:1 port of
-// (`.*WEEK_PROFILE$` in const.py).
 var weekProfileChannelPattern = regexp.MustCompile(`WEEK_PROFILE$`)
 
-// isWeekProfileChannel reports whether the channel type points at a
-// dedicated WEEK_PROFILE channel (Path 1 in
-// `_resolve_climate_schedule_channel`). Schedules carried by such
-// channels use the simple `<NN>_WP_<FIELD>` paramset — never the
-// climate `P<n>_*` keys.
+// isWeekProfileChannel reports whether the channel type names a dedicated
+// *_WEEK_PROFILE channel (path 1 of [SchedulesDomain.FindScheduleChannel]).
+// Schedules carried by such channels use the `<NN>_WP_<FIELD>` paramset,
+// never the climate `P<n>_*` keys.
 func isWeekProfileChannel(channelType string) bool {
 	return weekProfileChannelPattern.MatchString(channelType)
 }
 
-// FindScheduleChannel locates the channel that carries the climate week
-// profile for `deviceAddress`. Returns (channelNo, true) when a candidate is
-// found, (0, false) otherwise.
+// FindScheduleChannel locates the channel that carries the week profile of
+// `deviceAddress` and returns its number, or [ErrNoSchedule] when none is
+// found. It tries three places in order:
 //
-// 1. A channel with type == "WEEK_PROFILE" — non-climate devices (covers,
-// switches) use this dedicated channel. 2. A climate-control channel that
-// carries the P<n>_*_<day>_<slot> MASTER paramset directly (HmIP-eTRV,
-// HM-CC-RT-DN, …). We probe the MASTER paramset of the candidate
-// channel-types and take the first one that has any P<n>_ENDTIME_* key.
+//  1. A channel whose type ends in WEEK_PROFILE (switches, covers, lights).
+//     The type alone decides, no read is needed.
+//  2. A climate-control channel of [climateScheduleChannelTypes] whose
+//     MASTER paramset holds schedule keys (HmIP-eTRV and the HmIP wall
+//     thermostats).
+//  3. The device-root MASTER paramset (HM-CC-RT-DN, HM-TC-IT-WM-W-EU); the
+//     result is then [device.ChannelNumberDevice].
 //
-// The probe runs serially and stops at the first hit; on a typical thermostat
-// that's exactly one MASTER read.
+// The probes run serially and stop at the first hit.
 func (s *SchedulesDomain) FindScheduleChannel(ctx context.Context, deviceAddress string) (int, error) {
 	if s.registry == nil {
 		return 0, ErrNoScheduleBackend
@@ -164,9 +166,9 @@ func (s *SchedulesDomain) FindScheduleChannel(ctx context.Context, deviceAddress
 		if !ok {
 			continue
 		}
-		// Path 1: explicit *_WEEK_PROFILE channel — used by switches,
-		// covers, lights and BidCos heating regulators. Picked first
-		// because it's a name-based decision, no MASTER read needed.
+		// Path 1: explicit *_WEEK_PROFILE channel, used by switches, covers,
+		// lights and locks. Picked first because the type decides, no MASTER
+		// read needed.
 		for _, ch := range dev.Channels() {
 			if isWeekProfileChannel(ch.Type) {
 				return ch.Number, nil
@@ -306,15 +308,12 @@ var ErrScheduleCopyNoOp = hmerr.ErrScheduleCopyNoOp
 // [ErrScheduleCopyNoOp].
 var ErrScheduleCopyProfileRange = hmerr.ErrScheduleCopyProfileRange
 
-// CopyClimateProfile copies a single climate week-profile from the
-// source channel/profile to the destination channel/profile. It reads
-// the full climate schedule of the source channel, lifts out profile
-// P<srcProfile>, and writes it under P<dstProfile> on the destination
-// channel — composed from the existing get + put primitives so the
-// CCU-side filtering and false-positive handling are reused as-is.
-//
-// Mirrors the Python reference's copy_schedule_profile
-// (model/week_profile_data_point.py:556).
+// CopyClimateProfile copies a single climate week-profile from the source
+// channel/profile to the destination channel/profile. It reads the full
+// climate schedule of the source channel, lifts out profile P<srcProfile>,
+// and writes it under P<dstProfile> on the destination channel. It is
+// composed from the existing get + put primitives, so the descriptor filter
+// and the false-positive handling apply here too.
 func (s *SchedulesDomain) CopyClimateProfile(
 	ctx context.Context,
 	srcChannelAddress string, srcProfile int,
@@ -362,10 +361,9 @@ func (s *SchedulesDomain) CopyClimateProfile(
 //
 // Type-derived on purpose. FindScheduleChannel resolves the same question
 // exactly for one device and pays a MASTER read for the climate case; run
-// that over a fleet and opening an overview would cost one CCU round-trip
-// per thermostat. The channel types are a reliable proxy — a
-// CLIMATECONTROL_RT_TRANSCEIVER without a week profile is a device that
-// does not exist — and the detail view resolves the truth on click.
+// that over a fleet and opening an overview would cost one CCU round-trip per
+// thermostat. The channel types are a proxy that holds for every device of
+// the simulator's corpus; the detail view resolves the exact answer on click.
 func (s *SchedulesDomain) ListScheduleDevices(_ context.Context) ([]hmapi.ScheduleDeviceSummary, error) {
 	if s.registry == nil {
 		return nil, ErrNoScheduleBackend
@@ -443,18 +441,17 @@ func scheduleChannelByType(dev *device.Device) (*device.Channel, string, bool) {
 			return ch, "week_profile", true
 		}
 	}
-	// Classic bare-schema thermostats (HM-CC-RT-DN, HM-CC-RT-DN-BoM,
-	// HM-CC-VG-1) and devices with no dedicated climate channel at all
-	// (HM-TC-IT-WM-W-EU) carry their week profile on the device-root
-	// MASTER paramset, never on a CLIMATECONTROL_* channel — even when
-	// one of those channel types is also present. hydrateDeviceRoot only
-	// materialises the root channel when the device genuinely has
-	// device-level MASTER content, and rootChannelCarriesSchedule checks
-	// the already-materialised parameter names against the same slot
-	// pattern FindScheduleChannel's live probe would match, so this stays
-	// a cheap in-memory check. Checked before the CLIMATECONTROL_* match
-	// below so it wins over pointing at a channel that carries no
-	// schedule for exactly these models.
+	// Classic RF thermostats carry their week profile on the device-root
+	// MASTER paramset, never on a CLIMATECONTROL_* channel, even when one of
+	// those channel types is also present: HM-CC-RT-DN and HM-CC-RT-DN-BoM
+	// with bare keys, HM-CC-VG-1 and HM-TC-IT-WM-W-EU with P1..P3 prefixes.
+	// hydrateDeviceRoot only materialises the root channel when the device
+	// has device-level MASTER content, and rootChannelCarriesSchedule checks
+	// the already-materialised parameter names against the same slot pattern
+	// FindScheduleChannel's live probe would match, so this stays a cheap
+	// in-memory check. Checked before the CLIMATECONTROL_* match below so it
+	// wins over pointing at a channel that carries no schedule for exactly
+	// these models.
 	if root := dev.RootChannel(); rootChannelCarriesSchedule(root) {
 		return root, "climate", true
 	}
@@ -500,27 +497,23 @@ func rootChannelCarriesSchedule(root *device.Channel) bool {
 	return false
 }
 
-// CopySchedule copies the entire week schedule of the source device to
-// the destination device. The schedule channel is auto-resolved on both
-// sides (mirrors the device-level get/put convenience path), so the
-// caller only supplies device addresses.
-//
-// Mirrors the Python reference's copy_schedule
-// (model/week_profile_data_point.py:548).
+// CopySchedule copies the entire week schedule of the source device to the
+// destination device. The schedule channel is resolved on both sides as in
+// [SchedulesDomain.GetClimateScheduleAuto], so the caller only supplies
+// device addresses.
 func (s *SchedulesDomain) CopySchedule(
 	ctx context.Context, srcDeviceAddress, dstDeviceAddress string,
 ) error {
 	if srcDeviceAddress == dstDeviceAddress {
 		return ErrScheduleCopyNoOp
 	}
-	// Verify the destination can hold as many week programs as the source
-	// exposes, before anything is read or written. Without this the
-	// destination's descriptor filter ([filterClimateScheduleByDescKeys])
-	// quietly drops every profile key the destination does not declare:
-	// a six-profile source copied onto a three-profile thermostat wrote
-	// P1..P3, returned success and recorded a full copy in the audit log
-	// while P4..P6 were lost. The typed sibling [CopyScheduleTo] rejects
-	// the same mismatch, and so does the reference's `copy_schedule`.
+	// Verify that both devices hold the same number of week programs before
+	// anything is read or written. Without this the destination's descriptor
+	// filter ([filterClimateScheduleByDescKeys]) quietly drops every profile
+	// key the destination does not declare: a six-profile source copied onto
+	// a three-profile thermostat would write P1..P3, return success and
+	// record a full copy in the audit log while P4..P6 are lost. The typed
+	// sibling [SchedulesDomain.CopyScheduleTo] rejects the same mismatch.
 	srcCap, srcErr := s.MaxProfilesForDevice(ctx, srcDeviceAddress)
 	dstCap, dstErr := s.MaxProfilesForDevice(ctx, dstDeviceAddress)
 	if srcErr == nil && dstErr == nil && srcCap != dstCap {
@@ -602,19 +595,8 @@ func hasColorScheduleParams(raw map[string]any) bool {
 	return false
 }
 
-// detectScheduleDomain inspects the device's main channel types to
-// classify the schedule into one of the user-facing buckets. Same
-// Idea as
-// which fields the SPA editor shows.
-// targetChannelBitsFor resolves the TARGET_CHANNELS bit positions for a
-// schedule channel, the same way [detectScheduleDomain] resolves its domain.
-//
-// The positions are the device's own virtual-receiver channel numbers minus
-// one — what the CCU's weekly-program editor reads rather than computes. A
-// device that yields none returns nil, and the encoder then withholds the
-// field instead of guessing a position; see [weekprofile.TargetChannelBits].
-// astroOffsetLimitsFor resolves the channel's declared ASTRO_OFFSET range,
-// the way the CCU's editor reads it out of the paramset description.
+// astroOffsetLimitsFor resolves the channel's declared ASTRO_OFFSET range
+// from its paramset description.
 func (s *SchedulesDomain) astroOffsetLimitsFor(ctx context.Context, deviceAddress string, scheduleChannelNo int) weekprofile.AstroOffsetLimits {
 	if s.registry == nil {
 		return weekprofile.AstroOffsetLimits{}
@@ -629,6 +611,13 @@ func (s *SchedulesDomain) astroOffsetLimitsFor(ctx context.Context, deviceAddres
 	return weekprofile.AstroOffsetLimits{}
 }
 
+// targetChannelBitsFor resolves the TARGET_CHANNELS bit positions for a
+// schedule channel, the same way [SchedulesDomain.detectScheduleDomain]
+// resolves its domain.
+//
+// The positions come from the device's own virtual-receiver channel numbers.
+// A device that yields none returns nil, and the encoder then withholds the
+// field instead of guessing a position; see [weekprofile.TargetChannelBits].
 func (s *SchedulesDomain) targetChannelBitsFor(ctx context.Context, deviceAddress string, scheduleChannelNo int) weekprofile.TargetChannelBits {
 	if s.registry == nil {
 		return nil
@@ -651,6 +640,9 @@ func (s *SchedulesDomain) targetChannelBitsFor(ctx context.Context, deviceAddres
 	return nil
 }
 
+// detectScheduleDomain classifies the device's schedule into one of the
+// user-facing buckets, which decides the fields the SPA editor shows. Returns
+// "" for a device no central knows; see [resolveScheduleDomain] for the rule.
 func (s *SchedulesDomain) detectScheduleDomain(ctx context.Context, deviceAddress string, scheduleChannelNo int) string {
 	if s.registry == nil {
 		return ""
@@ -670,14 +662,15 @@ func (s *SchedulesDomain) detectScheduleDomain(ctx context.Context, deviceAddres
 // path ([SchedulesDomain.detectScheduleDomain]) and the MQTT publisher share so
 // the two surfaces never disagree.
 //
-// A lock actor channel (type starting with DOOR_LOCK or equal to KEYMATIC) wins
+// A lock channel (type starting with DOOR_LOCK or equal to KEYMATIC) wins
 // over the week-profile channel type. Door locks (HmIP-DLD carries
 // DOOR_LOCK_STATE_TRANSMITTER, HmIP-DLP DOOR_LOCK_TRANSCEIVER) expose their
 // schedule on a generic SWITCH_WEEK_PROFILE channel, which would otherwise
-// resolve to "switch" — the SPA would then render an on/off switch instead of
-// the lock action picker and a save would corrupt the slot. DOOR_LOCK_* and
-// KEYMATIC channels only ever appear on locks, so this precedence cannot
-// misclassify a real switch/cover/light/climate device.
+// resolve to "switch": the SPA would then render an on/off switch instead of
+// the lock action picker and a save would corrupt the slot. In the
+// simulator's device corpus DOOR_LOCK_* and KEYMATIC channels appear on locks
+// and on the HmIP-DLS lock sensor, which has no week profile, so the
+// precedence misclassifies no switch, cover, light or climate device there.
 func resolveScheduleDomain(dev *device.Device, scheduleChannelNo int) string {
 	// The lock actor is the strongest signal — take it first.
 	for _, ch := range dev.Channels() {
@@ -718,10 +711,11 @@ func resolveScheduleDomain(dev *device.Device, scheduleChannelNo int) string {
 // and without the slat control, and as an MQTT `schedule_domain` of
 // "switch" on a device that is not one.
 //
-// SERVO_WEEK_PROFILE carries no device in the simulated fleet; it is
-// declared by the CCU WebUI's channel-description table and drives a
-// percentage level actor (SERVO_TRANSMITTER.LEVEL + RAMP_TIME), which
-// puts it in the same bucket as the other non-light level actors.
+// No device in the simulated fleet has a SERVO_WEEK_PROFILE channel. The CCU
+// WebUI names the type, as it does SERVO_TRANSMITTER
+// (../OpenCCU-Base/src/webui/www/webui/js/lang/en/translate.lang.channelDescription.js:37
+// and :188). It is put with the valves on the assumption that a servo is a
+// non-light level actor; no device confirms that.
 var weekProfileDomains = map[string]string{
 	"SWITCH_WEEK_PROFILE":                  "switch",
 	"DIMMER_WEEK_PROFILE":                  "light",
@@ -733,15 +727,16 @@ var weekProfileDomains = map[string]string{
 	"SERVO_WEEK_PROFILE":                   "valve",
 }
 
-// domainFromWeekProfileType maps a "<X>_WEEK_PROFILE" channel type to
-// the user-facing domain bucket. Returns "" for a type no shipped
-// firmware declares, leaving the decision to the actor-type scan.
+// domainFromWeekProfileType maps a "<X>_WEEK_PROFILE" channel type to the
+// user-facing domain bucket. Returns "" for a type [weekProfileDomains] does
+// not list, leaving the decision to the actor-type scan.
 func domainFromWeekProfileType(channelType string) string {
 	return weekProfileDomains[channelType]
 }
 
-// domainFromActorType maps a regular channel type to a domain
-// bucket. Used when the WEEK_PROFILE-type prefix is generic.
+// domainFromActorType maps a regular channel type to a domain bucket. It
+// decides when the week-profile channel type is not listed in
+// [weekProfileDomains].
 func domainFromActorType(channelType string) string {
 	switch {
 	case strings.HasPrefix(channelType, "SWITCH"), strings.HasPrefix(channelType, "ENERGIE_METER"):
@@ -763,23 +758,22 @@ func domainFromActorType(channelType string) string {
 	return ""
 }
 
-// --- Simple-Schedule parser / serializer --------------------------
-// Covers the full field
-// set: weekday bitmask, condition, astro type + offset, target
-// channels, level + level_2, duration, ramp_time. Unknown / future
-// fields are preserved on writes (we only set keys we know).
+// --- Simple-schedule parser / serializer ---------------------------
+//
+// Covers the weekday bitmask, condition, astro type + offset, target
+// channels, level + level_2, duration and ramp_time. Only known fields are
+// written, so any other field of a slot stays as the CCU holds it.
+//
+// --- Lock-domain encoding ------------------------------------------
+//
+// Lock schedules have no wire fields of their own: lock_mode, lock_action and
+// permission are encoded as combinations of LEVEL, DURATION_BASE,
+// DURATION_FACTOR and TARGET_CHANNELS. This adapter translates both ways so
+// the SPA can render a lock / unlock / auto-relock picker.
 
-// --- Lock-domain encoding -----------------------------------------
-// 1:1 port of the lock encoding tables.
-// model/schedule_models.py. Lock schedules don't have dedicated
-// wire fields — the CCU encodes lock_mode / lock_action / permission
-// via specific (LEVEL, DURATION_BASE, DURATION_FACTOR, TARGET_CHANNELS)
-// combinations. This adapter translates back and forth so the SPA
-// can render a friendly "Lock | Unlock | Auto-relock"-picker.
-
-// lockActionToRaw converts a door-lock action string to its wire encoding.
-// The canonical table lives in [schedule.LockActionTable]; this helper bridges
-// the string-keyed REST surface to the typed domain constants.
+// lockActionRawFor converts a door-lock action string to its wire encoding.
+// The table lives in [schedule.LockActionTable]; this helper bridges the
+// string-keyed REST surface to the typed domain constants.
 func lockActionRawFor(action string) (level float64, durBase, durFactor int, ok bool) {
 	return schedule.EncodeLockAction(schedule.LockAction(action))
 }
@@ -790,33 +784,16 @@ func detectLockAction(level float64, durBase, durFactor int) string {
 	return string(schedule.DetectLockAction(level, durBase, durFactor))
 }
 
-// parseSimpleSchedule extracts active slots from the raw paramset.
-// A slot counts as "active" when its WEEKDAY bitmask is non-zero
-// All fields
-// recognises are decoded; absent fields default to zero values.
-// `domain` enables domain-specific post-processing — currently used
-// for "lock" to derive lock_mode / lock_action / permission from
-// the level/duration/target_channels combination.
-// simpleScheduleUnsupportedFields names the SimpleScheduleEntry fields
-// the per-domain validator in schedule.SimpleEntry.ValidateFor rejects.
-// Used to clear fields the read path picked up from the CCU MASTER
-// paramset that don't apply to the device category — without this,
-// devices like HmIP-PSMCO surface RAMP_TIME_BASE/FACTOR on a SWITCH
-// channel, the read emits RampTime, and a subsequent set_schedule
-// then fails the validator.
+// stripUnsupportedFields clears the fields of the parsed entries (level_2,
+// ramp_time, duration) that the domain validator,
+// schedule.SimpleEntry.ValidateFor, rejects for the domain. A channel may
+// declare more than its domain uses; without this a read would hand out an
+// entry that the following write refuses.
 //
-// Field names mirror the FQ identifiers ValidateFor checks:
-//
-//	level_2 / ramp_time / duration
-//
-// The catalogue itself lives in [schedule.UnsupportedFieldsFor], which the
-// domain validator enforces — restating it here is what let a read emit a
-// field the write then rejected.
-//
-// stripUnsupportedFields nulls fields the domain validator rejects so the
-// parsed entry survives a Parse → Validate → Build round-trip. The domain
-// strings the adapter carries are the [hmenum.DataPointCategory] values, so
-// a category the catalogue does not constrain drops nothing.
+// Which fields those are is defined once, in [schedule.UnsupportedFieldsFor],
+// which the validator enforces as well. The domain strings the adapter
+// carries are the [hmenum.DataPointCategory] values, so a category the
+// catalogue does not constrain drops nothing.
 func stripUnsupportedFields(entries []hmapi.SimpleScheduleEntry, domain string) {
 	dropLevel2, dropRampTime, dropDuration := schedule.UnsupportedFieldsFor(hmenum.DataPointCategory(domain))
 	if !dropLevel2 && !dropRampTime && !dropDuration {
@@ -990,11 +967,10 @@ func simpleScheduleToDomain(entries []hmapi.SimpleScheduleEntry) (*schedule.Simp
 	return s, nil
 }
 
-// serializeSimpleSchedule emits a flat paramset patch. When `domain`
-// is "lock", lock_mode/lock_action/permission overwrite the entry's
-// raw level/duration/target_channels with the canonical encoding —
-// SPA users edit the friendly fields, the wire ends up consistent
-// With.
+// serializeSimpleScheduleWithDomain emits a flat paramset patch. When
+// `domain` is "lock", the canonical encoding of lock_mode / lock_action /
+// permission overwrites the entry's raw level / duration / target_channels:
+// SPA users edit the friendly fields, and the wire values follow from them.
 func serializeSimpleScheduleWithDomain(
 	entries []hmapi.SimpleScheduleEntry, domain string, deactivateUpTo int,
 	bits weekprofile.TargetChannelBits, astro weekprofile.AstroOffsetLimits,
@@ -1073,12 +1049,12 @@ func highestScheduleGroup(descKeys map[string]struct{}) int {
 	return weekprofile.HighestSimpleGroup(descKeys)
 }
 
-// isCCUScheduleFalsePositive reports whether err is the documented
-// CCU-side false-positive on putParamset against schedule channels:
-// the firmware returns XMLRPC fault -5 ("Invalid parameter or value")
-// even when the write actually landed. Verified against ReGaHss
-// 3.87.6.20260509 on HmIP-PSM SWITCH_WEEK_PROFILE channels by reading
-// the changed field back immediately after the fault.
+// isCCUScheduleFalsePositive reports whether err is the CCU-side false
+// positive on putParamset against schedule channels: the call is answered
+// with XML-RPC fault -5 ("Invalid parameter or value") although the write
+// landed. Observed with ReGaHss 3.87.6.20260509 on the SWITCH_WEEK_PROFILE
+// channel of an HmIP-PSM by reading the changed field back right after the
+// fault.
 func isCCUScheduleFalsePositive(err error) bool {
 	if err == nil {
 		return false
@@ -1090,11 +1066,11 @@ func isCCUScheduleFalsePositive(err error) bool {
 	return fault.Code == hmerr.XMLRPCFaultInvalidParameter
 }
 
-// PutClimateSchedule serialises the schedule (climate or simple,
-// driven by the `kind` field on the payload) and writes it as a
-// MASTER paramset patch. For climate schedules every weekday is
-// expanded to 13 slots; for simple schedules unused slots (1..24)
-// are zeroed out so deletions take effect.
+// PutClimateSchedule serialises the schedule (climate or simple, driven by
+// the `kind` field on the payload) and writes it as a MASTER paramset patch.
+// For climate schedules every weekday is expanded to 13 slots; for simple
+// schedules the unused slots up to the highest one the channel declares are
+// deactivated, so deletions take effect.
 func (s *SchedulesDomain) PutClimateSchedule(
 	ctx context.Context, deviceAddress string, channelNo int, sched *hmapi.ClimateSchedule,
 ) ([]hmapi.ClimateTimeCorrection, error) {
@@ -1109,11 +1085,11 @@ func (s *SchedulesDomain) PutClimateSchedule(
 	// submitted representation is still intact.
 	corrections := normalizeClimateScheduleTimes(sched)
 	var raw map[string]any
-	// The MASTER paramset description drives two decisions below:
+	// The MASTER paramset description drives three decisions below:
 	// which schedule fields the device advertises (unsupported keys are
-	// filtered out), and whether a climate device uses the bare
-	// (prefix-less) schema.
-	descKeys, err := scheduleDescKeys(ctx, backend, channelAddr)
+	// filtered out), which type the target channels are written in, and
+	// whether a climate device uses the bare (prefix-less) schema.
+	desc, descKeys, err := scheduleDescription(ctx, backend, channelAddr)
 	if err != nil {
 		return nil, err
 	}
@@ -1122,32 +1098,39 @@ func (s *SchedulesDomain) PutClimateSchedule(
 		raw, err = serializeSimpleScheduleWithDomain(sched.SimpleEntries, sched.Domain, highestScheduleGroup(descKeys),
 			s.targetChannelBitsFor(ctx, deviceAddress, channelNo), s.astroOffsetLimitsFor(ctx, deviceAddress, channelNo))
 		if err == nil && len(raw) > 0 && len(descKeys) > 0 {
-			// Filter out schedule fields the device does not advertise in its
-			// MASTER paramset description. Devices like HmIP-DLD expose only a
-			// subset of WP_* keys; sending unsupported fields causes the CCU to
-			// silently reject the write and leave CONFIG_PENDING set.
+			// Keep only the fields the channel declares in its MASTER
+			// paramset description. The HmIP-DLD, for example, declares seven
+			// of the WP_* fields. What the HmIP side does with an undeclared
+			// field is unverified; it may refuse the whole write.
 			supported := weekprofile.ExtractSupportedScheduleFields(descKeys)
 			raw = weekprofile.FilterRawScheduleByFields(raw, supported)
+			weekprofile.EncodeTargetChannels(raw, func(parameter string) hmenum.ParameterType {
+				return desc[parameter].Type
+			})
 		}
 	case "climate", "":
 		// A bare-schema thermostat (HM-CC-RT-DN) must receive prefix-less
-		// keys — sending the P<n>_ form silently no-ops on the CCU. This
-		// branch is load-bearing regardless of which filter runs below.
+		// keys: the paramset write of rfd passes over a name the paramset
+		// does not hold and still reports success
+		// (../OpenCCU-Base/src/libhsscomm/HSSParamset.cpp:178-195), so the
+		// P<n>_ form would be lost without an error. This branch is
+		// load-bearing regardless of which filter runs below.
 		if climateScheduleIsBare(descKeys) {
 			raw, err = serializeClimateScheduleBare(sched)
 		} else {
 			raw, err = serializeClimateSchedule(sched)
 		}
 		if err == nil && len(raw) > 0 && len(descKeys) > 0 {
-			// Filter out ENDTIME_/TEMPERATURE_ slot keys the device does not
-			// declare in its MASTER paramset description. A climate slot key IS
-			// the exact paramset parameter name (no group-number abstraction the
-			// way WP_ fields have), so an exact-membership check against
-			// descKeys is the correct filter — [weekprofile.ExtractSupportedScheduleFields]
-			// only recognises the `_WP_` shape and would never match here.
-			// Devices declare fewer than the 13×7 slots the serializer always
-			// emits; sending the undeclared ones causes the CCU to reject the
-			// write and leave CONFIG_PENDING set.
+			// Drop the ENDTIME_/TEMPERATURE_ slot keys the device does not
+			// declare in its MASTER paramset description. A climate slot key
+			// IS the exact paramset parameter name (no group-number
+			// abstraction the way WP_ fields have), so an exact-membership
+			// check against descKeys is the correct filter;
+			// [weekprofile.ExtractSupportedScheduleFields] only recognises
+			// the `_WP_` shape and would never match here. What this removes
+			// is a profile the device does not have, e.g. P4..P6 on a
+			// three-profile thermostat: a declared profile always comes with
+			// all 13 slots of all 7 days in the simulator's device corpus.
 			raw = filterClimateScheduleByDescKeys(raw, descKeys)
 		}
 	default:
@@ -1192,17 +1175,15 @@ func (s *SchedulesDomain) PutClimateSchedule(
 // SetActiveProfile selects the device's active week program.
 //
 // Which parameter carries the selection, and where, is a property of the
-// device, not of this call — see [findProfilePointer]. HmIP thermostats
-// take a 1-based ACTIVE_PROFILE integer in the climate channel's VALUES
-// paramset; classic RF wall thermostats (HM-TC-IT-WM-W-EU, HM-CC-VG-1)
+// device, not of this call; see [findProfilePointer]. HmIP thermostats take a
+// 1-based ACTIVE_PROFILE integer in the climate channel's VALUES paramset.
+// Classic RF thermostats with several profiles (HM-TC-IT-WM-W-EU, HM-CC-VG-1)
 // take a 0-based WEEK_PROGRAM_POINTER index in the *device-root* MASTER
-// paramset and declare no ACTIVE_PROFILE at all, so the unconditional
-// VALUES write this used to do was rejected by rfd with "Unknown
-// paramset" (-3) and the operator's profile switch never landed.
+// paramset and declare no ACTIVE_PROFILE at all, so a VALUES write would not
+// reach their pointer.
 //
-// Mirrors the split the custom-DP climate path already makes
-// (internal/model/custom/climate/climate.go, `set_profile`
-// in the reference's model/custom/climate.py).
+// The custom climate data point makes the same split
+// (internal/model/custom/climate/climate.go).
 //
 // The `channelNo` argument still addresses the fallback write for a
 // device whose pointer is not modelled (not yet hydrated, or a schedule
@@ -1374,10 +1355,10 @@ type slotVals struct {
 	hasTemp     bool
 }
 
-// parseClimateSchedule turns the flat CCU paramset into the
-// structured DTO. Unknown keys are ignored. Raises ErrNoSchedule when
-// no P<n>_ENDTIME/TEMPERATURE key is present so the caller can surface
-// "no schedule support" as an HTTP 404.
+// parseClimateSchedule turns the flat CCU paramset into the structured DTO.
+// Unknown keys are ignored. Returns ErrNoSchedule when no
+// P<n>_ENDTIME/TEMPERATURE key is present so the caller can surface "no
+// schedule support" as an HTTP 404.
 //
 // A cell whose ordinal lies outside 1..[schedule.MaxClimateSlots] is not
 // part of the schedule: it has nowhere to be written back, and the
@@ -1613,26 +1594,26 @@ func serializeClimateScheduleBare(sched *hmapi.ClimateSchedule) (map[string]any,
 	return out, nil
 }
 
-// scheduleDescKeys reads the MASTER paramset description of a channel
-// and returns its key set.
+// scheduleDescription reads the MASTER paramset description of a channel
+// and returns it together with its key set.
 //
 // The error is propagated rather than folded into an empty key set: both
 // decisions the set drives — the bare-vs-prefixed schema and the
 // unsupported-field filter — degrade into writes the CCU discards silently, so
 // a caller that cannot read the description must fail loudly instead of
 // reporting a save it did not perform.
-func scheduleDescKeys(
+func scheduleDescription(
 	ctx context.Context, backend paramsetBackend, channelAddr string,
-) (map[string]struct{}, error) {
-	desc, err := backend.GetParamsetDescription(ctx, channelAddr, hmenum.ParamsetKeyMaster)
+) (desc map[string]hmproto.ParameterData, keys map[string]struct{}, err error) {
+	desc, err = backend.GetParamsetDescription(ctx, channelAddr, hmenum.ParamsetKeyMaster)
 	if err != nil {
-		return nil, fmt.Errorf("schedules: master paramset description of %s: %w", channelAddr, err)
+		return nil, nil, fmt.Errorf("schedules: master paramset description of %s: %w", channelAddr, err)
 	}
-	keys := make(map[string]struct{}, len(desc))
+	keys = make(map[string]struct{}, len(desc))
 	for k := range desc {
 		keys[k] = struct{}{}
 	}
-	return keys, nil
+	return desc, keys, nil
 }
 
 // filterClimateScheduleByDescKeys keeps only the ENDTIME_/TEMPERATURE_ slot
@@ -1680,10 +1661,9 @@ type rawSlot struct {
 	temp   float64
 }
 
-// expandWeekday fills [schedule.MaxClimateSlots] slots from base
-// temperature + periods. The
-// simple form may have gaps (times where no period is defined); those
-// default to the base temperature. Overlapping periods abort.
+// expandWeekday fills [schedule.MaxClimateSlots] slots from base temperature
+// + periods. The simple form may have gaps (times where no period is
+// defined); those default to the base temperature. Overlapping periods abort.
 func expandWeekday(wd hmapi.ClimateWeekday) ([]rawSlot, error) {
 	// Walk the periods in start-time order.
 	periods := append([]hmapi.ClimatePeriod(nil), wd.Periods...)

@@ -1,5 +1,5 @@
 {
-  "_provenance": "Generated from aiohomematic HEAD. typed value = aiohomematic/model/support.py convert_value (support.py:565-581); in_range = transcription of aiohomematic/model/data_point.py:900-934 is_value_in_range (pure MIN/MAX + enum, NO SPECIAL bypass); empty-string FLOAT/INTEGER -> None mirrors data_point.py:1449 _convert_value. compare_in_range=false marks the documented loom divergence where loom bypasses MIN/MAX for declared SPECIAL values (pydevccu ccu.py _clamp_numeric_value) while aiohomematic is_value_in_range does not.",
+  "_provenance": "Generated from aiohomematic HEAD. typed value = aiohomematic/model/support.py convert_value (support.py:565-581); in_range = transcription of aiohomematic/model/data_point.py:900-934 is_value_in_range (pure MIN/MAX + enum, NO SPECIAL bypass); empty-string FLOAT/INTEGER -> None mirrors data_point.py:1449 _convert_value. compare_in_range=false marks the documented loom divergence where loom bypasses MIN/MAX for declared SPECIAL values (godevccu internal/ccu/rpcfunctions.go, clampNumeric) while aiohomematic is_value_in_range does not.",
   "cases": [
     {
       "name": "float_in_range",

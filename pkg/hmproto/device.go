@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmproto
 
@@ -14,7 +14,7 @@ import (
 // LINK_TARGET_ROLES fields. The CCU emits these as a single space-separated
 // string (e.g. `""`, `"CONDITIONAL_SWITCH"`, or `"KEYMATIC SWITCH"`); some
 // snapshot exports emit a JSON array instead. Decoding tolerates both shapes;
-// encoding always produces the array form.
+// encoding produces the array form, or null for a nil slice.
 type LinkRoles []string
 
 // UnmarshalJSON decodes either a JSON string (space-separated tokens)
@@ -94,8 +94,8 @@ type DeviceDescription struct {
 	// normaliser only trims it — an absent value stays absent.
 	Interface string `json:"INTERFACE,omitempty"`
 
-	// Version is a per-device schema version bumped by the CCU when
-	// paramsets change; missing for older firmwares.
+	// Version is the CCU's VERSION field, the version of the device or
+	// channel description.
 	Version *int `json:"VERSION,omitempty"`
 
 	// DirectLinkDeactivated is device-specific; preserved verbatim.

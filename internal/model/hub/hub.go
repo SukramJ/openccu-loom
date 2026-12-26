@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hub
 
@@ -259,8 +259,7 @@ type InboxAccepter interface {
 // repository is a test stub (sysvar_program_dp_test.go), and its two
 // consumers [Hub.FetchAlarmMessagesData] and [Hub.FetchInboxData] have
 // no production caller either — the live path fills the alarm-message
-// and inbox aggregates from the adapter instead. An earlier version of
-// this comment claimed the coordinators implement it; they do not.
+// and inbox aggregates from the adapter instead.
 type DataFetcher interface {
 	// FetchAlarmMessages retrieves the current alarm message list.
 	FetchAlarmMessages(ctx context.Context) ([]AlarmMessage, error)

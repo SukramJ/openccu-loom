@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
@@ -298,5 +301,40 @@ describe("SimpleScheduleEditor — expanded rows survive a delete", () => {
     await waitFor(() => expect(document.getElementById("schedule-slot-1")).toBeNull());
     expect(advancedToggle(3).getAttribute("aria-expanded")).toBe("true");
     expect(advancedToggle(2).getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+// An empty TARGET_CHANNELS mask addresses no channel; only a lock slot has
+// its channel filled in by the daemon.
+describe("SimpleScheduleEditor — empty target channels", () => {
+  function scheduleWith(domain: string, extra: Record<string, unknown>): ClimateSchedule {
+    return {
+      ...baseSchedule(),
+      domain,
+      simple_entries: [{ slot_no: 1, weekdays: ["MONDAY"], time: "07:00", level: 1, ...extra }],
+    } as ClimateSchedule;
+  }
+
+  it("says that nothing is switched", async () => {
+    render(SimpleScheduleEditor, {
+      props: { address: ADDRESS, schedule: scheduleWith("switch", {}), onReload: vi.fn() },
+    });
+    await fireEvent.click(screen.getByText(/schedule\.advanced/));
+    expect(screen.getByText("schedule.targets.none_selected")).toBeInTheDocument();
+  });
+
+  it("says that a lock slot gets its channel automatically", async () => {
+    render(SimpleScheduleEditor, {
+      props: {
+        address: ADDRESS,
+        schedule: scheduleWith("lock", {
+          lock_mode: "door_lock",
+          lock_action: "lock_autorelock_end",
+        }),
+        onReload: vi.fn(),
+      },
+    });
+    await fireEvent.click(screen.getByText(/schedule\.advanced/));
+    expect(screen.getByText("schedule.targets.automatic")).toBeInTheDocument();
   });
 });

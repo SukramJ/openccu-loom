@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -256,7 +256,7 @@ func TestAlarmPanelSilenceDispatch(t *testing.T) {
 
 // TestAlarmPanelSilenceWithoutIncidentSucceeds pins the engine's S3/S6
 // "silence is ungated" invariant (engine.Engine.silenceLocked): unlike
-// acknowledge, silencing an zone with no open incident is not an
+// acknowledge, silencing a zone with no open incident is not an
 // error — it still issues a defensive StopAll and succeeds, since
 // stopping more than strictly necessary is always the safe direction.
 func TestAlarmPanelSilenceWithoutIncidentSucceeds(t *testing.T) {

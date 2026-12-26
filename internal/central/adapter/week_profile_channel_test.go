@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // week_profile_channel_test.go covers climateChannelLoader.Load and
 // climateChannelSaver.Save with un-wired channels (nil refresher and

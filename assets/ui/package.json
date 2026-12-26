@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "gen:types": "openapi-typescript ../openapi.yaml -o src/lib/api/types.generated.ts",
+    "gen:types": "openapi-typescript ../openapi.yaml -o src/lib/api/types.generated.ts && node scripts/types-head.mjs",
     "e2e": "playwright test",
     "e2e:update": "playwright test --update-snapshots=all"
   },
@@ -22,7 +22,6 @@
     "brace-expansion": "^5.0.8"
   },
   "devDependencies": {
-    "@fontsource/inter": "^5.3.0",
     "@playwright/test": "^1.66.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tailwindcss/vite": "^4.3.5",
@@ -32,7 +31,6 @@
     "@types/qrcode": "^1.5.6",
     "happy-dom": "^21.0.4",
     "openapi-typescript": "^7.13.0",
-    "opentype.js": "^2.0.0",
     "svelte": "^5.59.2",
     "svelte-check": "^4.7.8",
     "tailwindcss": "^4.3.5",

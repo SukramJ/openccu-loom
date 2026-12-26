@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Copyright (C) 2026 SukramJ.
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 
 -- on_behalf_of is who the authenticated credential said it acted for: a

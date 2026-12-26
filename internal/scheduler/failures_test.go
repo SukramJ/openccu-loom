@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // failures_test.go covers the per-job and aggregate failure counters
 // exposed by Scheduler.JobFailures and Scheduler.TotalFailures.

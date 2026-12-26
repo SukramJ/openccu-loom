@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // client_hub_cache_lifecycle_test.go covers:
 // ClientCoordinator lifecycle (start/stop/restart/error collection),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // metrics_observe_test.go covers the hub-package Metrics aggregate and
 // MetricHubSensor view not covered by hub_aggregate_test.go.

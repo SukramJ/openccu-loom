@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package visibility
 
@@ -29,15 +29,12 @@ var configurableChannelTypes = map[string]struct{}{
 // An observed mode outside this set is left ungated, exactly like a mode that
 // has not been observed yet.
 //
-// The set exists because the firmware defines several input-mode value lists
-// for these channel types, not one: the HmIP server declares
-// CHANNEL_OPERATION_MODE per channel subtype, and beyond the four members
-// below the input variants also carry
-// LEVEL_KEY_BEHAVIOR and CONDITIONAL_BEHAVIOR. The CCU offers both to the
-// operator whenever the channel's own VALUE_LIST contains them
-// (../OpenCCU-Base/www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:1008-1035,
-// inside proc getMultiModeInputTransmitter at :975), and ships operator
-// translations for both. No source states which VALUES entries a channel in
+// The set exists because these channel types have more than one value list.
+// The recorded ones hold only the members below, but the CCU WebUI also
+// knows LEVEL_KEY_BEHAVIOR and CONDITIONAL_BEHAVIOR: it offers each of them
+// when the channel's own VALUE_LIST contains it
+// (../OpenCCU-Base/src/webui/www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:1009-1036)
+// and has operator texts for both. No source states which VALUES entries a channel in
 // either mode drops, so the gate must not decide: treating them as "no mode
 // matched" would force STATE and all four PRESS_* parameters to Ignored at
 // once, which presents as a dead device rather than as a rule.
@@ -57,17 +54,18 @@ var decidableChannelOperationModes = map[string]struct{}{
 // A parameter that is not a key here is *never* gated — the gate only applies
 // to the listed input-event parameters and STATE on multi-mode inputs.
 //
-// The mode spellings are the firmware's own, and the channel types above are
-// real firmware channel types. The parameter↔mode *pairing* is not: no
-// firmware source narrows a VALUES paramset by CHANNEL_OPERATION_MODE — the
-// HmIP server merely notifies the change — and the CCU's config dialog
-// gates MASTER configuration rows, a different
-// paramset from the VALUES entries gated here. On that separate surface the
-// dialog does show the key-timing rows for KEY_BEHAVIOR and the binary rows
-// for BINARY_BEHAVIOR (showHideKeyParams, hmipChannelConfigDialogs.tcl:1162-1207),
+// The mode spellings and the channel types above are those of the recorded
+// descriptions. The parameter↔mode *pairing* is that of the Python reference
+// (model/generic/data_point.py), which no CCU source confirms: the
+// recorded descriptions list the same VALUES entries whatever the mode, and
+// the WebUI's config dialog switches MASTER configuration rows, a different
+// paramset from the entries gated here. On that separate surface the dialog
+// does show the key-timing rows for KEY_BEHAVIOR and the binary rows for
+// BINARY_BEHAVIOR
+// (../OpenCCU-Base/src/webui/www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:1165-1215),
 // which corroborates those two pairings by analogy only. SWITCH_BEHAVIOR →
-// PRESS_* has no witness in either direction — mode 2 shows neither row group
-// — and stays **unverified**.
+// PRESS_* has no witness in either direction — the dialog shows neither row
+// group for it — and stays **unverified**.
 var channelOperationModeVisibility = map[hmenum.Parameter]map[string]struct{}{
 	hmenum.ParameterState: {
 		"BINARY_BEHAVIOR": {},
@@ -161,17 +159,18 @@ func markIfNoEventNoWrite(dp device.ParameterDataPoint) {
 
 // ApplyChannelOperationModeGating walks ch's VALUES paramset and
 // force-marks every entry whose visibility depends on the channel's
-// CHANNEL_OPERATION_MODE master parameter. The result.
-// branch in `GenericDataPoint.usage`:
+// CHANNEL_OPERATION_MODE master parameter. It answers what the operation-mode
+// branch of the reference's `GenericDataPoint.usage` answers. When
 //
-// - the channel's `Type` is in the configurable-channel set and
-// - the parameter is in the per-parameter visibility map and
-// - the channel's CHANNEL_OPERATION_MODE master value is read,
+//   - the channel's `Type` is in the configurable-channel set and
+//   - the parameter is in the per-parameter visibility map and
+//   - the channel's CHANNEL_OPERATION_MODE master value is read and one this
+//     table decides,
 //
 // then the parameter's data point is marked
 // [hmenum.DataPointUsageDataPoint] when the mode is in the
 // allowed-set or [hmenum.DataPointUsageIgnored] otherwise. When
-// any of the three pre-conditions fails the data point's usage is
+// any of the pre-conditions fails the data point's usage is
 // left untouched — the standard visibility decider continues to
 // govern it.
 //
@@ -180,9 +179,9 @@ func markIfNoEventNoWrite(dp device.ParameterDataPoint) {
 //
 // Call site: the device pipeline after VALUES seeding (so the
 // CHANNEL_OPERATION_MODE master DP carries a value) and after the
-// custom-DP materialise pass (so a gate-driven NoCreate cannot
-// override an explicit `visible(...)` mark — `visible(...)` set
-// CDPVisible, which the gate respects by skipping).
+// custom-DP materialise pass, and again when the mode changes
+// (auto_refresh.go). It does not look at a usage another pass installed: its
+// verdict replaces it.
 func ApplyChannelOperationModeGating(ch *device.Channel) {
 	if ch == nil {
 		return
@@ -372,7 +371,7 @@ func applyMasterUnIgnoredMarks(dev *device.Device, ch *device.Channel, decider *
 //
 // Dropping the mark alone is not enough: the three suppression passes skip
 // un-ignored data points, so a parameter promoted at boot never received
-// its `no_create` mark. Without re-running them here the parameter would
+// its Ignored usage. Without re-running them here the parameter would
 // keep surfacing on every north-bound plane even though the rule that
 // promoted it is gone.
 func reapplyValuesSuppression(dev *device.Device, ch *device.Channel, dp device.ParameterDataPoint, decider *ParameterDecider) {
@@ -386,8 +385,8 @@ func reapplyValuesSuppression(dev *device.Device, ch *device.Channel, dp device.
 // the [ParameterDecider] reports as ignored. Mirrors the "DP exists but is
 // invisible" model: openccu-loom always creates the DP for every wire
 // parameter (so diagnostics, custom-DP composition, and operator overrides
-// via un_ignore.txt see them); the no_create mark only governs the UI / MQTT
-// surface.
+// via an un-ignore rule see them); the Ignored usage only governs the
+// UI / MQTT surface.
 //
 // Skips DPs that already carry an un-ignored mark — the operator override
 // re-promotes them.
@@ -433,7 +432,7 @@ func markIfIgnored(dev *device.Device, ch *device.Channel, dp device.ParameterDa
 // usages every parameter whose `FLAGS` field includes `Flag.INTERNAL`
 // to [hmenum.DataPointUsageIgnored], unless the parameter is in
 // [generic.AllowedInternalParameters] or has been explicitly
-// Un-ignored. Mirrors the second branch.
+// un-ignored. Mirrors the second branch of the reference's
 // `_should_skip_data_point` (`model/__init__.py:180-189`):
 //
 //	(parameter_data["FLAGS"] & Flag.INTERNAL
@@ -441,15 +440,14 @@ func markIfIgnored(dev *device.Device, ch *device.Channel, dp device.ParameterDa
 //	 and not parameter_is_un_ignored)
 //
 // openccu-loom always materialises every wire parameter as a DP, so
-// the filter takes the form of a `forced_usage = no_create` mark on
-// the affected DPs (matching the rest of the visibility-pipeline
-// idiom). Idempotent. Skips DPs that have already been promoted to
-// [hmenum.DataPointUsageDataPoint] by a custom-DP wiring step.
+// the filter takes the form of a forced Ignored usage on the affected DPs
+// (matching the rest of the visibility passes). Idempotent. A promotion by a
+// custom-DP wiring step does not spare a DP; a built-in device un-ignore rule
+// does (see [markIfInternal]).
 //
 // Runs late in the pipeline so un-ignored marks already in place can
-// suppress the filter for operator overrides. The same applies to MASTER
-// Paramset entries
-// for both VALUES and MASTER, so we mirror that here.
+// suppress the filter for operator overrides. The reference's check does not
+// distinguish paramsets, so this pass covers VALUES and MASTER.
 func ApplyInternalParameterMarks(dev *device.Device) {
 	ApplyInternalParameterMarksWithDecider(dev, nil)
 }
@@ -506,17 +504,16 @@ func markIfInternal(dp device.ParameterDataPoint, model string) {
 }
 
 // ApplyHiddenParameterMarks walks every channel of dev and force-
-// usages every VALUES paramset entry whose parameter appears in
-// [hiddenParameters] to [hmenum.DataPointUsageIgnored].
-// `parameter_is_hidden` (HIDDEN_PARAMETERS in store/visibility/rules.py:108):
-// these parameters are technically writable on the wire but are not
-// surfaced as standalone DPs because operators consume them through
-// other channels (the maintenance-channel aggregator, custom-DP
-// state, MQTT diagnostic topics).
+// usages every VALUES and MASTER entry whose parameter appears in
+// [hiddenParameters] to [hmenum.DataPointUsageIgnored]. The reference answers
+// the same question in `parameter_is_hidden`, over HIDDEN_PARAMETERS
+// (store/visibility/rules.py:115). These
+// parameters are not surfaced as standalone DPs because operators consume
+// them in other places (the maintenance-channel aggregator, custom-DP state,
+// MQTT diagnostic topics).
 //
-// Skips DPs that already carry an un-ignored mark — the operator
-// override re-promotes them to [hmenum.DataPointUsageDataPoint], same
-// As.
+// Skips DPs that already carry an un-ignored mark or were promoted to
+// [hmenum.DataPointUsageDataPoint] by a custom data point.
 //
 // Idempotent.
 func ApplyHiddenParameterMarks(dev *device.Device) {
@@ -554,10 +551,10 @@ type forcedUsageReader interface {
 // so the same logic runs on the VALUES and MASTER iterations without
 // copy-paste.
 //
-// Note: the MASTER-whitelist (RELEVANT_MASTER_PARAMSETS_BY_DEVICE
-// RELEVANT_MASTER_PARAMSETS_BY_CHANNEL) is intentionally NOT consulted here.
+// Note: the MASTER whitelist ([relevantMasterParamsetsByDevice] and
+// [relevantMasterParamsetsByChannel]) is intentionally NOT consulted here.
 // `Channel.OperationMode()` and similar accessors read the DP value
-// regardless of the no_create mark.
+// regardless of the Ignored usage.
 func markIfHidden(dp device.ParameterDataPoint) {
 	if _, hidden := hiddenParameters[dp.Parameter()]; !hidden {
 		return
@@ -588,15 +585,14 @@ type unIgnoredReader interface {
 }
 
 // ApplyForceSensorMarks walks every channel of dev and flags every VALUES
-// paramset entry whose (model, parameter) tuple appears in the
-// `_SWITCH_DP_TO_SENSOR` map.
+// paramset entry whose (model, parameter) pair
+// [generic.IsForceSensorParameter] names.
 //
 // The mark causes [generic.DataPoint.IsWritable] to return false regardless
 // of the descriptor's operations bitmask — REST / WS adapters reject writes
 // at the adapter layer instead of forwarding them to the CCU just to receive
-// a -5 / -1 fault. The MQTT discovery path reaches the same predicate,
-// generic.IsForceSensorParameter, at internal/north/mqtt/discovery.go:468
-// and :502; this pass extends the override into the operator API.
+// a -5 / -1 fault. The MQTT discovery path
+// (internal/north/mqtt/discovery.go) asks the same predicate; this pass extends the override into the operator API.
 func ApplyForceSensorMarks(dev *device.Device) {
 	if dev == nil || dev.Model == "" {
 		return

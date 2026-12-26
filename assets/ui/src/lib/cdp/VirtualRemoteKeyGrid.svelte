@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Key grid for the CCU's virtual remotes (HM-RCV-50 / HMW-RCV-50 /
   HmIP-RCV-50): one cell per KEY channel with short / long press

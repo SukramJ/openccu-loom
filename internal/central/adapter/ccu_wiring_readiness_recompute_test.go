@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -41,7 +41,7 @@ func TestWireReadinessRecomputeCountsARecoveredInterfaceBackIn(t *testing.T) {
 	cc := readinessRecomputeTestConfig(c.Name())
 
 	// Boot-time state: HmIP-RF ingested, CUxD exhausted its retries — the
-	// exact "ready, N-1/N" state bringUpCentral latches per the finding.
+	// exact "ready, N-1/N" state bringUpCentral latches.
 	c.SetReadiness(hmenum.ReadinessReady, 1, 2)
 	c.DeviceRegistry.Put(registry.DeviceEntry{
 		Interface: hmtypes.ParseWireInterfaceID(WireInterfaceID(c.Name(), hmenum.InterfaceHmIPRF)),

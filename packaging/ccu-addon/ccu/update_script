@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # CCU / OpenCCU add-on install + update hook. The CCU's
 # "Additional Software" page unpacks the tarball and runs this script
@@ -68,6 +68,7 @@ cp -af addon/${ADDON_BIN} ${ADDON_DIR}/${ADDON_ID}
 chmod 755 ${ADDON_DIR}/${ADDON_ID}
 cp -af addon/VERSION ${ADDON_DIR}/VERSION 2>/dev/null || true
 cp -af addon/assets ${ADDON_DIR}/ 2>/dev/null || true
+cp -af addon/LICENSE addon/NOTICE addon/THIRD-PARTY-NOTICES.md addon/licenses ${ADDON_DIR}/
 # The openccu-lite web-server drop-in: occulited reads it from the
 # add-on's own etc/, validates it and installs a root-owned copy. The
 # CCU3/OpenCCU firmware never looks at it.

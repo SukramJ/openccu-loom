@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package ui is the server-rendered, no-JS diagnostic surface that
 // complements the Svelte 5 SPA at /app/.

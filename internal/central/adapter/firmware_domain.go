@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -62,7 +62,7 @@ func (d *FirmwareDomain) RefreshFirmwareData(ctx context.Context) error {
 // and every surface (REST detail, MQTT update entity, SPA firmware
 // overview) keeps serving the firmware state from device-materialisation
 // time. Mirrors the Python device coordinator's `refresh_firmware_data`
-// (central/coordinators/device.py:705), which calls
+// (central/coordinators/device.py), which calls
 // `device.refresh_firmware_data()` after the description re-pull.
 func RefreshCentralFirmwareData(ctx context.Context, u *central.Unit, w *client.ValueWriter) error {
 	if u == nil || w == nil {
@@ -80,7 +80,7 @@ func RefreshCentralFirmwareData(ctx context.Context, u *central.Unit, w *client.
 // the live models. This backs the fast-cadence delivery/updating scheduler
 // jobs: they poll aggressively while an update transaction is running and
 // stay no-ops otherwise. Mirrors the Python
-// `refresh_firmware_data_by_state` (central/coordinators/device.py:733).
+// `refresh_firmware_data_by_state` (central/coordinators/device.py).
 func RefreshCentralFirmwareDataByState(ctx context.Context, u *central.Unit, w *client.ValueWriter, states []hmenum.DeviceFirmwareState) error {
 	if u == nil || w == nil {
 		return errors.New("firmware-refresh: not wired")

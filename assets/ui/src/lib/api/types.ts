@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // REST DTOs. Types that have a matching openapi.yaml schema are
 // re-exported from types.generated.ts so the SPA tracks the contract
 // automatically; the remaining hand-written definitions are the ones
@@ -190,7 +193,7 @@ export type UISchemaParameter = {
   group_id?: string;
   preset?: string;
   // LINK-paramset classification (only present for paramset=LINK).
-  // Port of aiohomematic-config's link_param_metadata: category,
+  // The fields of aiohomematic-config's link_param_metadata: category,
   // SHORT/LONG/COMMON keypress group, level-as-percent hint, paired
   // TIME_BASE/TIME_FACTOR linking, and hidden-by-default flags for
   // advanced JT_/CT_/ACTION_TYPE parameters.
@@ -524,7 +527,7 @@ export type FeatureCatalogCell = components["schemas"]["FeatureCatalogCell"];
 export type FeatureRequirement = components["schemas"]["FeatureRequirement"];
 
 // Heating-group types re-exported from generated schema — one central's
-// roster (`GET /api/v1/groups`), read-only (GR01). Create/edit/delete
+// roster (`GET /api/v1/groups`), read-only. Create/edit/delete
 // runs through the CCU jpages proxy and is exposed separately (ADR 0055).
 export type GroupCentralEntry = components["schemas"]["GroupCentralEntry"];
 export type GroupEntry = components["schemas"]["GroupEntry"];
@@ -602,7 +605,7 @@ export type AlarmMotionResetResult =
 export type AlarmArmRequest = components["schemas"]["AlarmArmRequest"];
 export type AlarmArmAccepted = components["schemas"]["AlarmArmAccepted"];
 // Optional { code? } body of the code-carrying verbs (disarm / silence /
-// acknowledge). An absent body acts without a code (S3/S6).
+// acknowledge). An absent body acts without a code.
 export type AlarmVerbRequest = components["schemas"]["AlarmVerbRequest"];
 // One alarm code (GET /alarm/codes). Hash-free and PIN-free by contract
 // — the cleartext is never serialized onto this surface (§11/§16).

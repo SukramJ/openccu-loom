@@ -135,9 +135,10 @@ embedded fleet.
 
 When you change model code (DataPoint creation, visibility marks,
 custom-DP composition, channel methods), rerun (2) and (4) and verify
-the drift score has not regressed in your area. The current baseline
-sits at ~270 architecturally-accepted drifts; growth beyond that
-without a corresponding entry in `notes/parity/by_design.md` is a regression.
+the drift score has not regressed in your area. The accepted drift per
+bucket is `_BASELINES` in `script/model_snapshot_drift_check.py`, 10 in
+total; growth beyond that without a corresponding entry in
+`notes/parity/by_design.md` is a regression.
 
 ---
 

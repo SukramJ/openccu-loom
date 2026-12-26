@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package device
 
@@ -16,8 +16,8 @@ import (
 // Fields are optional where the underlying parameter isn't exposed
 // by the device (e.g. battery-less devices have no BatteryLevel).
 type AvailabilityInfo struct {
-	// IsReachable is the inverse of UN_REACH (falls back to
-	// STICKY_UN_REACH, defaults to true when neither has been seen).
+	// IsReachable is the inverse of UNREACH (falls back to
+	// STICKY_UNREACH, defaults to true when neither has been seen).
 	IsReachable bool `json:"IsReachable"`
 
 	// LastUpdated is the most recent value *change* across every VALUES
@@ -27,9 +27,9 @@ type AvailabilityInfo struct {
 
 	// LastRefreshed is the most recent *observation* across every VALUES
 	// data point on every channel ([Device.LastRefreshed]): a pushed
-	// event or a targeted read, changed or not — never the bulk reseed. It is what the SPA shows
-	// as the device's "last refreshed" time. Zero when nothing has been
-	// observed yet.
+	// event or a targeted read, changed or not — never the bulk reseed. It
+	// is what the SPA shows as the device's "last refreshed" time. Zero
+	// when nothing has been observed yet.
 	LastRefreshed time.Time `json:"LastRefreshed"`
 
 	// BatteryLevel is a 0-100 percentage derived from
@@ -38,8 +38,8 @@ type AvailabilityInfo struct {
 	// BATTERY_STATE is not a second source.
 	BatteryLevel *int `json:"BatteryLevel"`
 
-	// LowBattery is the LOW_BAT parameter. Nil when the device has
-	// no battery indicator.
+	// LowBattery is the LOW_BAT or LOWBAT parameter. Nil when the device
+	// has no battery indicator.
 	LowBattery *bool `json:"LowBattery"`
 
 	// SignalStrength is RSSI_DEVICE in dBm (negative values) — the
@@ -47,14 +47,11 @@ type AvailabilityInfo struct {
 	SignalStrength *int `json:"SignalStrength"`
 
 	// RSSIPeer is RSSI_PEER in dBm (negative values) — the reception
-	// strength the central/partner reports for the device. Nil when the
-	// device does not expose it. Excluded from JSON: it is not part of
-	// the documented DeviceDetail.availability schema
-	// (assets/openapi.yaml) — the field-name-as-key struct had no json
-	// tags at all, so this one leaked onto the wire as an undocumented
-	// "RSSIPeer" key that no client contract or generated type knows
-	// about. RSSI_PEER remains reachable through the generic
-	// paramset/data-point endpoints for callers that need it.
+	// strength the radio interface measures for the device's frames. Nil
+	// when the device does not expose it. Excluded from JSON because it is
+	// not part of the documented DeviceDetail.availability schema
+	// (assets/openapi.yaml). RSSI_PEER remains reachable through the
+	// generic paramset/data-point endpoints for callers that need it.
 	RSSIPeer *int `json:"-"`
 }
 
@@ -123,7 +120,7 @@ func (a *Availability) setForced(v hmenum.ForcedDeviceAvailability) (overrideCha
 }
 
 // IsReachable honors the forced override first; otherwise derives
-// from UN_REACH (falling back to STICKY_UN_REACH).
+// from UNREACH (falling back to STICKY_UNREACH).
 func (a *Availability) IsReachable() bool {
 	return a.isReachableWith(a.Forced())
 }
@@ -247,18 +244,12 @@ func floatFromRaw(raw any) (float64, bool) {
 //
 // OPERATING_VOLTAGE_LEVEL is the only source. BATTERY_STATE is deliberately
 // NOT a fallback: every device type that declares it declares it as a cell
-// voltage — `<logical type="float" min="1.5" max="4.6" unit="V"/>`, docu
-// brief "Batteriespannung" — on all three declaring models
+// voltage — `<logical type="float" min="1.5" max="4.6" unit="V"/>`
 // (../OpenCCU-Base/src/devicetypes/rftypes/rf_cc_rt_dn.xml:2350-2359,
 // rf_cc_rt_dn_bom.xml:2313-2319, rf_tc_it_wm-w-eu.xml:5211-5220, the complete
-// set in the shipped rftypes/hs485types corpus). None of them is on channel
+// set in the shipped rftypes/hs485types corpus).
 // 0 either — HM-CC-RT-DN and its BoM variant put it on channel 4, HM-TC-IT on
 // channel 2 — while this reader looks only at `<address>:0`.
-//
-// This replaces a `BATTERY_STATE > 10` test that read the value as a
-// percentage whenever it exceeded 10. No firmware-declared BATTERY_STATE can
-// exceed 4.6, so that branch was unreachable, and its premise was the
-// opposite of what the descriptor says.
 //
 // Turning the voltage into a percentage would need a per-model discharge
 // curve. The descriptor carries MIN/MAX/UNIT but no such curve, and no other
@@ -279,7 +270,7 @@ func (a *Availability) lowBattery() *bool {
 		if channel == nil {
 			continue
 		}
-		// LOW_BAT (HM/BidCos) and LOWBAT (HmIP) carry the same low-battery
+		// LOWBAT (BidCos-RF) and LOW_BAT (HmIP) carry the same low-battery
 		// flag under different parameter names — check both.
 		for _, p := range []hmenum.Parameter{hmenum.ParameterLowBat, hmenum.ParameterLowbat} {
 			dp := channel.Parameter(p)

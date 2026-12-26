@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmlog
 
@@ -9,26 +9,26 @@ import (
 	"time"
 )
 
-// DefaultSlowQueryThreshold matches the budget from SPECIFICATION
-// §13.2 (response p99 under 100 ms). Callers that want a stricter or
-// laxer threshold pass an explicit value.
+// DefaultSlowQueryThreshold is the duration [WatchSlow] applies when the
+// caller names none. Callers that want a stricter or laxer threshold pass
+// an explicit value.
 const DefaultSlowQueryThreshold = 100 * time.Millisecond
 
 // WatchSlow starts a timer for a hot path (typically a SQLite query
 // or RPC roundtrip) and returns a function that, when called, logs a
 // single Warn-level record if the elapsed time is at least
 // `threshold`. The record carries the operation name, the elapsed
-// milliseconds, and the W3C trace IDs that the [ContextHandler]
+// milliseconds, and the W3C trace IDs that the [hmreqctx.ContextHandler]
 // already injects.
 //
 // Unlike [StartOp], WatchSlow emits no start record and stays silent
 // on fast paths. That keeps the daemon's normal-case noise floor low
-// even when wired into hundreds of query call-sites. A zero or
+// however many call sites use it. A zero or
 // negative threshold defaults to [DefaultSlowQueryThreshold].
 //
 // Usage:
 //
-//	defer hmlog.WatchSlow(ctx, slog.Default(), "paramsets.bulk_upsert", 0)()
+//	defer hmlog.WatchSlow(ctx, slog.Default(), "paramsets.upsert", 0)()
 //
 // The deferred call captures the elapsed time at function exit
 // without requiring the caller to manage the timer manually.

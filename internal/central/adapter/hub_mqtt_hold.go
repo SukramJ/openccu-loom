@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -201,7 +201,7 @@ func (p *HubMQTTPublisher) HoldCentral(u *central.Unit, connectivityInterfaces [
 		}
 		b.AnnounceHubStatusOfflineFor(ctx, centralName)
 	})
-	// As in RetractCentral: the poller is stopped, and the restarted central
+	// As in RetractCentral: the liveness subscription is dropped, and the restarted central
 	// seeds its liveness from its own first probe.
 	p.rega.forget(centralName)
 }

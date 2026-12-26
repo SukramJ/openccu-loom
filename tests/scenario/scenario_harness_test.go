@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package scenario
 
@@ -789,7 +789,7 @@ func (h *scenarioHarness) readDatagram(ctx string, deadline time.Time) (dg outbo
 //   - A standalone acknowledgement (Secure Channel, opcode 0x10). The
 //     bridge owes an ack for every reliable message it receives and
 //     sends one on its own cadence when no reply carries it — go-fabric
-//     transport/mrp/ack.go:50 puts that at ~200 ms after receipt. The
+//     transport/mrp/ack.go puts that at ~200 ms after receipt. The
 //     step that happens to be running then did not ask for it.
 //   - A retransmission: a counter this session already delivered. MRP
 //     re-ships until acknowledged, so a slow or reordered ack produces a

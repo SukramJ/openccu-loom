@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for InterfaceClient capability-gated operations and helpers:
 // BackendCaller.Priority, PingPong hooks,
@@ -229,11 +229,18 @@ func TestConfigPayload(t *testing.T) {
 	if cfg == nil {
 		t.Fatal("Config must not be nil")
 	}
-	// rpc_callback / ping_pong / list_devices / get_all_programs /
-	// get_all_sysvars are always present as typed bool fields — the
-	// previous test asserted only that the key was set, which after
-	// the typed migration is automatic.
-	_ = cfg.RPCCallback
+	// The payload repeats the client's capabilities.
+	caps := ic.Capabilities()
+	want := payload.InterfaceClientConfig{
+		RPCCallback:    caps.RPCCallback,
+		PingPong:       caps.PingPong,
+		ListDevices:    caps.ListDevices,
+		GetAllPrograms: caps.GetAllPrograms,
+		GetAllSysvars:  caps.GetAllSysvars,
+	}
+	if *cfg != want {
+		t.Errorf("Config = %+v, want %+v", *cfg, want)
+	}
 }
 
 func TestStatePayload(t *testing.T) {
@@ -883,7 +890,7 @@ func TestGetDeviceDescriptionWithCoalescingNilResult(t *testing.T) {
 func TestValueWriterSetBusResolverAndCommandTrackerFn(t *testing.T) {
 	t.Parallel()
 	vw := client.NewValueWriter()
-	// Passing a non-nil resolver must not panic.
+	// Clearing both with nil must not panic.
 	vw.SetBusResolver(nil)
 	vw.SetCommandTrackerFn(nil)
 }
@@ -907,12 +914,11 @@ func newExtraIC(t *testing.T, iface hmenum.Interface) *client.InterfaceClient {
 	return ic
 }
 
-// orchBackendExtra extends orchBackend with Capabilities fields used here.
-// (orchBackend is already declared in interface_client_orchestration_test.go,
-// reuse it; we only need to confirm the extra capability fields compile.)
+// orchBackend is declared in interface_client_orchestration_test.go; the
+// capability tests here use it as the backend.
 var _ backends.Operations = (*orchBackend)(nil)
 
-// Ensure the newly tested capability fields exist on backends.Capabilities.
+// Compile-time check that these capability fields exist.
 var _ = backends.Capabilities{
 	InboxDevices:           true,
 	InstallMode:            true,
@@ -931,9 +937,4 @@ var _ = backends.Capabilities{
 	CreateSystemVariable:   true,
 }
 
-// orchBackend needs GetDeviceDescription to return a non-nil map.
-// Overriding via an embedded struct would create a conflict, so we rely on
-// the orchBackend already in the test package returning b.deviceDesc.
-// The deviceDesc field is already typed as map[string]any so both nil and
-// non-nil are handled.
-var _ hmproto.DeviceDescription // keep import alive
+var _ hmproto.DeviceDescription // keeps the import in use

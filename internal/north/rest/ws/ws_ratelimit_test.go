@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests the per-identity WS command rate gate: a burst is allowed, the next
 // call is throttled with CommandErrorRateLimited, and distinct identities have

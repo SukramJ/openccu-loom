@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // device_coordinator_link_firmware_test.go — tests for
 // DeviceCoordinator.RefreshDeviceLinkPeers and
@@ -56,7 +56,7 @@ func (s *stubDeviceFetcher) ListDevices(_ context.Context, _ hmtypes.WireInterfa
 	return s.descs, s.err
 }
 
-// newDCForW10 creates a minimal DeviceCoordinator for wave-10 tests.
+// newDCForW10 creates a minimal DeviceCoordinator for the tests of this file.
 func newDCForW10(t *testing.T) (*DeviceCoordinator, *events.Bus, *registry.DeviceRegistry, *registry.DeviceDescriptionRegistry) {
 	t.Helper()
 	bus := events.NewBus()

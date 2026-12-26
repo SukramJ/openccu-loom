@@ -1,4 +1,6 @@
 !# openccu-loom — get_backend_info
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Output: {"version":"<ver>","product":"<CCU|OpenCCU>",
 !#          "hostname":"<host>","is_ha_app":<bool>,
 !#          "longitude":<deg>,"latitude":<deg>,"timezone":"<tz>"}

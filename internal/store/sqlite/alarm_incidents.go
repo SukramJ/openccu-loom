@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -17,7 +17,7 @@ import (
 // is incident-scoped and survives restarts), the re-trigger cycle
 // counter, the cumulative acoustic-milliseconds ledger, and the
 // restore-driven re-fire counter feeding the restart-loop breaker.
-// ClosedAtMS == 0 marks the open incident of an zone.
+// ClosedAtMS == 0 marks the open incident of a zone.
 type AlarmIncident struct {
 	ID                int64
 	ZoneID            string

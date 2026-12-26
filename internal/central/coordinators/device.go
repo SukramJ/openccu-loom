@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package coordinators
 
@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
@@ -98,9 +99,12 @@ type DeviceCoordinator struct {
 	// process takes stock again, through its own bring-up.
 	baselined map[string]struct{}
 
+	// holdNew is the `delay_new_device_creation` setting. Atomic because a
+	// config reload flips it while announcements are being admitted.
+	holdNew atomic.Bool
+
 	// pending persists the parked set. Nil leaves the queue in-memory
-	// only — the pre-0.65.4 behaviour, still the shape every test that
-	// does not care about durability gets.
+	// only, the shape of every test that does not care about durability.
 	pending PendingDeviceSink
 
 	// nameOverrideChecker is optional; when wired, RenameNewDeviceFromOverride
@@ -153,8 +157,8 @@ func NewDeviceCoordinator(
 // The sink answers "hold this address back"; the payload comes from the
 // live pull.
 //
-// Implemented by the SQLite pending-device store and wired by the
-// composition root. Every method is best-effort from the coordinator's
+// Implemented by adapter.pendingSink over the SQLite pending-device store,
+// wired by the composition root. Every method is best-effort from the coordinator's
 // point of view: a failing store must not stop a device from being
 // parked in memory, because dropping the decision would materialise a
 // device the operator has not accepted.
@@ -297,6 +301,53 @@ func (c *DeviceCoordinator) ForgetInventoryBaselines() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	clear(c.baselined)
+}
+
+// SetHoldNewDevices switches the hold on new devices; [AdmitDevices] reads it
+// on every call.
+func (c *DeviceCoordinator) SetHoldNewDevices(hold bool) { c.holdNew.Store(hold) }
+
+// HoldNewDevices reports whether new devices wait for an operator.
+func (c *DeviceCoordinator) HoldNewDevices() bool { return c.holdNew.Load() }
+
+// AdmitDevices decides which of the devices the CCU reports on a running
+// interface are built, and queues the others for the operator. Every path
+// that learns of devices outside the boot pull asks it, so none is a way
+// around the hold.
+//
+// With the hold on, a device already waiting stays in the queue. An unknown
+// one joins it once the interface's inventory has been taken; before that the
+// list may be the fleet itself (see the baselined field). A device the model
+// or the registry holds is never queued.
+func (c *DeviceCoordinator) AdmitDevices(ctx context.Context, iface hmtypes.WireInterfaceID, descs []hmproto.DeviceDescription) (build, held []hmproto.DeviceDescription) {
+	if !c.HoldNewDevices() {
+		return descs, nil
+	}
+	build, held = c.SplitParked(iface, descs)
+	if c.InventoryBaselined(iface) {
+		candidates := build
+		build = make([]hmproto.DeviceDescription, 0, len(candidates))
+		for i := range candidates {
+			root := candidates[i].Parent
+			if root == "" {
+				root = candidates[i].Address
+			}
+			if c.holdsDevice(iface, root) {
+				build = append(build, candidates[i])
+			} else {
+				held = append(held, candidates[i])
+			}
+		}
+	}
+	if len(held) > 0 {
+		c.StoreDelayedDeviceDescriptions(ctx, iface, held)
+	}
+	return build, held
+}
+
+// holdsDevice reports whether the registry or the model holds address.
+func (c *DeviceCoordinator) holdsDevice(iface hmtypes.WireInterfaceID, address string) bool {
+	return (c.devices != nil && c.devices.Has(iface, address)) || (c.model != nil && c.model.HasDevice(address))
 }
 
 // SplitParked separates the descriptions whose device root is parked from
@@ -695,18 +746,16 @@ func sameDescription(a, b hmproto.DeviceDescription) bool {
 // normalised descriptions, registers every top-level device and emits a
 // [hmevent.DeviceCreatedEvent] for those the device registry did not
 // already hold. After all descriptions are processed it emits a
-// [hmevent.DataFetchCompletedEvent] so the cache coordinator marks its
-// dirty bit and persists the updated state.
+// [hmevent.DataFetchCompletedEvent], on which the cache coordinator marks
+// its dirty bit.
 //
 // The announcement is not a creation. The daemon answers listDevices
 // with an empty array, so the CCU re-announces its complete inventory
 // after every reconnect and this method is called with the whole fleet
-// each time. Announcing all of it as created turned one reconnect into
-// one event per device for every subscriber — the WebSocket lifecycle
-// plane broadcast each one to every `device.*.lifecycle` subscriber, and
-// the security index coalesced them only because it debounces. Only an
-// address the registry does not know yet is news; the rest is the CCU
-// repeating itself.
+// each time. Announcing all of it as created would turn one reconnect into
+// one event per device for every subscriber, the `device.*.lifecycle`
+// subscribers of the WebSocket among them. Only an address the registry
+// does not know yet is news; the rest is the CCU repeating itself.
 //
 // The source distinguishes the two kinds of news, decided BEFORE the
 // registry is written (afterwards every address looks known):
@@ -855,9 +904,8 @@ func (c *DeviceCoordinator) CheckForNewDeviceAddresses(iface hmtypes.WireInterfa
 }
 
 // VirtualRemoteEntry carries the address and child-channel list for one
-// virtual-remote device. Mirrors the richer return type that
-// Get_virtual_remotes returns
-// (DeviceProtocol objects).
+// virtual-remote device, as [DeviceCoordinator.GetVirtualRemotes] returns
+// them.
 type VirtualRemoteEntry struct {
 	// Address is the top-level device address (no channel suffix).
 	Address string
@@ -870,8 +918,8 @@ type VirtualRemoteEntry struct {
 
 // GetVirtualRemoteAddresses returns the top-level device addresses of
 // all virtual-remote devices registered for iface. Returns nil when
-// there are none. This is the original string-slice variant preserved
-// for backward compatibility; new code should prefer [GetVirtualRemotes].
+// there are none. [GetVirtualRemotes] returns the type and channels with
+// them; the daemon calls neither.
 //
 // Which device types count as virtual remotes is decided by
 // [hmenum.IsVirtualRemoteModel] — one exact model per bus family (BidCos-RF,
@@ -985,8 +1033,9 @@ func (c *DeviceCoordinator) HandleDeleteDevices(_ context.Context, iface hmtypes
 // [HandleDeleteDevices], [RefreshDeviceDescriptionsAndCreateMissingDevices],
 // [ReplaceDevice], [ReaddDevice] and [RefreshFirmwareData] all read/write the
 // same [registry.DeviceRegistry] / [registry.DeviceDescriptionRegistry]
-// without taking c.mu (see their own doc comments) and are not used
-// concurrently with this method in production today. The registries
+// without taking c.mu (see their own doc comments); the callback handlers
+// run some of them on goroutines of their own, so they can overlap with this
+// method. The registries
 // themselves are internally thread-safe for individual Get/Put/Remove/Has
 // calls, so no call ever corrupts state; the residual risk of a race between
 // this method and one of the uncovered paths is a benign duplicate
@@ -1081,9 +1130,9 @@ type DeviceDescriptionFetcher interface {
 // device-registry entries for any address that is now described but not yet
 // registered.
 //
-// This is the post-reconnect path: after a circuit-breaker recovery the
-// daemon may have missed newDevices callbacks while offline. Calling this
-// method closes the registry-side gap.
+// The CCU's updateDevice, replaceDevice and readdedDevice callbacks run it,
+// and so do the operator's device reload, the firmware refresh and, on
+// openccu-lite, a changed firmware state.
 //
 // Domain devices are materialised by the ingest pipeline, not here, so a
 // DeviceCreatedEvent is published only for an address the model already
@@ -1137,7 +1186,7 @@ func (c *DeviceCoordinator) RefreshDeviceDescriptionsAndCreateMissingDevices(
 
 // ChannelParamsetFetcher is the south-bound contract used by
 // [DeviceCoordinator.ReloadChannelConfig] to re-pull a single channel's
-// paramset descriptions and current MASTER values from the CCU.
+// paramset descriptions from the CCU.
 type ChannelParamsetFetcher interface {
 	// GetParamsetDescription reads the descriptor for one paramset on the
 	// given channel (VALUES / MASTER / LINK).
@@ -1145,9 +1194,7 @@ type ChannelParamsetFetcher interface {
 }
 
 // channelReloadParamsetKeys lists the paramset descriptions re-pulled for a
-// channel reload. Mirrors the channel-config refresh in
-// model/device.py (reload_channel_config → on_config_changed →
-// _reload_paramset_descriptions): VALUES, MASTER and LINK.
+// channel reload.
 var channelReloadParamsetKeys = []hmenum.ParamsetKey{
 	hmenum.ParamsetKeyValues,
 	hmenum.ParamsetKeyMaster,
@@ -1157,9 +1204,7 @@ var channelReloadParamsetKeys = []hmenum.ParamsetKey{
 // ReloadChannelConfig re-pulls the paramset descriptions (VALUES, MASTER,
 // LINK) for a single channel from the CCU, re-stores them in the paramset
 // registry (applying device-type patches). It reads descriptions only, no
-// MASTER values. It mirrors model/device.py
-// (Channel.reload_channel_config → on_config_changed), scoped to one
-// channel instead of a whole device.
+// MASTER values.
 //
 // deviceModel carries the device TYPE field so the paramset patches match
 // (see [registry.ParamsetRegistry.Add]); pass "" when the model is unknown.
@@ -1595,19 +1640,20 @@ type ParamsetInconsistency struct {
 	InterfaceID string
 	// MissingParameters is the list of "channelAddress:parameterName"
 	// pairs that appear in the description but are absent from the live
-	// CCU paramset. This is the symptom of the HmIPServer stale-files
-	// bug after a firmware update.
+	// CCU paramset.
 	MissingParameters []string
 }
 
 // CheckParamsetConsistency verifies that the persisted MASTER paramset
 // descriptions match the live values returned by the CCU for the given device
-// addresses. Mismatches indicate stale descriptor files on the HmIPServer
-// (crRFD) — a known firmware-update side-effect. Detected inconsistencies are
-// returned so the caller can record incidents publish integration issues.
+// addresses. Reports from users describe HmIP devices whose MASTER
+// description, after a firmware update, names parameters the CCU no longer
+// returns with the values
+// (https://homematic-forum.de/forum/viewtopic.php?t=77531; unverified here).
+// Detected inconsistencies are returned; the daemon logs them.
 //
 // Only MASTER paramsets are checked; VALUES are volatile. Only HmIP devices
-// are checked because the stale-files bug is HmIPServer-specific; any other
+// are checked because the reports name no other family; any other
 // interface is rejected with [hmerr.ErrUnsupported] rather than yielding an
 // empty result that reads like a clean bill of health.
 //
@@ -1635,7 +1681,7 @@ func (c *DeviceCoordinator) CheckParamsetConsistency(
 		return nil, errors.New("device_coordinator: check_paramset_consistency: nil checker")
 	}
 
-	// Only HmIP devices are affected by the HmIPServer stale-files bug. Both
+	// The reports name HmIP devices only. Both
 	// HmIP-RF and HmIP-Wired devices share the HmIP-RF service on the CCU, so
 	// a single interface check covers both flavours. Rejecting the interface
 	// here rather than skipping every device inside the loop keeps the two
@@ -1652,19 +1698,10 @@ func (c *DeviceCoordinator) CheckParamsetConsistency(
 
 	for _, deviceAddr := range deviceAddresses {
 		// Collect the device's channels from the paramset registry rather
-		// than from the device descriptions. Both hold the same channels once
-		// the daemon has been running for a while, but only the paramset
-		// registry holds them at the moment this check is scheduled: the
-		// device-hydration pass fills it as it fetches each description,
-		// whereas the description registry is filled by the CCU's newDevices
-		// callback, which only arrives after init() — several steps later on a
-		// first-ever boot, and never before the check on that boot. Reading
-		// the wrong one made the whole check silently do nothing there.
-		//
-		// It is also the registry the check is actually about: a channel
-		// without a cached MASTER description is skipped below anyway, so the
-		// set of channels that can produce a finding is exactly the set the
-		// paramset registry knows.
+		// than from the device descriptions. The check is about the paramset
+		// registry: a channel without a cached MASTER description is skipped
+		// below anyway, so the set of channels that can produce a finding is
+		// exactly the set that registry knows.
 		var channelAddresses []string
 		for _, chAddr := range c.paramsets.GetChannelAddressesByParamsetKey(ifaceKey, deviceAddr)[hmenum.ParamsetKeyMaster] {
 			// Device-level paramsets (address without a channel suffix) stay
@@ -1751,11 +1788,15 @@ func allOperationsNone(ps hmproto.Paramset) bool {
 
 // ReaddDevice handles re-pairing of a known device that was put into
 // learn-mode while installation mode was active. The device may have changed
-// parameters, so for each address: 1. The existing description/paramset cache
-// entries are removed. 2. The device is dropped from the registry
-// (DeviceRemovedEvent fires). 3.
-// RefreshDeviceDescriptionsAndCreateMissingDevices is called to recreate the
-// device with up-to-date descriptions.
+// parameters, so for each address:
+//
+//  1. The existing description/paramset cache entries are removed.
+//  2. The device is dropped from the registry (DeviceRemovedEvent fires).
+//  3. RefreshDeviceDescriptionsAndCreateMissingDevices recreates the device
+//     with up-to-date descriptions.
+//
+// Nothing in the daemon calls it: the readdedDevice callback handler
+// refreshes the descriptions without removing the device.
 //
 // Non-fatal errors (fetch failure for one address) are logged and skipped.
 func (c *DeviceCoordinator) ReaddDevice(
@@ -1950,7 +1991,9 @@ func (c *DeviceCoordinator) RefreshFirmwareData(ctx context.Context, fetcher Dev
 // are fetched and stored.
 //
 // Substitution constraint: both devices are on the same interface. The
-// CCU (rfd / hs485d) owns the type-compatibility check and legitimately
+// CCU owns the type-compatibility check (rfd:
+// OpenCCU-Base/src/rfd/RFManager.cpp:1488-1535, hs485d:
+// OpenCCU-Base/src/hs485d/HS485Device.cpp:1034-1043) and legitimately
 // approves compatible cross-type swaps, so a differing model string is
 // logged and proceeds rather than aborting — refusing here would strand
 // the model after the CCU has already performed the swap. If the old

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+
 """MkDocs hook: hide the language switcher on pages without a real translation.
 
 With ``fallback_to_default: true`` the i18n plugin builds every page under

@@ -1,13 +1,16 @@
 !# openccu-loom — execute_program_conditional
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: ##id## (program ID)
 !# Output: {"executed": <true|false>}
 !#
-!# Evaluates the program's condition (its "if" block) and runs the program
-!# only when that condition is currently satisfied. A program's boolean
-!# State reflects the combined result of its root-rule conditions; when it
-!# is true the program's "then" actions are executed via ProgramExecute and
-!# the result reports executed=true. When the condition is not met — or the
-!# id does not resolve to a program — nothing runs and executed=false.
+!# Runs the program via ProgramExecute only when its State() is true and
+!# then reports executed=true. When State() is false, or the id does not
+!# resolve to a program, nothing runs and executed=false.
+!#
+!# The script does not evaluate the conditions itself. That State() is the
+!# current result of the program's "if" block is an assumption: no use of a
+!# program's State() without an argument was found in the CCU's WebUI.
 
 string sProgramId = "##id##";
 string sExecuted = "false";

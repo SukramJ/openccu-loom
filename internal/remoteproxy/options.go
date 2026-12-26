@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package remoteproxy implements the OpenCCU-Loom Remote ingress proxy:
 // a small, self-contained reverse proxy that surfaces one or more remote

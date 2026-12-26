@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -14,10 +14,7 @@ import (
 //
 // `discovery.` names the hub singletons and the derived data points the
 // MQTT discovery plane publishes; `security.entity.` names the Security
-// & Safety surfaces. Both were reachable only through MQTT, so a
-// REST/WebSocket consumer had to keep its own copy of the same words —
-// and the CCU integration's copy of "Alarmmeldungen" drifted from this
-// one the moment either side was edited alone.
+// & Safety surfaces.
 //
 // The list is deliberately a projection rather than the whole
 // catalogue: `nav.`, `login.` and `setup.` belong to the Config UI and
@@ -36,13 +33,10 @@ type EntityNameCatalogue interface {
 
 // EntityNames serves the entity-name catalogue.
 //
-// The daemon is the single naming authority (ADR 0046): it already
-// names every device, channel and custom data point on the wire, and it
-// already names its own hub and security entities — but only on the
-// MQTT plane, where the names were resolved at publish time and never
-// left. This endpoint hands the same vocabulary to a REST/WebSocket
-// consumer so a Home Assistant integration renders the daemon's words
-// instead of maintaining a third copy of them.
+// The daemon names every device, channel and custom data point on the
+// wire. Its hub and security entities get their names at publish time on
+// the MQTT plane; this endpoint hands the same vocabulary to a
+// REST/WebSocket consumer, so it needs no copy of its own.
 //
 // `locale` picks the language; it defaults to the daemon's configured
 // one. The response echoes the locale that actually answered, so a

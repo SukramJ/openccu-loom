@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -7,11 +7,12 @@ import "github.com/SukramJ/openccu-loom/internal/ccudata"
 
 // ParameterLabelAdapter renders a human-readable parameter name from
 // the CCU translation archive, pre-bound to a locale. It satisfies
-// [handlers.ParameterLabeler] and [ui.ParameterLabeler] so both the
-// REST and UI layers share the same translation surface.
+// [handlers.ParameterLabeler]; [MqttParameterLabelAdapter] wraps it for
+// MQTT discovery, so both planes share the same translation surface.
 //
-// A nil translations pointer is tolerated — the adapter then returns
-// the raw parameter string and callers see no label.
+// A nil translations pointer is tolerated: the label lookups then return
+// the empty string, and [ParameterLabelAdapter.ChannelTypedValueLabel]
+// returns the raw value.
 type ParameterLabelAdapter struct {
 	translations *ccudata.Translations
 	locale       string
@@ -56,8 +57,9 @@ func (a *ParameterLabelAdapter) ChannelTypedParameterLabelOk(channelType, parame
 }
 
 // ChannelTypeLabel resolves the localised channel-type label via the
-// OCCU `channel_types_<locale>` table. Returns the empty string when
-// no translation exists; callers fall back to the raw type token.
+// `channel_types_<locale>` table of the translation archive. Returns the raw
+// type token when no translation exists, and the empty string only without a
+// translation archive.
 func (a *ParameterLabelAdapter) ChannelTypeLabel(channelType string) string {
 	if a == nil || a.translations == nil {
 		return ""
@@ -66,7 +68,8 @@ func (a *ParameterLabelAdapter) ChannelTypeLabel(channelType string) string {
 }
 
 // ChannelTypedValueLabel resolves the localised display string for a single
-// ENUM value via the OCCU `parameter_values_<locale>` table. It mirrors
+// ENUM value via the `parameter_values_<locale>` table of the translation
+// archive. It mirrors
 // `get_value_translation(parameter, channel_type, value, locale)`: the
 // channel-typed lookup is consulted first, then the bare parameter+value, then
 // the value-only fallback. Returns the raw value verbatim when no translation

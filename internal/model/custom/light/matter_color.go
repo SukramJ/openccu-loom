@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package light
 
@@ -20,18 +20,16 @@ import (
 // Compile-time assertions: the colour-capable light variants
 // (ColorLight, ColorTempLight, RGBWLight) participate in the Matter
 // source surface (ADR 0012). Each shadows the embedded Light's
-// MatterDeviceType / MatterClusterServers methods to add a ColorControl
-// (0x0300) projection on top of OnOff + LevelControl — go-fabric's
-// go-fabric's ColorControl server since the ADR 0084 ColorControl
-// follow-up, with the light's CCU writes as its writer ports and the
-// CCU's confirmed colour fed back through its Set.
+// MatterDeviceType / MatterDevice methods to add a ColorControl (0x0300)
+// projection on top of OnOff + LevelControl: go-fabric's ColorControl
+// server (ADR 0084), with the light's CCU writes as its writer ports and
+// the CCU's confirmed colour fed back through its Set.
 //
 // FixedColorLight has its own palette-quantised projection in
 // matter_fixedcolor.go. SoundPlayerLED stays with the inherited Light
 // projection (OnOff + LevelControl). EffectLight and DRGDaliLight embed
 // ColorLight and ColorTempLight and serve their ColorControl projections;
-// effect dispatch has no Matter cluster. ADR 0012's mapping table still
-// lists both as DimmableLight, which no longer matches this code.
+// effect dispatch has no Matter cluster.
 var (
 	_ interfaces.MatterDeviceSource = (*ColorLight)(nil)
 	_ interfaces.MatterDeviceSource = (*ColorTempLight)(nil)
@@ -178,7 +176,8 @@ func matterSaturationToHM(m uint8) float64 {
 
 // kelvinToMireds converts Kelvin into Matter's reciprocal mireds,
 // cropped to the advertised window.
-// Matter spec 3.2.7.10: ColorTemperatureMireds = 1_000_000 / Kelvin.
+// One mired is one million divided by the kelvin value; the attribute is
+// ColorTemperatureMireds (Matter §3.2.7.9).
 func kelvinToMireds(k int32) uint16 {
 	if k <= 0 {
 		return matterMaxMireds
@@ -298,7 +297,7 @@ func xyToHM(x, y uint16) (hue int32, saturation float64) {
 // colour the server holds in the XY mode — the x/y target converted the
 // way [xyToHM] wrote it, within one attribute unit, hue around the wrap.
 // go-fabric matches a confirmation against the in-flight colour only
-// while its writer runs (#79); a real CCU confirms a write as a later
+// while its writer runs (go-fabric #79); a real CCU confirms a write as a later
 // event, after the command answered, and a Set with that echo would
 // count as a colour of the device's own and move the server to HS. The
 // echo is no change, so the hooks skip it; a colour that differs — the
@@ -435,7 +434,7 @@ func (l *ColorTempLight) ctColor() (ccdef.Color, bool) {
 	}, true
 }
 
-// matterColorServer plans the CT light's ColorControl server for every build:
+// colorPlan plans the CT light's ColorControl server for every build:
 // go-fabric's server with the CT feature, the physical mired range from
 // the light's Kelvin bounds, the CCU write as its colour temperature
 // writer and the COLOR_TEMPERATURE (or COLOR_LEVEL) data point's
@@ -498,8 +497,8 @@ func (l *ColorLight) MatterDevice(ctx context.Context, req interfaces.MatterDevi
 	return l.matterLightDevice(ctx, l, matterDeviceTypeExtendedColorLight, req, l.colorPlan()) //nolint:contextcheck // the hooks run on CCU events after the build, not under its ctx (generic.CCUEventContext)
 }
 
-// matterColorServer plans the HS light's ColorControl server for every build; see
-// [ColorTempLight.matterColorServer] for the shape. The HUE / SATURATION
+// colorPlan plans the HS light's ColorControl server for every build; see
+// [ColorTempLight.colorPlan] for the shape. The HUE / SATURATION
 // pair or the RF dimmers' COLOR integer feed the confirmed colour back.
 // The XY feature the ExtendedColorLight device type mandates is served
 // next to HS: the server converts between the modes, the writer
@@ -574,9 +573,8 @@ func (l *RGBWLight) MatterDevice(ctx context.Context, req interfaces.MatterDevic
 // RGB / RGBW modes whose hue/saturation is the user-visible control even
 // when an extra CT channel rides along, and before the mode was observed
 // (the cluster is only materialised for ColorLight-capable devices, so
-// HS is the safer reading until the mode signal arrives). Matter Core
-// Spec §3.2.7.20: ColorMode indicates which attributes currently
-// determine the device output.
+// HS is the safer reading until the mode signal arrives). It is what
+// EnhancedColorMode (Matter §3.2.7.13) and ColorMode (§3.2.7.10) report.
 func (l *RGBWLight) matterColorMode() ccdef.EnhancedColorModeEnum {
 	if l.colorTempCombined {
 		if l.colorTempKelvinActive() {
@@ -612,7 +610,7 @@ func (l *RGBWLight) deviceColor() (ccdef.Color, bool) {
 	}
 }
 
-// matterColorServer plans the RGBW light's ColorControl server for every build:
+// colorPlan plans the RGBW light's ColorControl server for every build:
 // HS, XY and CT features, both writer ports, and the HUE / SATURATION /
 // COLOR_TEMPERATURE data points plus the device operating mode feeding
 // the confirmed colour back through Set.
@@ -720,8 +718,7 @@ func (l *RGBWLight) matterColorSync() {
 // MatterEligibility marks RGBWLight as partially mappable: OnOff +
 // LevelControl + ColorControl (HS+XY+CT) cover the standard light
 // surface, but the device's effect playlist (`Effects()` /
-// `Effect()`) has no Matter cluster — Matter §3 Color Control covers
-// scenes but not arbitrary effect dispatch. Effects stay MQTT-only.
+// `SetEffect()`) has no Matter cluster. Effects stay with MQTT and REST.
 func (l *RGBWLight) MatterEligibility() interfaces.MatterEligibilityVerdict {
 	return interfaces.MatterEligibilityVerdict{
 		State:      interfaces.MatterEligibilityPartial,
@@ -732,10 +729,9 @@ func (l *RGBWLight) MatterEligibility() interfaces.MatterEligibilityVerdict {
 }
 
 // MatterEligibility marks EffectLight as partially mappable: OnOff +
-// LevelControl + ColorControl (HS+XY) cover the regular light surface,
-// but the PROGRAM parameter (Slow / Medium / Fast color change,
-// Campfire, Waterfall, …) has no Matter cluster equivalent. Effect
-// dispatch stays MQTT-only.
+// LevelControl + ColorControl (HS+XY+CT) cover the regular light surface,
+// but the PROGRAM parameter (see [colorDimmerEffects]) has no Matter
+// cluster equivalent. Effect dispatch stays with MQTT and REST.
 func (l *EffectLight) MatterEligibility() interfaces.MatterEligibilityVerdict {
 	return interfaces.MatterEligibilityVerdict{
 		State:      interfaces.MatterEligibilityPartial,

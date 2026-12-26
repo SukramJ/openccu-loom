@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -19,20 +19,16 @@ const (
 	EntityCategoryDiagnostic = payload.CombinedEntityCategoryDiagnostic
 )
 
-// Unit spellings that carry a prefix Unicode encodes twice. Every one of
-// them uses U+00B5 MICRO SIGN, never U+03BC GREEK SMALL LETTER MU, and the
-// same spelling is what the domain model normalises CCU units to, so the
-// discovery override and the raw plane agree.
+// Unit spellings of the description rules. Unicode encodes the micro prefix
+// twice; the two units that carry it use U+00B5 MICRO SIGN, never U+03BC
+// GREEK SMALL LETTER MU. The domain model normalises CCU units to the same
+// spelling, so the discovery override and the raw plane agree.
 //
-// Home Assistant does not care which one arrives. Its canonical constant is
-// the Greek letter (UnitOfDensity.MICROGRAMS_PER_CUBIC_METER), and
-// sensor/__init__.py's _native_unit_of_measurement_compat maps the legacy
-// sign onto it with `AMBIGUOUS_UNITS.get(unit, unit)` — a rewrite, not a
-// rejection. An earlier version of this comment claimed a PM sensor
-// published with the Greek letter never appears at all; that was wrong in
-// both directions. Either spelling produces the entity, so the choice here
-// is internal consistency with the raw plane, not a Home Assistant
-// requirement.
+// Home Assistant accepts µg/m³ in either spelling: its own constant has the
+// Greek letter, and the MQTT sensor platform replaces the micro sign by it
+// when it validates a config (homeassistant/components/mqtt/sensor.py:144,
+// AMBIGUOUS_UNITS in sensor/const.py:908, at core 2026.12.3). The choice
+// here is consistency with the raw plane, not a Home Assistant requirement.
 const (
 	unitConcentrationCm3     = "1/cm³"
 	unitConcentrationGramsM3 = "g/m³"
@@ -66,10 +62,8 @@ func hasModelPrefix(deviceModel, prefix string) bool {
 // ---------------------------------------------------------------------------
 
 // eventDescriptionsByParameter holds HA Discovery enrichments for
-// button-press event parameters. Every PRESS_* parameter maps to an
-// HAComponentEvent entity; the description carries
-// `device_class: button` and enabled-by-default = true so press events
-// surface in the HA dashboard without operator action.
+// the button-press event parameters: `device_class: button`, and no
+// enabled-by-default value, which leaves Home Assistant's default (enabled).
 var eventDescriptionsByParameter = map[string]HARegistryDescription{
 	"PRESS_SHORT":        {Key: "PRESS_SHORT", DeviceClass: "button"},
 	"PRESS_LONG":         {Key: "PRESS_LONG", DeviceClass: "button"},
@@ -86,9 +80,8 @@ func LookupEvent(parameter string) (HARegistryDescription, bool) {
 
 // EventDeviceClassForModel returns the HA `device_class` for a channel-level
 // press/ring event entity: "doorbell" for the curated doorbell models
-// (the shared device-semantics classification embedded from the
-// upstream data package — the reference stack reads the same list),
-// else the generic "button". The HA mqtt.event component accepts both.
+// (the device classification [ccudata.DoorbellModels] serves from the
+// shared data archive), else the generic "button". The HA mqtt.event component accepts both.
 func EventDeviceClassForModel(model string) string {
 	if _, ok := ccudata.DoorbellModels()[model]; ok {
 		return "doorbell"
@@ -98,8 +91,10 @@ func EventDeviceClassForModel(model string) string {
 
 // doorbellRingSource is the press type that represents the ring on
 // doorbell devices. HA requires doorbell event entities to support the
-// standard "ring" event type (mandatory from HA 2027.4), so this type
-// is announced and fired as "ring" instead of "press_short".
+// standard "ring" event type: it warns when the type is missing and names
+// 2027.4 as the release that stops accepting it
+// (homeassistant/components/event/entity.py:192-204 at core 2026.12.3). So
+// this press type is announced and fired as "ring".
 const doorbellRingSource = "press_short"
 
 // DoorbellRingType is HA's standard doorbell event type.
@@ -140,8 +135,8 @@ func DoorbellEventType(model, pressType string) string {
 
 // textDescriptionsByDevice carries HA Discovery enrichments for HmIP
 // text display devices (HmIP-WRCD and future variants). The entity is
-// write-only by nature; `enabled_by_default: true` so it shows up in
-// the HA dashboard.
+// write-only by nature. The description sets no enabled-by-default value,
+// so Home Assistant's default (enabled) holds.
 var textDescriptionsByDevice = map[string]HARegistryDescription{
 	"HmIP-WRCD": {Key: "TEXT_DISPLAY"},
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -26,7 +26,7 @@ import (
 	// textdisplay, valve) has its `init()` run before the pipeline
 	// materialises devices. Without this side-effect import the
 	// constructor catalogue would be empty whenever the pipeline is
-	// used outside a `main` that imports the daemon ( E.13).
+	// used outside a `main` that imports the daemon.
 	_ "github.com/SukramJ/openccu-loom/internal/model/custom/builtins"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	modevent "github.com/SukramJ/openccu-loom/internal/model/event"
@@ -48,7 +48,7 @@ import (
 // the channel.
 //
 // The interface is anonymous to the datapoint package — it is the pipeline's
-// local view of the SetNameData / SetPathData SetIsInMultipleChannels
+// local view of the SetNameData / SetPathData / SetIsInMultipleChannels
 // promotion chain.
 type namingInitializer interface {
 	SetNameData(nd naming.NameData)
@@ -71,7 +71,7 @@ type DevicePipeline struct {
 	locale       string
 	// names maps device and channel addresses to their CCU-assigned
 	// display names. Populated by the hub wiring from
-	// Device.listAllDetail. An empty map means no names were pulled
+	// Device.listAllDetail. An empty map means no names were pulled:
 	// devices render by address, channels by their number.
 	names map[string]string
 	// rooms maps a device or channel address to the names of every CCU
@@ -108,10 +108,11 @@ type DevicePipeline struct {
 	// surface (default true). Set via [WithFirmwareCheck].
 	cdpEnableFirmwareCheck bool
 
-	// visibility is the optional visibility gate consulted before each
-	// data-point is stored on a channel. When nil, all parameters pass
-	// through (backwards-compatible behaviour for tests/tooling that
-	// create a pipeline without a gate). Set via [WithVisibility].
+	// visibility is the optional visibility registry. It does not decide
+	// whether a parameter becomes a data point: it supplies the un-ignore
+	// rules [hydrateParamset] consults and the decider behind the usage marks
+	// the hydration passes set afterwards. When nil, neither applies. Set via
+	// [WithVisibility].
 	visibility *visibility.Registry
 
 	// masterValues is the optional persistent cache consulted by
@@ -119,24 +120,23 @@ type DevicePipeline struct {
 	// CCU. When nil, every channel hits the CCU at hydration time —
 	// the default for tests/tooling. Set via [WithMasterValuesStore].
 	//
-	// The cache is the only mechanism the daemon has to survive a
-	// CCU+daemon-cold-boot without flooding the CCU duty-cycle with
-	// per-channel MASTER reads — there is no funk-free server-side
-	// alternative (no ReGa bulk path for MASTER; see
-	// occu/WebUI/.../heating_control.fn for proof that even the CCU's
-	// own WebUI takes the per-channel getParamset path).
+	// A hit saves one getParamset(MASTER) per channel at every restart.
+	// There is no bulk read to replace those calls: the ReGa script that
+	// fetches the values covers VALUES only, and the CCU's own WebUI also
+	// reads MASTER channel by channel
+	// (OpenCCU-Base/src/webui/rega/www/esp/controls/heating_control.fn:793).
 	masterValues *sqlite.MasterValuesStore
 	centralName  string
 
 	// valuesCache, when non-nil, is consulted by the restore pass that
-	// runs between hydrateDataPoints and seedValues. Cached wire-DP
-	// values land on the channel data points as `cache`-sourced
+	// runs between hydrateDataPoints and [DevicePipeline.Reseed]. Cached
+	// wire-DP values land on the channel data points as `cache`-sourced
 	// snapshots; the subsequent fetch_all_device_data pass overwrites
 	// them with live data wherever the CCU returns a fresh value.
 	valuesCache *sqlite.ValuesCacheStore
 
 	// channelFlags, when non-nil, carries the operator-set per-channel
-	// overrides (G12). The second pass re-applies them onto every rebuilt
+	// overrides. The second pass re-applies them onto every rebuilt
 	// channel so a hidden/locked channel survives a re-ingest / reconnect.
 	channelFlags *channelflags.Overlay
 
@@ -449,26 +449,22 @@ func (p *DevicePipeline) WithValuesCacheStore(store *sqlite.ValuesCacheStore, ce
 }
 
 // WithChannelFlags attaches the operator per-channel override overlay
-// (G12) so the ingest re-applies hidden/locked onto every rebuilt channel.
+// so the ingest re-applies hidden/locked onto every rebuilt channel.
 // Pass nil to disable (tests / one-shot tools).
 func (p *DevicePipeline) WithChannelFlags(overlay *channelflags.Overlay) *DevicePipeline {
 	p.channelFlags = overlay
 	return p
 }
 
-// WithVisibility attaches a visibility registry to the pipeline.
-// During [hydrateParamset] every parameter is checked via
-// [visibility.Registry.IsAllowedForChannel]; parameters that fail the check
-// are silently dropped (no data point is created).
+// WithVisibility attaches a visibility registry to the pipeline. The
+// registry does not gate creation: a parameter it reports as ignored still
+// gets its data point. [hydrateParamset] asks it for un-ignore rules, and the
+// later passes ([DevicePipeline.applyIgnoredParameterMarks] and its
+// siblings) use its decider to set the usage that keeps a data point off the
+// north-bound surfaces.
 //
-// The required-parameter whitelist carried by the registry is used as a
-// whitelist override: parameters declared required are never filtered, even if
-// they appear in IGNORED_PARAMETERS. The whitelist should be populated by the
-// caller via [visibility.Registry.SetRequiredParameters] with the result of
-// [custom.Registry.RequiredParameters] before passing the registry here.
-//
-// Passing nil is a no-op (gate disabled — all parameters pass through).
-// Returns the receiver for method chaining.
+// Passing nil is allowed: no un-ignore rule applies and the passes that need
+// the decider are skipped or run without it.
 func (p *DevicePipeline) WithVisibility(v *visibility.Registry) *DevicePipeline {
 	p.visibility = v
 	return p
@@ -476,8 +472,9 @@ func (p *DevicePipeline) WithVisibility(v *visibility.Registry) *DevicePipeline 
 
 // Ingest normalises descriptions and instantiates Device / Channel
 // objects on the central's [*registry.ModelRegistry]. The pipeline
-// deduplicates by address — existing records are refreshed in
-// place so callers don't lose subscriptions.
+// deduplicates devices by address: a known device object is kept as it is, so
+// callers don't lose subscriptions, while its channels are built anew and
+// replace the previous ones.
 //
 // Standalone, Ingest publishes the new devices at once: without a backend
 // there are no data points to compose, so a channel-only device is complete
@@ -563,11 +560,11 @@ func (p *DevicePipeline) ingestDescriptions(ctx context.Context, interfaceID str
 			continue
 		}
 		// Build the channel fully BEFORE publishing it on the parent device.
-		// The parent is already in the model registry (first pass), so every
-		// north-bound reader can reach it; a channel installed empty and filled
-		// afterwards is a torn read for those readers, and on a mid-life
-		// re-ingest the replacement channel goes live blank while the previous
-		// one is already gone. [device.Device.PutChannel] takes the device lock
+		// On a re-ingest the parent is a published device every north-bound
+		// reader can reach; a channel installed empty and filled afterwards would
+		// be a torn read for them, and the replacement would go live blank while
+		// the previous channel is already gone. (A new device is still staged at
+		// this point.) [device.Device.PutChannel] takes the device lock
 		// that [device.Device.Channels] reads under, so it is the release edge
 		// for the whole object.
 		chNum := channelNumber(dd.Address)
@@ -577,7 +574,7 @@ func (p *DevicePipeline) ingestDescriptions(ctx context.Context, interfaceID str
 		// without a CCU roundtrip. Every (re)ingest rebuilds a fresh channel,
 		// so this re-applies on hot-plug / reconnect.
 		ch.SetLinkRoles([]string(dd.LinkSourceRoles), []string(dd.LinkTargetRoles))
-		// Re-apply the operator per-channel overrides (G12) for the same
+		// Re-apply the operator per-channel overrides for the same
 		// reason: a hidden/locked channel would otherwise revert on a
 		// reconnect / hot-plug.
 		if p.channelFlags != nil {
@@ -591,8 +588,7 @@ func (p *DevicePipeline) ingestDescriptions(ctx context.Context, interfaceID str
 		// Stamp the channel's CCU ise_id from the DeviceDetails cache (seeded
 		// in WireHub before ingest). It lets a system variable / program whose
 		// name carries the channel identifier be linked to this channel — see
-		// [device.Device.IdentifyChannel] and the Python reference's
-		// `model/device.py:1012` (Channel.ise_id via get_address_id).
+		// [device.Device.IdentifyChannel].
 		if p.unit.DeviceDetails != nil {
 			ch.SetIseID(p.unit.DeviceDetails.GetAddressID(dd.Address))
 			ch.SetTaxonomy(p.unit.DeviceDetails.Assignments(dd.Address))
@@ -636,7 +632,7 @@ func (p *DevicePipeline) channelAssignments(address string) (name string, rooms,
 }
 
 func (p *DevicePipeline) ensureDevice(dd *hmproto.DeviceDescription, interfaceID string, iface hmenum.Interface) *device.Device {
-	// A published device is refreshed in place; one a previous, failed
+	// A published device is returned as it is; one a previous, failed
 	// attempt left in staging is composed again from where it stands.
 	if existing, ok := p.lookupDevice(dd.Address); ok {
 		return existing
@@ -670,8 +666,7 @@ func (p *DevicePipeline) ensureDevice(dd *hmproto.DeviceDescription, interfaceID
 	// The device's CCU ise_id from the DeviceDetails cache (seeded in WireHub
 	// before ingest). It lets a system variable / program whose name carries
 	// the device identifier be linked to this device — see
-	// [device.Device.IdentifyChannel] and the Python reference's
-	// `model/device.py:308` (Device.ise_id via get_address_id).
+	// [device.Device.IdentifyChannel].
 	var deviceISEID int
 	if p.unit.DeviceDetails != nil {
 		deviceISEID = p.unit.DeviceDetails.GetAddressID(dd.Address)
@@ -691,12 +686,9 @@ func (p *DevicePipeline) ensureDevice(dd *hmproto.DeviceDescription, interfaceID
 		Interface:   iface,
 		Address:     dd.Address,
 		Model:       dd.Type,
-		// SubModel mirrors the CCU's SUBTYPE field. Required so the translation
-		// lookup chain has a fallback key when the full model name (e.g.
-		// "HmIP-PSM") is not in the OCCU `device_models_<locale>.json` table — most
-		// HmIP devices only register under the SUBTYPE key ("PSM" → "psm"). Without
-		// SubModel populated, [Translations.DeviceModelLabel] returns empty for the
-		// majority of HmIP devices and HA-Discovery's `model_id` field stays unset.
+		// SubModel mirrors the CCU's SUBTYPE field.
+		// [Translations.DeviceModelLabel] falls back to it when its table has
+		// no entry for the full model name.
 		SubModel:     dd.Subtype,
 		Name:         displayName,
 		Manufacturer: hmenum.ManufacturerEQ3,
@@ -994,16 +986,15 @@ func (p *DevicePipeline) finishIngest(
 	// this interface. The materializer walks the registered profiles
 	// (DefaultRegistry, populated via the [builtins] blank import) and
 	// instantiates the per-profile [custom.Constructor] on each
-	// relevant channel. Errors are logged but never aborted — a single
-	// device whose constructor returns an error still gets every
-	// other custom DP and continues to operate via its generic DPs
-	// ( E.13).
+	// relevant channel. An error is logged and does not end the pass: a
+	// device whose constructor fails still gets every other custom DP and
+	// continues to operate via its generic DPs.
 	p.materialiseCustomDataPoints(interfaceID, logger)
-	// Calculated DPs (DewPoint / Enthalpy / VaporConcentration / FrostPoint
+	// Calculated DPs (DewPoint / Enthalpy / VaporConcentration / FrostPoint /
 	// ApparentTemperature / OperatingVoltageLevel / DerivedBinary) are
 	// channel-scoped derivations that subscribe to live wire-level parameters.
 	// Materialise them after the custom-DP pass so the `additional_data_points`
-	// visibility marks have been applied otherwise a calculated sensor's source
+	// visibility marks have been applied; otherwise a calculated sensor's source
 	// DP could still report the wrong usage.
 	p.materialiseCalculatedDataPoints(interfaceID, logger)
 	// Combined DPs (LevelCombined / HSColor / Timer / …) are attached by the
@@ -1011,11 +1002,9 @@ func (p *DevicePipeline) finishIngest(
 	// here so MQTT / WS / REST receive live combined-state changes.
 	p.materialiseCombinedDataPoints(interfaceID, logger)
 	// Wire optimistic-rollback → event-bus producers for every DP on
-	// every channel of every device in the interface scope. Mirrors
-	// Python `data_point.py:1493-1504 _publish_rollback_event`; without
-	// this hop the [hmevent.DataPointOptimisticRolledBackEvent] type
-	// exists in the catalogue but no producer surfaces it to north-bound
-	// consumers.
+	// every channel of every device in the interface scope. This is the only
+	// producer of [hmevent.DataPointOptimisticRolledBackEvent]; the WebSocket
+	// plane and the diagnosis recorder subscribe to it.
 	if p.unit != nil && p.unit.EventBus != nil {
 		for _, d := range p.devicesFor(interfaceID) {
 			bridgeDataPointRollbacksToBus(p.unit.EventBus, d)
@@ -1070,7 +1059,7 @@ func (p *DevicePipeline) finishIngest(
 	// ScheduleChannelSwitches.
 	p.attachNonClimateWeekProfiles(interfaceID)
 	// Restore cached wire values onto the data points before the live
-	// seedValues round overwrites them. The order is intentional: cache
+	// Reseed below overwrites them. The order is intentional: cache
 	// fills the gap while fetch_all_device_data is in flight, then
 	// every value the CCU returns supersedes the cached one with the
 	// live source. Values the CCU does not return (sleeping battery
@@ -1091,20 +1080,15 @@ func (p *DevicePipeline) finishIngest(
 	// adapter (MQTT classifies via [generic.IsForceSensorParameter]
 	// already, REST/WS pick this flag up through `IsWritable`).
 	//
-	// Order rationale (V5 fix, PR-33): the IsForcedSensor head in
-	// [generic.DataPoint.Usage] takes precedence over ForcedUsage. Run
-	// force-sensor marking BEFORE channel-operation-mode gating so the
-	// gating pass sees the final precedence layout — any DP already
-	// flagged force-sensor will surface as DataPoint regardless of the
-	// gating verdict, by design (force-sensor is a static device-model
-	// classification; channel-op-mode is a dynamic configuration). With
-	// the previous order (gating first) the relationship between the
-	// two passes was implicit; running force-sensor first makes the
-	// precedence explicit and removes a fragile cross-pass invariant.
+	// The pass runs before the channel-operation-mode gating, but the
+	// verdict does not depend on it: [generic.DataPoint.Usage] looks at the
+	// force-sensor flag first, so a flagged data point stays a DataPoint
+	// whatever the gating says. The flag is a static classification of the
+	// device model, the operation mode a setting of the channel.
 	p.applyForceSensorMarks(interfaceID)
 	// Apply CHANNEL_OPERATION_MODE-driven visibility gating now that every
-	// channel's MASTER paramset has been hydrated and seedValues has populated
-	// CHANNEL_OPERATION_MODE on multi-mode channels.
+	// channel's MASTER paramset, CHANNEL_OPERATION_MODE included, has been
+	// hydrated.
 	p.applyChannelOperationModeGating(interfaceID)
 	// Propagate the operator's `un_ignore` configuration onto each data point.
 	p.applyUnIgnoredMarks(interfaceID)
@@ -1120,15 +1104,15 @@ func (p *DevicePipeline) finishIngest(
 	// the other order left every un-ignored parameter on a custom-DP device
 	// permanently forced to NoCreate.
 	p.suppressUndefinedGenericDataPoints(interfaceID)
-	// Force NoCreate on every parameter the visibility decider reports
-	// as ignored (ignoredParameters / wildcard pattern
-	// ignoreParametersByDevice / RELEVANT_MASTER_PARAMSETS_BY_DEVICE
-	// off-list). DPs are kept in the channel maps so diagnostics +
-	// custom-DP composition still see them; the no_create mark only
+	// Set the Ignored usage on every parameter the visibility decider reports
+	// as ignored (ignoredParameters / wildcard pattern /
+	// ignoreParametersByDevice / parameters missing from
+	// RELEVANT_MASTER_PARAMSETS_BY_DEVICE). DPs are kept in the channel maps so
+	// diagnostics + custom-DP composition still see them; the mark only
 	// suppresses UI / MQTT surfaces. Runs after un-ignored marks so
 	// an operator override can re-promote any of them.
 	p.applyIgnoredParameterMarks(interfaceID)
-	// Force NoCreate on every parameter in the HIDDEN_PARAMETERS set
+	// Set the Ignored usage on every parameter in the HIDDEN_PARAMETERS set
 	// (CONFIG_PENDING, UNREACH, UPDATE_PENDING, CHANNEL_OPERATION_MODE,
 	// LOW_BAT_LIMIT, …).
 	p.applyHiddenParameterMarks(interfaceID)
@@ -1138,20 +1122,16 @@ func (p *DevicePipeline) finishIngest(
 	// usage=event. Virtual remotes are skipped entirely — their press
 	// parameters are writable actions the operator triggers.
 	p.applyClickEventMarks(interfaceID)
-	// Force NoCreate on every parameter whose FLAGS bitmask carries
+	// Set the Ignored usage on every parameter whose FLAGS bitmask carries
 	// `Flag.INTERNAL`, unless it appears in the
-	// [generic.AllowedInternalParameters] whitelist or the operator has
-	// Un-ignored it. Mirrors the second branch.
-	// `_should_skip_data_point` (`model/__init__.py:180-189`). Without
-	// this pass INTERNAL-flagged parameters such as INSTALL_TEST surface
-	// as full data points despite Python suppressing them.
+	// [generic.AllowedInternalParameters] whitelist or an un-ignore rule
+	// names it. The reference stack never creates these data points; without
+	// this pass a parameter such as INSTALL_TEST would surface here.
 	p.applyInternalParameterMarks(interfaceID)
-	// Force NoCreate on every parameter whose OPERATIONS bitmask carries
-	// neither EVENT nor WRITE (e.g. NEXT_TRANSMISSION, OPS=0): the reference
-	// stack's first skip branch (`_should_skip_data_point`,
-	// model/__init__.py:183-184) drops read-only/no-op parameters that carry no
-	// user-actionable state. Without this pass they surface as standalone
-	// sensors the direct-CCU twin never creates.
+	// Set the Ignored usage on every parameter whose OPERATIONS bitmask
+	// carries neither EVENT nor WRITE (e.g. NEXT_TRANSMISSION, OPS=0). The
+	// reference stack skips them when it creates its data points; without this
+	// pass they surface here as standalone sensors it does not have.
 	p.applyNoEventNoWriteMarks(interfaceID)
 	// Close the channel lifecycle: build event groups from all registered
 	// generic events so EventGroups() returns a populated slice and the
@@ -1231,9 +1211,9 @@ func (p *DevicePipeline) finalizeChannelInit(interfaceID string) {
 // [visibility.ApplyInternalParameterMarksWithDecider]. The decider
 // instance is passed through so built-in `unIgnoreParametersByDevice`
 // rules (HM-Sec-Key/HM-Sec-Win ERROR, HmIP-DLD/HmIP-DLP ERROR_JAMMED)
-// bypass the FLAG.INTERNAL filter without forcing the per-DP
-// `IsUnIgnored()` flag (which mirrors `_is_un_ignored` with
-// `custom_only=True`). Idempotent.
+// bypass the FLAG.INTERNAL filter without setting the per-DP
+// `IsUnIgnored()` flag, which stands for the operator's own rules
+// only. Idempotent.
 func (p *DevicePipeline) applyInternalParameterMarks(interfaceID string) {
 	if p.unit == nil {
 		return
@@ -1287,12 +1267,11 @@ func (p *DevicePipeline) applyForceSensorMarks(interfaceID string) {
 }
 
 // applyIgnoredParameterMarks walks every channel of every device on
-// interfaceID and force-usages every DP whose parameter the
-// visibility decider reports as ignored (`ignoredParameters`
-// wildcard pattern / `ignoreParametersByDevice`
-// `RELEVANT_MASTER_PARAMSETS_BY_DEVICE` off-list). Mirrors the
-// "DP exists but is invisible" model — openccu-loom always creates
-// the DP (every wire parameter gets one), the mark only governs
+// interfaceID and sets the Ignored usage on every DP whose parameter the
+// visibility decider reports as ignored (`ignoredParameters` /
+// wildcard pattern / `ignoreParametersByDevice` / parameters missing from
+// `RELEVANT_MASTER_PARAMSETS_BY_DEVICE`). The DP exists but is invisible:
+// openccu-loom creates one for every wire parameter, and the mark only governs
 // the UI / MQTT surface.
 //
 // Idempotent. Honours un-ignored marks via the decider chain.
@@ -1307,10 +1286,10 @@ func (p *DevicePipeline) applyIgnoredParameterMarks(interfaceID string) {
 }
 
 // applyHiddenParameterMarks walks every channel of every device on
-// interfaceID and force-usages [visibility.hiddenParameters] entries to
-// NoCreate. Runs after un-ignored marks so an operator override
-// (un_ignore.txt) re-promotes a hidden parameter before the suppression
-// fires.
+// interfaceID and sets the Ignored usage on every
+// [visibility.hiddenParameters] entry. Runs after un-ignored marks so an
+// operator override (un_ignore.txt) re-promotes a hidden parameter before the
+// suppression fires.
 func (p *DevicePipeline) applyHiddenParameterMarks(interfaceID string) {
 	if p.unit == nil {
 		return
@@ -1486,36 +1465,29 @@ func (p *DevicePipeline) Reseed(
 	return nil
 }
 
-// materialiseCustomDataPoints walks every device on interfaceID and invokes
-// [custom.CreateCustomDataPoints] against the process-wide
-// [custom.DefaultRegistry]. The call is best-effort: every per-device error
-// is logged at WARN level so the daemon keeps materialising the rest of the
-// registry even when a single device's constructor or profile mapping
-// misbehaves.
-//
-// The registry is the [DefaultRegistry] populated by the [builtins] blank
-// import — every sub-package's `init()` has run by the time this method
-// executes. suppressUndefinedGenericDataPoints walks every device on
-// interfaceID and runs [custom.SuppressUndefinedGenericDataPoints] against
-// it. Idempotent.
+// suppressUndefinedGenericDataPoints walks every device on interfaceID and
+// runs [custom.SuppressUndefinedGenericDataPoints] against it. Idempotent.
 func (p *DevicePipeline) suppressUndefinedGenericDataPoints(interfaceID string) {
 	if p.unit == nil {
 		return
 	}
 	for _, d := range p.devicesFor(interfaceID) {
-		// SuppressUndefinedGenericDataPoints relies on the per-DP
-		// `IsUnIgnored()` mark (custom_only=True). Built-in
-		// `unIgnoreParametersByDevice` rules are deliberately NOT
-		// Honoured here for snapshot-symmetry
-		// (Python emits `is_un_ignored=False` for built-in rules)
-		// the resulting DPs surface as `usage=no_create` which matches
-		// Users who want the
-		// built-in rules to surface DPs as data_point should add the
-		// parameter to their `un_ignore.txt`.
+		// The walk spares a DP by its `IsUnIgnored()` mark, which stands for
+		// the operator's own un-ignore rules. The built-in
+		// `unIgnoreParametersByDevice` rules do not set that mark, so a
+		// parameter they name is still suppressed here; an operator who wants
+		// it as a data point adds it to `un_ignore.txt`.
 		custom.SuppressUndefinedGenericDataPoints(d)
 	}
 }
 
+// materialiseCustomDataPoints walks every device on interfaceID and invokes
+// [custom.CreateCustomDataPoints] against the process-wide
+// [custom.DefaultRegistry], which the [builtins] blank import has filled by
+// the time this method runs. The call is best-effort: every per-device error
+// is logged at WARN level so the daemon keeps materialising the rest of the
+// registry even when a single device's constructor or profile mapping
+// misbehaves.
 func (p *DevicePipeline) materialiseCustomDataPoints(interfaceID string, logger *slog.Logger) {
 	if p.unit == nil {
 		return
@@ -1581,8 +1553,9 @@ func (p *DevicePipeline) materialiseCalculatedDataPoints(interfaceID string, log
 //
 // The combined DPs are already attached to channels by the custom-DP
 // constructors (NewBlind / NewColorLight); this pass only installs the
-// event-bus bridge. The unsubscribe is intentionally not captured: combined
-// DP lifetime equals channel lifetime, and re-attach replaces the registration.
+// event-bus bridge. The unsubscribe is intentionally not captured: the
+// subscription lives on the combined DP itself and goes with it, and a
+// re-ingest builds new channels whose combined DPs are bridged again.
 func (p *DevicePipeline) materialiseCombinedDataPoints(interfaceID string, logger *slog.Logger) {
 	if p.unit == nil {
 		return
@@ -1607,14 +1580,13 @@ func (p *DevicePipeline) materialiseCombinedDataPoints(interfaceID string, logge
 // + voltage sensors, bool for the derived-binary sensor) and
 // translates each emission into a [hmevent.DataPointValueChangedEvent]
 // on bus. The event reuses the calculated parameter id as the wire
-// `Parameter` so MQTT topics render as
-// `<base>/<central>/<iface>/<address>/<channel>/<calc_param>`
-// uniform with regular data point topics.
+// `Parameter`, so the change takes the same path as a wire data point's;
+// its MQTT status item is
+// `<base>/status/<central>/<iface>/<address>/<channel>/calculated/<calc_param>`.
 //
-// Returning the unsubscribe is intentionally skipped: the sensors'
-// lifetime equals the channel's lifetime, and the channel re-attaches
-// (via [device.Channel.AttachCalculatedDataPoint]) replace the
-// listener registration on next materialise.
+// Returning the unsubscribe is intentionally skipped: the listener lives on
+// the sensor itself and goes with it, and a re-ingest builds new channels
+// whose sensors are bridged again.
 func bridgeCalculatedSensorToBus(
 	bus *events.Bus,
 	centralName, interfaceID, channelAddr string,
@@ -1681,10 +1653,8 @@ type rollbackPublisher interface {
 // bridgeDataPointRollbacksToBus walks every VALUES + MASTER DP on
 // every channel of dev and registers an OnAnyRollback callback that
 // publishes a [hmevent.DataPointOptimisticRolledBackEvent] on bus.
-// Mirrors Python `data_point.py:1493-1504 _publish_rollback_event`,
-// which emits the same event via `event_bus.publish_sync`. The
-// WebSocket plane subscribes to it (internal/north/rest/ws) to surface
-// the rollback to operators.
+// The WebSocket plane (internal/north/rest/ws) subscribes to it to surface
+// the rollback to operators, and the diagnosis recorder to log it.
 //
 // No-op when bus or dev is nil. The returned unsubscribe is
 // intentionally dropped: rollback subscriptions live as long as the
@@ -1872,7 +1842,7 @@ func (w *weekProfileBusPublisher) PublishUpdate(_ context.Context, _ string, _ a
 }
 
 // wireDataPointLifecycle walks every channel of every device in the interface
-// scope and installs two lifecycle hooks on each DP:
+// scope and installs up to three lifecycle hooks on each DP:
 //
 //  1. SetAvailabilityProvider — wires the DP's Available() to the owning
 //     device's Available() so MQTT/REST surfaces the device's radio
@@ -1880,9 +1850,9 @@ func (w *weekProfileBusPublisher) PublishUpdate(_ context.Context, _ string, _ a
 //
 //  2. SetPublisher (weekprofile DPs only) — installs a bus publisher that
 //     fires [hmevent.WeekProfileChangedEvent] on [weekprofile.ProfileDataPoint.FireScheduleUpdated].
-//     Generic DPs already publish changes via their OnUpdate callback bridge
-//     (see bridgeDataPointRollbacksToBus + bridgeCalculatedSensorToBus) and
-//     do not need a separate SetPublisher path.
+//     Generic DPs need no SetPublisher path: their VALUES changes reach the
+//     bus from the CCU push path, and calculated sensors have their own
+//     bridge (see bridgeCalculatedSensorToBus).
 //
 //  3. OnAnyUpdate (MASTER DPs only) — forwards configuration-value changes
 //     onto the bus so the MQTT master state topic and the WebSocket stream
@@ -2094,7 +2064,7 @@ func (p *DevicePipeline) hydrateChannel(
 		ch.SetCentralName(p.unit.Name())
 	}
 
-	// Wire the channel's write + refresh dispatchers so Channel.Set
+	// Wire the channel's write + refresh dispatchers so Channel.Set /
 	// SetMany / Refresh route through the correct backend without the
 	// north-bound layer needing a direct backend reference.
 	//
@@ -2124,8 +2094,8 @@ func (p *DevicePipeline) hydrateChannel(
 // For MASTER, the pipeline additionally fetches the current values
 // through `GetParamset` and seeds every data point with its observed
 // value. VALUES values are seeded separately via the Rega
-// `fetch_all_device_data` script in [seedValues]; MASTER is not part
-// of that script's output so we call GetParamset directly.
+// `fetch_all_device_data` script in [DevicePipeline.Reseed]; MASTER is not
+// part of that script's output so we call GetParamset directly.
 func (p *DevicePipeline) hydrateParamset(
 	ctx context.Context,
 	interfaceID string,
@@ -2146,16 +2116,11 @@ func (p *DevicePipeline) hydrateParamset(
 		}
 		return
 	}
-	// Apply paramset patches to the descriptor map BEFORE we build
-	// Data points off the entries.
-	// `ParamsetPatchMatcher.apply_patches` (`store/patches/paramset_patches.py`)
-	// which is invoked at every paramset-description-store call. The
-	// openccu-loom equivalent lives in the runtime's
-	// `ParamsetRegistry.Add` path, but the device-hydration pipeline
-	// builds DPs directly from the wire `paramset` map and would
-	// otherwise bypass the patch step.
-	// (HM-CC-VG-1 SET_TEMPERATURE wire MIN/MAX 5.0/30.0 → patched
-	// 4.5/30.5 to match.
+	// Apply paramset patches to the descriptor map BEFORE we build data
+	// points off the entries. `ParamsetRegistry.Add` patches what it stores,
+	// but the hydration builds DPs directly from the wire `paramset` map and
+	// would otherwise bypass that step. Example: HM-CC-VG-1 SET_TEMPERATURE,
+	// whose wire MIN/MAX of 5.0/30.0 is patched to 4.5/30.5.
 	if reg := p.unit.ParamsetReg; reg != nil {
 		reg.ApplyPatches(ch.Device().Model, ch.Address, key, paramset)
 		// Store the patched descriptor so the registry serves
@@ -2179,13 +2144,9 @@ func (p *DevicePipeline) hydrateParamset(
 	for name := range paramset {
 		pd := paramset[name]
 
-		// MASTER OPERATIONS=0 → 3 fix.
-		// Some CCU firmwares return OPERATIONS=0 for MASTER parameters,
-		// which would cause them to be treated as neither readable nor
-		// writable. Python fixes this inline:
-		// if paramset_key == ParamsetKey.MASTER and parameter_data["OPERATIONS"] == 0:
-		// parameter_data["OPERATIONS"] = 3
-		// We apply the same fix here before building the data point.
+		// Some paramset descriptions carry OPERATIONS=0 for MASTER
+		// parameters, which would make them neither readable nor writable.
+		// Treat them as read+write before building the data point.
 		if key == hmenum.ParamsetKeyMaster && pd.Operations == hmenum.OperationsNone {
 			pd.Operations = hmenum.OperationsRead | hmenum.OperationsWrite
 		}
@@ -2201,9 +2162,10 @@ func (p *DevicePipeline) hydrateParamset(
 		// Restricted to VALUES although the reference applies the same test to
 		// both paramsets: [modevent.Source] keys itself as VALUES, so a MASTER
 		// parameter would be attached under a key that names the wrong
-		// paramset. No MASTER parameter carries EVENT in practice — the
-		// OPERATIONS fix-up above grants read+write, never event — so the two
-		// readings select the same parameters.
+		// paramset. None of the paramset descriptions godevccu embeds has
+		// a MASTER parameter with EVENT, and the OPERATIONS fix-up above grants
+		// read+write, never event — so on those the two readings select the
+		// same parameters.
 		if key == hmenum.ParamsetKeyValues && pd.Operations.IsEvent() {
 			if src := modevent.NewSource(ch.Address, hmenum.Parameter(name)); src != nil {
 				ch.AttachGenericEvent(src)
@@ -2214,11 +2176,10 @@ func (p *DevicePipeline) hydrateParamset(
 		// are the per-day per-slot fields of the CCU week-program (e.g.
 		// P1_TEMPERATURE_MONDAY_1, P3_ENDTIME_TUESDAY_4). 6 profiles × 7 days × ~14
 		// slots = 84+ parameters per climate channel that surface as individual
-		// MQTT topics if we materialise them as DPs none of which is useful in
-		// isolation. The week-profile is a single logical entity; it will surface
-		// as one WeekProfileDataPoint in a follow-up wave (PR 6 deep work). For now
-		// we drop these from MASTER hydration so neither the REST/UI nor
-		// MQTT-Discovery sees ~84 ghost topics per thermostat.
+		// MQTT topics if we materialise them as DPs, none of which is useful in
+		// isolation. The week profile is a single logical entity and is attached as
+		// one below; dropping the slots from MASTER hydration keeps ~84 ghost topics
+		// per thermostat out of REST/UI and MQTT-Discovery.
 		if key == hmenum.ParamsetKeyMaster && isWeekProfileSlotParameter(name) {
 			// Spotting at least one P*_* slot parameter is the
 			// authoritative signal that this channel carries a
@@ -2259,9 +2220,9 @@ func (p *DevicePipeline) hydrateParamset(
 			CentralName:   p.unit.Name(),
 			NoPushUpdates: !b.Capabilities().RPCCallback,
 		}
-		// HM-Sec-Key/HM-Sec-Win ERROR, HmIP-DLD/HmIP-DLP ERROR_JAMMED). Without
-		// this propagation 4 lock-family devices lose their ERROR* DP — measured in
-		// snapshot diff.
+		// Resolve whether an un-ignore rule names the parameter (built-in
+		// example: HM-Sec-Key/HM-Sec-Win ERROR, HmIP-DLD/HmIP-DLP ERROR_JAMMED).
+		// Without it lock-family devices lose their ERROR* data point.
 		parameterIsUnIgnored := false
 		if p.visibility != nil {
 			// customOnly=false → consult both user-provided and
@@ -2292,7 +2253,7 @@ func (p *DevicePipeline) hydrateParamset(
 				sp.SetStatusParameter(statusName, paramset[statusName].ValueList)
 			}
 		}
-		// Cluster 1 — Cache the presentation surface on the DP at construction
+		// Cache the presentation surface on the DP at construction
 		// time. Translation is intentionally not resolved here — the locale-aware
 		// OCCU translation lives in the north-bound bridge layer and is applied
 		// per-event. What gets cached are the structural strings (device name,
@@ -2328,11 +2289,9 @@ func (p *DevicePipeline) hydrateParamset(
 // can display the current configuration.
 //
 // Cache-first: when a [sqlite.MasterValuesStore] is attached, the
-// persisted snapshot is applied without issuing any RPC. This is the
-// only way to survive a cold CCU+daemon-reboot without flooding the
-// CCU duty-cycle (a freshly booted interface daemon validates each
-// getParamset against the device by radio while it rebuilds its sync
-// state from the on-disk file cache).
+// persisted snapshot is applied without issuing any RPC, which saves one
+// getParamset per channel at every restart. What such a call costs on the
+// radio side is described in docs/caching.md.
 //
 // Cache-miss / no store falls back to the CCU read; on success the
 // values are persisted so subsequent restarts skip the RPC.
@@ -2410,13 +2369,12 @@ func (p *DevicePipeline) applyMasterValues(ch *device.Channel, values map[string
 
 // valueCacheRestorer is the optional interface a wire data point can
 // implement to receive a cached value together with its persisted
-// timestamps. The Phase-C lifecycle layer adds this method to the
-// generic DataPoint so the restored value is tagged
-// [sqlite.SourceCache] until a live event arrives.
+// timestamps. The generic DataPoint implements it: the restored value is
+// tagged [hmenum.ValueSourceCache] until a live observation arrives.
 //
-// Pipeline falls back to OnWireValue when a data point does not
-// implement the restorer yet — the value still lands, but without
-// the source-tag distinction.
+// The pipeline falls back to OnWireValue for a data point that does not
+// implement it — the value still lands, but without the source-tag
+// distinction.
 type valueCacheRestorer interface {
 	RestoreCachedValue(v any, lastSeen, lastChanged time.Time) bool
 }
@@ -2427,7 +2385,7 @@ type valueCacheRestorer interface {
 // the current paramset description are silently dropped (the GC pass
 // will remove the dead row on its next run).
 //
-// Runs strictly between hydrateDataPoints and seedValues so the
+// Runs strictly between hydrateDataPoints and [DevicePipeline.Reseed] so the
 // pipeline order is: paramset description → data points exist →
 // cached values applied → live values overwrite.
 func (p *DevicePipeline) restoreValuesFromCache(

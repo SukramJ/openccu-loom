@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package interfaces
 
@@ -42,7 +42,6 @@ type BackupService interface {
 // SysvarRefreshService is the facade `POST /sysvars/fetch` depends on.
 // It force re-pulls the CCU system-variable catalogue and refreshes the
 // hub model. An empty centralName refreshes every registered central.
-// Mirrors the Python reference's fetch_system_variables.
 type SysvarRefreshService interface {
 	FetchSystemVariables(ctx context.Context, centralName string) error
 }

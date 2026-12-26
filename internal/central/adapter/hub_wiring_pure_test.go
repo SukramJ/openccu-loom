@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // hub_wiring_pure_test.go covers the pure-logic helpers in
 // hub_wiring.go: ccuBaseURLFor, jsonrpcEndpoint, jsonrpcHTTPClient,

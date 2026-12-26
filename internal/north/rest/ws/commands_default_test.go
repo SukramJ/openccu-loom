@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -312,7 +312,7 @@ func TestSessionCommandsSurfaceBackendErrors(t *testing.T) {
 }
 
 // TestSessionOpenIncludesDescriptions verifies that session.open forwards the
-// descriptions returned by the backend into the response frame (H-025).
+// descriptions returned by the backend into the response frame.
 func TestSessionOpenIncludesDescriptions(t *testing.T) {
 	backend := &stubBackend{
 		openInitial: map[string]any{"TEMPERATURE_OFFSET": 0.0},
@@ -335,7 +335,7 @@ func TestSessionOpenIncludesDescriptions(t *testing.T) {
 	if m["current_values"] == nil {
 		t.Fatal("current_values must be present in session.open response")
 	}
-	// descriptions must be forwarded from the backend (H-025).
+	// descriptions must be forwarded from the backend.
 	rawDescs, ok := m["descriptions"]
 	if !ok {
 		t.Fatal("descriptions key must be present in session.open response")
@@ -1148,6 +1148,27 @@ func TestInstallModeEnableDisableAcceptCompositeInterfaceID(t *testing.T) {
 	}
 }
 
+// TestInstallModeSearchAcceptsCompositeInterfaceID verifies that the wired
+// bus scan takes the same two forms of interface_id as enable and disable.
+func TestInstallModeSearchAcceptsCompositeInterfaceID(t *testing.T) {
+	t.Parallel()
+	hub := &stubHub{wiredFound: 1}
+	r := NewRouter()
+	RegisterDefaultCommands(r, DefaultCommandsConfig{Hub: hub})
+
+	args, _ := json.Marshal(map[string]any{"interface_id": "ccu-01-BidCos-Wired", "central_name": "ccu-01"})
+	res := r.Dispatch(opCtx(), "install_mode.search", args)
+	if res.Error != nil {
+		t.Fatalf("install_mode.search: %+v", res.Error)
+	}
+	if _, ok := hub.wiredSearches["BidCos-Wired"]; !ok {
+		t.Errorf("searched %v, want the bare form BidCos-Wired", hub.wiredSearches)
+	}
+	if data, _ := res.Data.(map[string]any); data["interface_id"] != "ccu-01-BidCos-Wired" {
+		t.Errorf("result %v, want the caller's composite id echoed back", res.Data)
+	}
+}
+
 // TestInstallModeSearchDispatchesToHubQueryAndReturnsFound verifies
 // "install_mode.search" forwards interface_id/central to
 // HubQuery.SearchWiredDevices and echoes the found count back in the
@@ -1430,7 +1451,7 @@ type stubSchedules struct {
 	activeIndex   int
 	activeErr     error
 
-	// Device-level (P0-6) tracking.
+	// Device-level tracking.
 	deviceGetCalled    string
 	deviceGetErr       error
 	deviceSet          string
@@ -1870,7 +1891,7 @@ func TestSchedulesClimateGetSet(t *testing.T) {
 	}
 }
 
-// P0-6: Generic device-level schedules.
+// Generic device-level schedules.
 
 func TestSchedulesDeviceGetSet(t *testing.T) {
 	sched := &stubSchedules{schedule: map[string]any{"kind": "simple"}}
@@ -1983,8 +2004,8 @@ func (s *stubBackups) TriggerBackupForCentral(_ context.Context, centralName str
 	return s.id, s.err
 }
 
-// TestBackupsTriggerDelegatesToNamedCentral is the WS-side half of the
-// B2 multi-CCU fix: `backups.trigger` must call
+// TestBackupsTriggerDelegatesToNamedCentral pins the scope of
+// `backups.trigger`: it must call
 // BackupsService.TriggerBackupForCentral with exactly the central_name
 // the caller supplied — never a different central, and never the
 // legacy unscoped (first-central) `backup.trigger` path.
@@ -2207,7 +2228,7 @@ func TestSessionMutationsRequireOpenSession(t *testing.T) {
 	}
 }
 
-// TestSessionSaveRecordsToChangeLog verifies L-A6-01: a successful
+// TestSessionSaveRecordsToChangeLog verifies that a successful
 // config.session.save appends a ChangeEntry to the wired ChangeLog with the
 // correct before/after diff.
 func TestSessionSaveRecordsToChangeLog(t *testing.T) {

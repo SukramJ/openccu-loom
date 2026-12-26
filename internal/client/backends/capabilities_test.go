@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Capability profile tests: CapabilityFor, Kind.String(), and the
 // capability matrix for each backend kind.
@@ -54,16 +54,6 @@ func TestCCUCapabilityFlags(t *testing.T) {
 				t.Errorf("CCU Capabilities.%s = %v; want %v", tc.name, tc.got, tc.want)
 			}
 		})
-	}
-}
-
-// TestCapabilityFor_CCU_HasMetadataTrue verifies that KindCCU advertises
-// Metadata capability so the object-metadata path is available.
-func TestCapabilityFor_CCU_HasMetadataTrue(t *testing.T) {
-	t.Parallel()
-	caps := CapabilityFor(KindCCU)
-	if !caps.Metadata {
-		t.Error("KindCCU: Metadata should be true")
 	}
 }
 
@@ -170,7 +160,6 @@ func TestHomegearCapabilityFlags(t *testing.T) {
 		{"ExecuteProgram", caps.ExecuteProgram},
 		{"FirmwareUpdate", caps.FirmwareUpdate},
 		{"PingPong", caps.PingPong},
-		{"Metadata", caps.Metadata},
 	}
 	for _, tc := range absent {
 		t.Run("absent_"+tc.name, func(t *testing.T) {
@@ -199,14 +188,11 @@ func TestHomegearCapabilityFlags(t *testing.T) {
 	}
 }
 
-// TestCapabilityFor_Homegear_MetadataFalseAndPingPongFalse verifies the
-// two flags that differ from the CCU backend.
-func TestCapabilityFor_Homegear_MetadataFalseAndPingPongFalse(t *testing.T) {
+// TestCapabilityFor_Homegear_PingPongFalse verifies a flag that differs from
+// the CCU backend.
+func TestCapabilityFor_Homegear_PingPongFalse(t *testing.T) {
 	t.Parallel()
 	caps := CapabilityFor(KindHomegear)
-	if caps.Metadata {
-		t.Error("KindHomegear: Metadata should be false")
-	}
 	if caps.PingPong {
 		t.Error("KindHomegear: PingPong should be false")
 	}
@@ -452,7 +438,6 @@ func TestHomegearCapabilityMatrix(t *testing.T) {
 		"Backup":         caps.Backup,
 		"InstallMode":    caps.InstallMode,
 		"PingPong":       caps.PingPong,
-		"Metadata":       caps.Metadata,
 	}
 	for name, v := range must {
 		if !v {
@@ -548,7 +533,6 @@ func TestOpenCCULiteCapabilityMatrix(t *testing.T) {
 		"SuppressServiceMessage": caps.SuppressServiceMessage,
 		"ValueListRead":          caps.ValueListRead,
 		"VirtualKey":             caps.VirtualKey,
-		"Metadata":               caps.Metadata,
 	}
 	mustNot := map[string]bool{
 		"ServiceMessages":         caps.ServiceMessages,

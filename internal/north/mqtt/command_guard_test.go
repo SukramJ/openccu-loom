@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -11,8 +11,8 @@ import (
 	hapublisher "sukramj.dev/go-hamqtt/publisher"
 )
 
-// The guards in this file each refuse something. Finding 8 was that none of
-// them had a test: every one survived a mutation — `if false && …`, a deleted
+// The guards in this file each refuse something. Without a test
+// of its own every one survived a mutation — `if false && …`, a deleted
 // early return, an inverted default arm — with `./internal/...` and the
 // contract suite green. A refusal nothing exercises is indistinguishable from
 // a refusal that was never written, which is why each test below names the

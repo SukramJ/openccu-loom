@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package parameter
 
@@ -15,7 +15,7 @@ type DiffResult struct {
 	// Match is true when the values agree (typed, modulo float tolerance).
 	Match bool
 	// Kind is the kind of the compared values when both sides agree on
-	// kind; ValueKindNone when Mismatch is caused by kind divergence.
+	// kind; ValueKindNone when the mismatch is one of kind.
 	Kind hmtypes.ValueKind
 	// RelDiff is the relative numeric difference for float kinds.
 	// Zero for non-numeric kinds or when values match exactly.
@@ -27,25 +27,25 @@ type DiffResult struct {
 // bound on what a round trip through a CCU transport can change, not a
 // tuning knob:
 //
-//   - BidCos rfd XML-RPC and ReGa/tclrpc render a double with "%f", i.e.
-//     exactly six decimals. ../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:65
-//     declares `_doubleFormat("%f")`, consumed by doubleToXml (:591-594) and
-//     doubleToText (:659-664); the only way to widen it, setDoubleFormat
-//     (XmlRpcValue.h:151), has no caller anywhere under src/, so the default
-//     is what ships. ../OpenCCU-Base/src/tclrpc/tclrpc.cpp:222 hard-codes the
-//     same "%f". Absolute step 1e-6, rounding error at most 5e-7.
-//   - BIN-RPC sends `int(frexp(v,&e) * 2^30)` (XmlRpcValue.cpp:624-637), a
-//     truncating binary-mantissa form. frexp normalises the mantissa into
-//     [0.5,1), so the error is bounded by 2^-29 ≈ 1.9e-9 relative — a
-//     constant relative step, not a growing one.
-//   - HmIP legacy XML-RPC does not quantise at all: the HmIP server writes
-//     a <double> in the shortest decimal form that round-trips the value
-//     (not re-measured on the wire for this bound).
+//   - rfd's XML-RPC and the Tcl RPC extension print a double with exactly
+//     six decimals. In the XML-RPC library that is the default format
+//     (../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:94), used by its XML
+//     and its text writer (:629-641, :697-703); it can be replaced
+//     (XmlRpcValue.h:156), but nothing under src/ does so. The Tcl extension
+//     has the same format fixed (../OpenCCU-Base/src/tclrpc/tclrpc.cpp:215).
+//     Absolute step 1e-6, rounding error at most 5e-7.
+//   - BIN-RPC carries a binary exponent and a mantissa truncated to 30 bits
+//     (XmlRpcValue.cpp:663-676). The mantissa is normalised into [0.5,1), so
+//     the error is bounded by 2^-29 ≈ 1.9e-9 relative — a constant relative
+//     step, not a growing one.
+//   - The HmIP server's XML-RPC is taken not to round at all. That is
+//     unverified: no capture of a double with more than six decimals is
+//     recorded here.
 //
 // The max(1, ...) denominator is why one epsilon covers all three: for
-// |v| <= 1 it degrades to an absolute 1e-6, which covers %f's 5e-7; for
-// |v| > 1 it stays relative, and %f's relative error only shrinks as |v|
-// grows. The bounds are pinned by TestW2ParFloatToleranceCoversTransportQuantisation.
+// |v| <= 1 it degrades to an absolute 1e-6, which covers the six decimals'
+// 5e-7; for |v| > 1 it stays relative, and their relative error only shrinks
+// as |v| grows. The bounds are pinned by TestFloatToleranceCoversTransportQuantisation.
 //
 // What this constant is NOT: the daemon's optimistic-confirmation test. That
 // decision is taken in internal/model/generic (valuesClose), which rounds

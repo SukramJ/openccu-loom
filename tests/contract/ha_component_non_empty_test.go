@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // ha_component_non_empty_test.go keeps one branch of
 // internal/model/device/channel.go unreachable.

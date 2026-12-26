@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 	"unicode"
 
@@ -16,21 +17,21 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
+	"github.com/SukramJ/openccu-loom/internal/pairing"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
-// UserAdminService is the DI surface for the /api/v1/admin/users
+// UserAdminService is the DI surface for the /api/v1/users
 // endpoints. The router wires a [*sqlite.UserStore] underneath.
 type UserAdminService interface {
-	// Put creates or updates a user with the given credentials and role.
-	// Returns [sqlite.ErrLastAdmin] when the write would demote the only
-	// remaining admin.
-	Put(ctx context.Context, subject, password string, role auth.Role) error
-	// SetRole changes a user's role and keeps the stored password hash.
-	// Returns [sqlite.ErrUserNotFound] when the subject is unknown and
-	// [sqlite.ErrLastAdmin] when the change would demote the only
-	// remaining admin.
-	SetRole(ctx context.Context, subject string, role auth.Role) error
+	// Create stores a new user. Returns [sqlite.ErrUserExists] when the
+	// name is taken.
+	Create(ctx context.Context, subject, password string, role auth.Role) error
+	// Update changes the halves of an existing user that change names and
+	// returns the role it had before. Returns [sqlite.ErrUserNotFound] when
+	// the subject is unknown and [sqlite.ErrLastAdmin] when the change would
+	// demote the only remaining admin.
+	Update(ctx context.Context, subject string, change sqlite.UserChange) (before auth.Role, err error)
 	// Delete removes a user. Returns [sqlite.ErrUserNotFound] when the
 	// subject is unknown and [sqlite.ErrLastAdmin] when removing the
 	// subject would leave zero admins.
@@ -48,6 +49,11 @@ type UserAdminService interface {
 type SessionRevoker interface {
 	RevokeBySubject(subject string) int
 	RevokeBySubjectExcept(subject, keepSID string) int
+	// RevokeFederated is the counterpart for a principal an external
+	// provider vouched for: scheme names the provider, subject is the
+	// name it uses. The other two concern the local account of that name
+	// alone.
+	RevokeFederated(scheme auth.Scheme, subject string) int
 }
 
 // TokenPurger deletes every bearer token issued to a subject, called when
@@ -70,14 +76,25 @@ func logTokenPurgeFailure(r *http.Request, subject string, err error) {
 		"error", err, "subject", subject, "method", r.Method, "path", r.URL.Path)
 }
 
-// createUserRequest is the body of POST /admin/users.
+// writePasswordRefusal answers a password the user store refuses to take and
+// reports whether err was one.
+func writePasswordRefusal(w http.ResponseWriter, r *http.Request, err error) bool {
+	if !errors.Is(err, sqlite.ErrPasswordIsHash) {
+		return false
+	}
+	problem.Write(w, http.StatusBadRequest,
+		problem.New(problem.TypeValidation, r, "Password refused", "the password must not be a password hash"))
+	return true
+}
+
+// createUserRequest is the body of POST /users.
 type createUserRequest struct {
 	Username string    `json:"username"`
 	Password string    `json:"password"`
 	Role     auth.Role `json:"role"`
 }
 
-// updateUserRequest is the body of PATCH /admin/users/{subject}.
+// updateUserRequest is the body of PATCH /users/{subject}.
 type updateUserRequest struct {
 	Password string    `json:"password"`
 	Role     auth.Role `json:"role"`
@@ -90,7 +107,7 @@ type userSummaryResponse struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// userListEntry is one element of the GET /admin/users response.
+// userListEntry is one element of the GET /users response.
 type userListEntry struct {
 	Subject    string     `json:"subject"`
 	Role       auth.Role  `json:"role"`
@@ -111,17 +128,26 @@ func validRole(r auth.Role) bool {
 // of a free-form audit note or inject log lines. '=' and whitespace are
 // the note's field separators; control characters can smuggle newlines
 // into the log. Refusing such a username at creation keeps every
-// downstream `subject=<name> …` note unambiguous and unspoofable.
+// downstream `subject=<name> …` note unambiguous and unspoofable. The
+// subjects of paired tokens are taken as well, see [reservedUsername].
 func validUsername(name string) bool {
 	for _, r := range name {
 		if r == '=' || unicode.IsSpace(r) || unicode.IsControl(r) {
 			return false
 		}
 	}
-	return true
+	return !reservedUsername(name)
 }
 
-// CreateUser handles POST /admin/users. It creates a user with the
+// reservedUsername reports whether name, as the user store would write it,
+// falls among the subjects of paired tokens. Deleting such an account would
+// delete the programs' tokens with it, and both would share their
+// preferences. Only new accounts are held to it.
+func reservedUsername(name string) bool {
+	return strings.HasPrefix(auth.CanonicalSubject(name), pairing.SubjectPrefix)
+}
+
+// CreateUser handles POST /users. It creates a user with the
 // supplied credentials and returns 201 with a summary.
 //
 // Create-only: a subject that already exists is refused with 409 rather
@@ -129,7 +155,7 @@ func validUsername(name string) bool {
 // here would skip the session revocation PATCH performs, so a stolen
 // cookie carrying the old role would survive the very reset that was
 // meant to kill it. Every change to an existing account goes through
-// PATCH /admin/users/{subject}.
+// PATCH /users/{subject}.
 func CreateUser(svc UserAdminService, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body createUserRequest
@@ -146,7 +172,7 @@ func CreateUser(svc UserAdminService, rec audit.Recorder) http.HandlerFunc {
 		if !validUsername(body.Username) {
 			problem.Write(w, http.StatusBadRequest,
 				problem.New(problem.TypeValidation, r, "Invalid username",
-					"username must not contain '=', whitespace, or control characters"))
+					"username must not contain '=', whitespace, or control characters, nor start with '"+pairing.SubjectPrefix+"'"))
 			return
 		}
 		if body.Password == "" {
@@ -160,24 +186,19 @@ func CreateUser(svc UserAdminService, rec audit.Recorder) http.HandlerFunc {
 					"role must be one of: admin, operator, viewer"))
 			return
 		}
-		// Compare canonically: the store folds the subject before the
-		// upsert, so a raw comparison would let "Bob" slip past an
-		// existing "bob" and overwrite it.
+		// The spelling the store keys the account on, for the answer and
+		// the audit entry.
 		subject := auth.CanonicalSubject(body.Username)
-		users, err := svc.List(r.Context())
-		if err != nil {
-			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "User list failed", err)
-			return
-		}
-		for _, u := range users {
-			if auth.CanonicalSubject(u.Subject) == subject {
+		if err := svc.Create(r.Context(), subject, body.Password, body.Role); err != nil {
+			if errors.Is(err, sqlite.ErrUserExists) {
 				problem.Write(w, http.StatusConflict,
 					problem.New(problem.TypeConflict, r, "User already exists",
 						"a user with this name already exists — change it via PATCH"))
 				return
 			}
-		}
-		if err := svc.Put(r.Context(), subject, body.Password, body.Role); err != nil {
+			if writePasswordRefusal(w, r, err) {
+				return
+			}
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "User creation failed", err)
 			return
 		}
@@ -196,7 +217,7 @@ func CreateUser(svc UserAdminService, rec audit.Recorder) http.HandlerFunc {
 	}
 }
 
-// UpdateUser handles PATCH /admin/users/{subject}. Both body fields are
+// UpdateUser handles PATCH /users/{subject}. Both body fields are
 // optional and an omitted field leaves that half of the account
 // unchanged, as the published request schema states: a body carrying
 // only a role changes the role and keeps the stored password hash, a
@@ -222,27 +243,6 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 			return
 		}
 
-		// Verify the user exists before attempting an update.
-		users, err := svc.List(r.Context())
-		if err != nil {
-			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "User list failed", err)
-			return
-		}
-		currentRole := auth.Role("")
-		found := false
-		for _, u := range users {
-			if auth.CanonicalSubject(u.Subject) == subject {
-				currentRole = u.Role
-				found = true
-				break
-			}
-		}
-		if !found {
-			problem.Write(w, http.StatusNotFound,
-				problem.New(problem.TypeNotFound, r, "User not found", subject))
-			return
-		}
-
 		var body updateUserRequest
 		if err := DecodeJSON(r, &body); err != nil {
 			problem.Write(w, DecodeJSONStatus(err),
@@ -261,28 +261,18 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 					"role must be one of: admin, operator, viewer"))
 			return
 		}
-		// An omitted role keeps the stored one, so a password reset never
-		// moves the account to a role the caller did not ask for.
-		newRole := body.Role
-		if newRole == "" {
-			newRole = currentRole
-		}
-
-		if body.Password == "" {
-			// Role-only: the account keeps the hash it already has. Going
-			// through Put would require a password the caller never sent.
-			err = svc.SetRole(r.Context(), subject, newRole)
-		} else {
-			err = svc.Put(r.Context(), subject, body.Password, newRole)
-		}
+		// The store reads the row and writes it in one step. A role read here
+		// and written back there would undo a demotion or a deletion that
+		// happened in between.
+		before, err := svc.Update(r.Context(), subject, sqlite.UserChange{Password: body.Password, Role: body.Role})
 		if err != nil {
 			switch {
+			case writePasswordRefusal(w, r, err):
 			case errors.Is(err, sqlite.ErrLastAdmin):
 				problem.Write(w, http.StatusConflict,
 					problem.New(problem.TypeConflict, r, "Cannot demote last admin",
 						"at least one admin user must remain"))
 			case errors.Is(err, sqlite.ErrUserNotFound):
-				// The row vanished between the lookup above and the write.
 				problem.Write(w, http.StatusNotFound,
 					problem.New(problem.TypeNotFound, r, "User not found", subject))
 			default:
@@ -290,10 +280,11 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 			}
 			return
 		}
-		if revoker != nil {
-			revoker.RevokeBySubject(subject)
+		newRole := body.Role
+		if newRole == "" {
+			newRole = before
 		}
-		if tokens != nil && newRole != currentRole {
+		if tokens != nil && newRole != before {
 			if _, perr := tokens.DeleteBySubject(r.Context(), subject); perr != nil {
 				// The role change itself succeeded, so this must not become a
 				// 500 — but every surviving token keeps authenticating with the
@@ -302,6 +293,12 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 				// chained purger nor the SQLite token store carries a logger.
 				logTokenPurgeFailure(r, subject, perr)
 			}
+		}
+		// After the tokens: closing a connection makes its client reconnect,
+		// and a bearer token that still worked would let it back in with the
+		// role this request has just taken away.
+		if revoker != nil {
+			revoker.RevokeBySubject(subject)
 		}
 		actor := identityFromCtx(r.Context())
 		if rec != nil {
@@ -315,7 +312,7 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 	}
 }
 
-// DeleteUser handles DELETE /admin/users/{subject}. Returns 404 when
+// DeleteUser handles DELETE /users/{subject}. Returns 404 when
 // the user does not exist and 409 when removing the subject would
 // leave no admins. On success the subject's sessions are revoked and its
 // bearer tokens purged so a deleted account retains no live credentials.
@@ -346,9 +343,6 @@ func DeleteUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "User deletion failed", err)
 			return
 		}
-		if revoker != nil {
-			revoker.RevokeBySubject(subject)
-		}
 		if tokens != nil {
 			if _, err := tokens.DeleteBySubject(r.Context(), subject); err != nil {
 				// The account is already gone, so this must not turn a
@@ -357,6 +351,10 @@ func DeleteUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 				// reports the miss (see [logTokenPurgeFailure]).
 				logTokenPurgeFailure(r, subject, err)
 			}
+		}
+		// After the tokens, for the same reason as in [UpdateUser].
+		if revoker != nil {
+			revoker.RevokeBySubject(subject)
 		}
 		actor := identityFromCtx(r.Context())
 		if rec != nil {
@@ -370,7 +368,7 @@ func DeleteUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 	}
 }
 
-// ListUsersV2 handles GET /admin/users. Returns every user sorted by
+// ListUsersV2 handles GET /users. Returns every user sorted by
 // subject. Password hashes are never included in the response.
 func ListUsersV2(svc UserAdminService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

@@ -1,7 +1,11 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
-  Mirrors HA frontend's hui-toggle-card-feature
+  Counterpart of HA frontend's hui-toggle-card-feature
   (frontend/src/panels/lovelace/card-features/hui-toggle-card-feature.ts,
-  Apache-2.0). Two-button group: Off / On, single-press = set state.
+  Apache-2.0). Two-button group: Off / On, single-press = set state. HA
+  shows a switch and uses the button pair only where the state is
+  assumed or unknown; here the pair is always used.
 -->
 <script lang="ts">
   import ControlButtonGroup from "../controls/ControlButtonGroup.svelte";

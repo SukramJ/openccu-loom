@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { api, friendlyError } from "$lib/api/client";
@@ -16,7 +18,7 @@
   import LoadingState from "$lib/components/ui/LoadingState.svelte";
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
 
-  // Standing-fault ledger (docs/security-safety-concept.md §7.8).
+  // Standing-fault ledger (notes/concepts/security-safety-concept.md §7.8).
   // Acknowledging never clears a fault: the underlying condition is still
   // there, only the "has an operator seen this" flag changes — hence the
   // permanent hint banner rather than a tooltip-only explanation, and the
