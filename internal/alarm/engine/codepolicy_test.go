@@ -6,6 +6,7 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -33,6 +34,8 @@ type codeResult struct {
 	identity string
 	duress   bool
 	err      error
+	// onlyVerb limits the code to one verb.
+	onlyVerb string
 }
 
 // fakeCodeValidator resolves a fixed set of code strings; any code not
@@ -59,7 +62,7 @@ func (f *fakeCodeValidator) Validate(_ context.Context, zoneID, verb, code, sour
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, codeValidateCall{zoneID, verb, code, source})
 	r, ok := f.results[code]
-	if !ok {
+	if !ok || (r.onlyVerb != "" && r.onlyVerb != verb) {
 		return "", false, engine.ErrInvalidCode
 	}
 	return r.identity, r.duress, r.err
@@ -711,4 +714,67 @@ func TestDisarmAuthenticatesAgainWhenTheZoneArmsDuringTheDuressProbe(t *testing.
 				"and must never stand in for the authentication an armed zone requires")
 		}
 	})
+}
+
+// stateChangingValidator accepts every code, and changes the zone while it
+// checks the first one.
+type stateChangingValidator struct {
+	fakeCodeValidator
+	once   sync.Once
+	change func()
+}
+
+func (v *stateChangingValidator) Validate(ctx context.Context, zoneID, verb, code, source string) (identity string, duress bool, err error) {
+	v.once.Do(v.change)
+	return v.fakeCodeValidator.Validate(ctx, zoneID, verb, code, source)
+}
+
+// TestAnArmThatBecomesAModeChangeNeedsTheDisarmCode arms the zone from
+// another surface while the code of an arm is being checked. When that check
+// began the zone was disarmed; when it ends the arm would change the mode, so
+// the check of an arm is not enough any more.
+func TestAnArmThatBecomesAModeChangeNeedsTheDisarmCode(t *testing.T) {
+	for name, tc := range map[string]struct {
+		to      hmenum.AlarmMode
+		verbs   []string
+		refused bool
+	}{
+		"another mode": {to: hmenum.AlarmModePerimeter, verbs: []string{engine.CodeVerbArm, engine.CodeVerbDisarm}, refused: true},
+		"the same one": {to: hmenum.AlarmModeFull, verbs: []string{engine.CodeVerbArm}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t)
+				h.seedStandardZone()
+				cfg := defaultZoneConfig()
+				cfg.Modes[hmenum.AlarmModePerimeter] = engine.ModeConfig{}
+				h.seedZone("eg", "Erdgeschoss", cfg)
+				v := &stateChangingValidator{fakeCodeValidator: fakeCodeValidator{
+					results: map[string]codeResult{"1234": {identity: "anna", onlyVerb: engine.CodeVerbArm}},
+				}}
+				v.change = func() {
+					if _, err := h.eng.Arm(h.ctx, "eg", engine.ArmRequest{
+						Mode: hmenum.AlarmModeFull, SkipDelay: true, Source: engine.CodeSourceKeypad,
+					}); err != nil {
+						t.Errorf("arm meanwhile: %v", err)
+					}
+				}
+				h.startWithValidator(v)
+				_, err := h.eng.Arm(h.ctx, "eg", engine.ArmRequest{Mode: tc.to, SkipDelay: true, Source: "mqtt", Code: "1234"})
+				if tc.refused != errors.Is(err, engine.ErrInvalidCode) {
+					t.Errorf("Arm: %v, want refused = %v", err, tc.refused)
+				}
+				if snap := h.mustSnapshot("eg"); snap.Mode != hmenum.AlarmModeFull {
+					t.Errorf("mode = %s, want full", snap.Mode)
+				}
+				verbs := make([]string, 0, len(v.calls))
+				for _, c := range v.calls {
+					verbs = append(verbs, c.verb)
+				}
+				if !slices.Equal(verbs, tc.verbs) {
+					t.Errorf("checked the code for %v, want %v", verbs, tc.verbs)
+				}
+			})
+		})
+	}
 }

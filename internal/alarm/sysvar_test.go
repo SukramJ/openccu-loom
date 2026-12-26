@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -468,6 +469,124 @@ func TestSysvarMirrorOnInbound_RefusedArmIsJournalled(t *testing.T) {
 		}
 	}
 	t.Fatalf("no sysvar_arm_failed journal entry after a refused arm; got %+v", entries)
+}
+
+// TestSysvarMirrorOnInbound_ModeChangeNeedsTheDisarmOption writes another mode
+// to the variable of a zone in every state it can be in. A change of mode can
+// take protection away, as a disarm does, so it takes the same option. From
+// disarmed every mode can be armed, and the mode that runs already changes
+// nothing.
+func TestSysvarMirrorOnInbound_ModeChangeNeedsTheDisarmOption(t *testing.T) {
+	t.Parallel()
+	const full, perimeter = 2, 1
+	arm := func(mode hmenum.AlarmMode, skip bool) func(h *sysvarHarness) {
+		return func(h *sysvarHarness) {
+			if _, err := h.svc.Engine().Arm(h.ctx, "eg", engine.ArmRequest{Mode: mode, SkipDelay: skip}); err != nil {
+				h.t.Fatalf("Arm: %v", err)
+			}
+		}
+	}
+	activate := func(sensor string) func(h *sysvarHarness) {
+		return func(h *sysvarHarness) {
+			arm(hmenum.AlarmModeFull, true)(h)
+			h.svc.Engine().HandleSensorEvent(h.ctx, sensor, true)
+		}
+	}
+	for _, tc := range []struct {
+		name      string
+		allow     bool
+		code      bool // the zone has a code, so a disarm needs it
+		before    func(h *sysvarHarness)
+		write     int
+		wantState hmenum.AlarmZoneState
+		wantMode  hmenum.AlarmMode
+		wantFault string
+		// wantValue is the state written back to the variable, -1 for none.
+		wantValue int
+	}{
+		{name: "armed", before: arm(hmenum.AlarmModeFull, true), write: perimeter, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModeFull, wantFault: "sysvar_mode_change_refused", wantValue: full},
+		{name: "exit delay", before: arm(hmenum.AlarmModeFull, false), write: perimeter, wantState: hmenum.AlarmZoneStateArming, wantMode: hmenum.AlarmModeFull, wantFault: "sysvar_mode_change_refused", wantValue: full},
+		{name: "entry delay", before: activate("door"), write: perimeter, wantState: hmenum.AlarmZoneStatePending, wantMode: hmenum.AlarmModeFull, wantFault: "sysvar_mode_change_refused", wantValue: full},
+		{name: "triggered", before: activate("window"), write: perimeter, wantState: hmenum.AlarmZoneStateTriggered, wantMode: hmenum.AlarmModeFull, wantFault: "sysvar_mode_change_refused", wantValue: sysvarAlarmIndex},
+		{name: "to more protection", before: arm(hmenum.AlarmModePerimeter, true), write: full, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModePerimeter, wantFault: "sysvar_mode_change_refused", wantValue: perimeter},
+		{name: "allowed", allow: true, before: arm(hmenum.AlarmModeFull, true), write: perimeter, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModePerimeter, wantValue: perimeter},
+		{name: "allowed, but a code is needed", allow: true, code: true, before: arm(hmenum.AlarmModeFull, true), write: perimeter, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModeFull, wantFault: "sysvar_arm_failed", wantValue: full},
+		{name: "from disarmed, a code to disarm", code: true, write: perimeter, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModePerimeter, wantValue: perimeter},
+		{name: "allowed, triggered", allow: true, before: activate("window"), write: perimeter, wantState: hmenum.AlarmZoneStateTriggered, wantMode: hmenum.AlarmModeFull, wantFault: "sysvar_arm_failed", wantValue: sysvarAlarmIndex},
+		{name: "from disarmed", write: perimeter, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModePerimeter, wantValue: perimeter},
+		{name: "same mode, armed", before: arm(hmenum.AlarmModeFull, true), write: full, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModeFull, wantValue: -1},
+		{name: "same mode, allowed", allow: true, before: arm(hmenum.AlarmModeFull, true), write: full, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModeFull, wantValue: -1},
+		{name: "same mode, triggered", before: activate("window"), write: full, wantState: hmenum.AlarmZoneStateTriggered, wantMode: hmenum.AlarmModeFull, wantValue: sysvarAlarmIndex},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newSysvarHarness(t)
+			writer, _ := h.wireCentral("ccu1")
+			if err := h.svc.Stores().Zones.Upsert(h.ctx, sqlitestore.AlarmZoneRow{
+				ID: "eg", Name: "Erdgeschoss",
+				ConfigJSON: `{"modes":{"full":{"exit_delay_s":60,"entry_delay_s":60},"perimeter":{}}}`,
+			}); err != nil {
+				t.Fatalf("seed zone: %v", err)
+			}
+			for id, config := range map[string]string{"window": `{"modes":["full"]}`, "door": `{"modes":["full"],"use_entry_delay":true}`} {
+				if err := h.svc.Stores().Sensors.Upsert(h.ctx, sqlitestore.AlarmSensorRow{
+					ID: id, ZoneID: "eg", Name: id, CentralName: "ccu1", ChannelAddress: id + ":1", Parameter: "STATE",
+					SensorType: hmenum.AlarmSensorTypeWindow, ConfigJSON: config,
+				}); err != nil {
+					t.Fatalf("seed sensor: %v", err)
+				}
+			}
+			h.seedOutput("mirror", "eg", "ccu1", outputs.OutputConfig{SysvarName: "AlarmMode", SysvarAllowDisarm: tc.allow})
+			if tc.code {
+				if err := h.svc.Stores().Codes.Upsert(h.ctx, sqlitestore.AlarmCodeRow{
+					ID: "pin", Name: "pin", Kind: "pin", Hash: "$argon2id$x", Enabled: true, PermsJSON: `{"arm":true,"disarm":true}`,
+				}); err != nil {
+					t.Fatalf("seed code: %v", err)
+				}
+			}
+			h.start()
+			if tc.before != nil {
+				tc.before(h)
+			}
+			// The exports so far are done once the queue has run dry; the
+			// echo guard is cleared, as after a restart of the daemon.
+			time.Sleep(100 * time.Millisecond)
+			m := h.svc.sysvarMirror
+			m.mu.Lock()
+			clear(m.lastWritten)
+			m.mu.Unlock()
+			exported := len(writer.callsSnapshot())
+
+			m.onInbound("ccu1", hmevent.SysvarChangedEvent{Name: "AlarmMode", NewValue: hmtypes.IntValue(tc.write)})
+
+			snap, _ := h.svc.Engine().Zone("eg")
+			if snap.State != tc.wantState || snap.Mode != tc.wantMode {
+				t.Errorf("zone = %s/%s, want %s/%s", snap.State, snap.Mode, tc.wantState, tc.wantMode)
+			}
+			if tc.wantValue < 0 {
+				time.Sleep(100 * time.Millisecond)
+				if n := len(writer.callsSnapshot()); n != exported {
+					t.Errorf("wrote the variable %d times, want none", n-exported)
+				}
+			} else {
+				calls := h.waitCalls(writer, exported+1)
+				if got := calls[len(calls)-1].value; got != tc.wantValue {
+					t.Errorf("wrote %v to the variable, want %d", got, tc.wantValue)
+				}
+			}
+			entries, err := h.svc.Stores().Journal.Query(h.ctx, sqlitestore.AlarmJournalFilter{Class: hmenum.AlarmJournalClassFault})
+			if err != nil {
+				t.Fatalf("journal: %v", err)
+			}
+			faults := make([]string, 0, len(entries))
+			for i := range entries {
+				faults = append(faults, entries[i].Event)
+			}
+			if slices.Contains(faults, tc.wantFault) != (tc.wantFault != "") || (tc.wantFault == "") != (len(faults) == 0) {
+				t.Errorf("faults = %q, want %q", faults, tc.wantFault)
+			}
+		})
+	}
 }
 
 // --- export: the engine keeps running while the CCU does not ---

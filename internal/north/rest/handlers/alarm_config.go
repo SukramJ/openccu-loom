@@ -260,13 +260,20 @@ func PutAlarmZoneSensors(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 					problem.New(problem.TypeValidation, r, "Invalid sensor configuration", err.Error()))
 				return
 			}
+			if engine.HoldTimeInert(in[i].Parameter, cfg) {
+				problem.Write(w, http.StatusUnprocessableEntity,
+					problem.New(problem.TypeValidation, r, "Invalid sensor configuration",
+						"hold_time does not apply to the button-press parameter "+in[i].Parameter))
+				return
+			}
 			// A hazard sensor that is not always-on falls into the
 			// arm-state machine and therefore only fires while the zone
 			// is armed in one of its listed modes. With an empty mode
 			// list — the normal shape for a smoke detector — it never
 			// fires at all. Coupling the two server-side means the
 			// failure cannot be configured, rather than merely being
-			// documented.
+			// documented. A silent panic sensor needs the flag as well:
+			// without it the sensor raises a loud alarm or none.
 			if engine.AlwaysOnViolated(hmenum.AlarmSensorType(in[i].Type), cfg) {
 				cfg.AlwaysOn = true
 				patched, err := json.Marshal(cfg)
@@ -496,6 +503,19 @@ func apiSensor(row sqlitestore.AlarmSensorRow) hmapi.AlarmSensor {
 	}
 	if row.ConfigJSON != "" {
 		s.Config = json.RawMessage(row.ConfigJSON)
+	}
+	// The form shows what is in force. A stored setting nobody applies would
+	// also make the write path refuse the set the form sends back.
+	stored, err := engine.ParseSensorConfig(row.ConfigJSON)
+	if err != nil {
+		return s
+	}
+	cfg, err := engine.LoadSensorConfig(&row)
+	if err != nil || (cfg.AlwaysOn == stored.AlwaysOn && cfg.HoldTimeSeconds == stored.HoldTimeSeconds) {
+		return s
+	}
+	if doc, err := json.Marshal(cfg); err == nil {
+		s.Config = doc
 	}
 	return s
 }

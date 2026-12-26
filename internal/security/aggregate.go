@@ -4,6 +4,7 @@
 package security
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -52,6 +53,18 @@ type aggregate struct {
 	// are the only durable record.
 	lastAlarm *security.Notification
 	lastFault *security.Notification
+	// withholdCovert is the duress-visibility policy as the aggregate needs
+	// it: true at every level that keeps a covert trigger off the retained
+	// and local surfaces. It sits here because every surface reads this
+	// aggregate, so one decision covers all of them.
+	withholdCovert bool
+	// incidents holds the running incidents of each zone, in the order they
+	// opened. Hidden incidents are never among them.
+	incidents map[string][]zoneIncident
+	// panicKeyUsed keeps the panic class published once a panic key has been
+	// used, also where no panic sensor exists: the end of the panic has to
+	// be readable as such, not as a class that is gone.
+	panicKeyUsed bool
 }
 
 // indexedSource is one classified data point.
@@ -75,6 +88,13 @@ type indexedSource struct {
 	// The visibility policy has to see it here; PanicSilent otherwise
 	// lives only inside the alarm engine's opaque config document.
 	silentPanic bool
+	// momentary marks a push button. It reports presses and never a
+	// release, so it is never active: the first press would hold its class
+	// active for good.
+	momentary bool
+	// alwaysOn marks an enrolment the alarm engine opens an incident for
+	// whatever the arm state is.
+	alwaysOn bool
 	// relevant marks the source as security-relevant. A source that is
 	// merely classifiable is not automatically aggregated: tamper,
 	// battery and technical are gated on the device carrying an alarm
@@ -94,7 +114,34 @@ func newAggregate() *aggregate {
 		faults:        map[string]*security.Fault{},
 		engineHealthy: true,
 		indexHealthy:  true,
+		incidents:     map[string][]zoneIncident{},
 	}
+}
+
+// withheld reports whether the visibility policy keeps src's activation
+// off every surface of the domain.
+func (a *aggregate) withheld(src *indexedSource) bool {
+	return a.withholdCovert && src.silentPanic
+}
+
+// activeSince reports whether a source shows as active, and since when.
+// A withheld source always reads inactive: saying otherwise anywhere,
+// the source inventory included, tells whoever watches the screen that
+// somebody has called for help. The caller holds the lock.
+func (a *aggregate) activeSince(key string, src *indexedSource) (atMS int64, on bool) {
+	if a.withheld(src) {
+		return 0, false
+	}
+	atMS, on = a.active[key]
+	return atMS, on
+}
+
+// reportsItself reports whether the data-point path announces the source
+// turning on and off. An intrusion class is excluded there, because
+// whether a detection means a break-in is the engine's verdict.
+func (src *indexedSource) reportsItself() bool {
+	return src.relevant && !src.momentary &&
+		src.class.Hazard() && src.class != hmenum.SecurityClassIntrusion
 }
 
 // setActive records an activation change and reports whether it moved.
@@ -114,6 +161,17 @@ func (a *aggregate) setActive(ref string, on bool, atMS int64) bool {
 
 // classState folds the active sources of one class. The caller holds
 // the lock.
+//
+// A withheld source counts in Known and never as active. The count is
+// the same whether or not it has fired, so it gives nothing away, and it
+// keeps the class published as inactive: a class that left the snapshot
+// instead would leave an active value retained by an earlier run
+// standing on the broker.
+//
+// The panic class lasts as long as the incident that shows it, because a
+// panic source has no state that would say so; see
+// [aggregate.runningPanic]. A panic key makes the class active without a
+// source.
 func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 	st := security.ClassState{Class: c}
 	centrals := map[string]bool{}
@@ -122,7 +180,7 @@ func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 			continue
 		}
 		st.Known++
-		at, on := a.active[key]
+		at, on := a.activeSince(key, src)
 		if !on {
 			continue
 		}
@@ -134,13 +192,22 @@ func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 		}
 	}
 	st.Active = len(st.Sources) > 0
-	if st.Active {
-		sort.Slice(st.Sources, func(i, j int) bool {
-			if st.Sources[i].AtMS != st.Sources[j].AtMS {
-				return st.Sources[i].AtMS < st.Sources[j].AtMS
+	if c == hmenum.SecurityClassPanic {
+		sources, _, running := a.runningPanic()
+		for i := range sources {
+			ref := &sources[i]
+			if slices.ContainsFunc(st.Sources, func(r hmevent.SecuritySourceRef) bool { return r.Ref == ref.Ref }) {
+				continue
 			}
-			return st.Sources[i].Ref < st.Sources[j].Ref
-		})
+			st.Sources = append(st.Sources, *ref)
+			if ref.Central != "" {
+				centrals[ref.Central] = true
+			}
+		}
+		st.Active = st.Active || running
+	}
+	if st.Active {
+		sortRefs(st.Sources)
 		st.SinceMS = a.classSince[c]
 		st.Centrals = sortedKeys(centrals)
 	}
@@ -152,19 +219,40 @@ func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 	return st
 }
 
-// anyZoneTriggered reports whether an incident is still running in any
-// zone. The caller holds the lock.
-//
-// The intrusion timeline is global while the zone state machine is per
-// zone, so a global timeline may only be released once every zone has
-// left the triggered state.
-func (a *aggregate) anyZoneTriggered() bool {
-	for id := range a.zones {
-		if a.zones[id].State == hmenum.AlarmZoneStateTriggered {
-			return true
+// sortRefs orders sources oldest first.
+func sortRefs(refs []hmevent.SecuritySourceRef) {
+	sort.Slice(refs, func(i, j int) bool {
+		if refs[i].AtMS != refs[j].AtMS {
+			return refs[i].AtMS < refs[j].AtMS
 		}
+		return refs[i].Ref < refs[j].Ref
+	})
+}
+
+// settleClassSince brings the class start times in line with what shows
+// as active after an index rebuild. A rebuild can change that without a
+// value change, for example when a sensor is marked as silent while it is
+// active, and a start time left behind would date the next activation of
+// the class back to this one. The caller holds the lock.
+func (a *aggregate) settleClassSince() {
+	for _, c := range hmenum.SecurityClasses() {
+		a.settleSince(c)
 	}
-	return false
+}
+
+// settleSince does the same for one class. The caller holds the lock.
+func (a *aggregate) settleSince(c hmenum.SecurityClass) {
+	st := a.classState(c)
+	switch {
+	case st.Active && a.classSince[c] == 0:
+		if len(st.Sources) > 0 {
+			a.classSince[c] = st.Sources[0].AtMS
+		} else {
+			_, a.classSince[c], _ = a.runningPanic()
+		}
+	case !st.Active && (c != hmenum.SecurityClassIntrusion || !a.intrusionRunning()):
+		delete(a.classSince, c)
+	}
 }
 
 // severity folds the whole domain onto one value. The caller holds the
@@ -226,7 +314,7 @@ func (a *aggregate) snapshot() security.Snapshot {
 		// A class the index knows nothing about is omitted rather than
 		// published as permanently inactive: an installation without
 		// gas detectors should not advertise a gas alarm.
-		if st.Known == 0 {
+		if st.Known == 0 && !st.Active && (c != hmenum.SecurityClassPanic || !a.panicKeyUsed) {
 			continue
 		}
 		snap.Classes[c] = st

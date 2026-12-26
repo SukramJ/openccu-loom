@@ -7391,7 +7391,7 @@ export interface paths {
         };
         /**
          * List the incident history of one alarm zone
-         * @description Returns the zone's alarm episodes, newest first. Unlike the journal — which records individual events — an incident is the whole episode, and it carries the full source ledger: every data point that contributed, not only the one that opened it. A second detector firing while the siren already sounds appears in `sources` and nowhere else.
+         * @description Returns the zone's alarm episodes, newest first. Unlike the journal — which records individual events — an incident is the whole episode, and it carries the full source ledger: every data point that contributed, not only the one that opened it. A second detector firing while the siren already sounds appears in `sources` and nowhere else. An intrusion has an incident of its own beside a hazard or panic one. A silent panic is listed only under `alarm.duress_visibility: full`.
          */
         get: operations["listAlarmIncidents"];
         put?: never;
@@ -10966,8 +10966,12 @@ export interface components {
         };
         /**
          * @description Payload of an `alarm.triggered` broadcast. Topic `alarm.panel`.
-         *     Fires when an zone enters `triggered` and an incident is
-         *     opened (or re-adopted after a restart / reconnect).
+         *     Fires when an incident is opened on a zone (or re-adopted after
+         *     a restart / reconnect), and again when a panic key joins a
+         *     running hazard or panic incident. An intrusion and a hazard or
+         *     panic incident run beside each other, so a zone that already
+         *     shows `triggered` can report a second incident. A silent panic
+         *     is reported here only under `alarm.duress_visibility: full`.
          */
         AlarmTriggeredPayload: {
             zone_id: string;
@@ -11006,10 +11010,15 @@ export interface components {
              *     exactly the requirement the daemon enforces, so a client
              *     prompts for a code precisely when one is needed. The master
              *     aggregate carries `true` when any member zone requires one.
+             *     It speaks of a disarmed zone. Changing the mode of a zone that
+             *     is not disarmed needs what `code_disarm_required` says as well,
+             *     for a source without a login of its own (MQTT, a CCU system
+             *     variable, the MCP server).
              */
             code_arm_required: boolean;
             /**
-             * @description Effective per-zone code requirement for disarming; same
+             * @description Effective per-zone code requirement for disarming, and for
+             *     changing the mode of a zone that is not disarmed; same
              *     derivation and master aggregation as `code_arm_required`.
              */
             code_disarm_required: boolean;
@@ -13128,7 +13137,7 @@ export interface components {
             mode?: "disarmed" | "perimeter" | "full" | "night" | "vacation" | "custom";
             /** @description Sensor ids currently bypassed for the active/pending arm. */
             bypassed?: string[];
-            /** @description The zone's open incident, present only while `state` is `triggered`. */
+            /** @description The zone's open incident, present only while `state` is `triggered`. While an intrusion and a hazard or panic incident are both open it is the intrusion, so the id can change while the zone stays `triggered`; `silenced` is true once every incident shown is silenced. */
             incident?: {
                 id?: string;
                 silenced?: boolean;
@@ -13182,7 +13191,7 @@ export interface components {
              * @enum {string}
              */
             kind: "pin" | "keypad_slot" | "remote_key";
-            /** @description A PIN that disarms normally but fires a silent duress alarm. Only meaningful for the pin kind. */
+            /** @description A PIN that disarms normally but fires a silent duress alarm. Only the pin kind takes it; a request that sets it for another kind is refused with 422. */
             duress?: boolean;
             perms: components["schemas"]["AlarmCodePerms"];
             /** @description Restrict to these zone ids; empty means every zone. */
@@ -13212,6 +13221,7 @@ export interface components {
             kind: "pin" | "keypad_slot" | "remote_key";
             /** @description Cleartext code, write-only, for the pin kind. Omitted on update to keep the existing hash. */
             pin?: string;
+            /** @description See `AlarmCode.duress`: for the pin kind only, 422 otherwise. */
             duress?: boolean;
             perms: components["schemas"]["AlarmCodePerms"];
             zones?: string[];
@@ -13256,6 +13266,7 @@ export interface components {
         SecurityClassState: {
             /** @enum {string} */
             class: "smoke" | "water" | "gas" | "co" | "tamper" | "battery" | "technical" | "intrusion" | "panic";
+            /** @description Whether the class is active. `panic` is active as long as a panic incident that is shown runs, which includes one a panic key raised without any source. */
             active: boolean;
             /**
              * @description What this class contributes to the folded severity right now — not what its name implies. Colour the class from this, never from `active`: a low battery must not look like a fire. `intrusion` is arm-aware, so an active source whose zone is disarmed grades `info` rather than `alarm`; `warning` means the arm state behind at least one active source could not be resolved. `ok` while inactive.
@@ -25531,7 +25542,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Optional disarm code. An absent body disarms code-free; an operator-session surface is permitted to do so even when a code policy is set (break-glass). */
+        /**
+         * @description Optional disarm code. An absent body disarms code-free; an operator-session surface is permitted to do so even when a code policy is set (break-glass).
+         *
+         *     A silent panic that is hidden (`alarm.duress_visibility` below `full`) ends only with a personal login: a password, a session, single sign-on or Home Assistant ingress. With an API token the zone is disarmed and the panic runs on; the answer is the same.
+         */
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["AlarmVerbRequest"];
@@ -25756,7 +25771,7 @@ export interface operations {
                 to?: string;
                 /** @description Maximum entries to return. 0 or absent uses the default (500). Values above 5000 are capped to 5000. */
                 limit?: number;
-                /** @description Admin-only. Hidden rows (duress events) are kept off the default feed for every role so an intruder next to a coerced operator sees a clean journal. Setting `include_hidden=true` on a request made with an admin identity is the sanctioned audit-read path that recovers them; the flag is ignored for any non-admin request or an admin request that omits it. */
+                /** @description Admin-only. Hidden rows (duress events, and everything a silent panic below `alarm.duress_visibility: full` writes) are kept off the default feed for every role so an intruder next to a coerced operator sees a clean journal. Their ids are negative. Setting `include_hidden=true` on a request made with an admin identity is the sanctioned audit-read path that recovers them; the flag is ignored for any non-admin request or an admin request that omits it. */
                 include_hidden?: boolean;
             };
             header?: never;

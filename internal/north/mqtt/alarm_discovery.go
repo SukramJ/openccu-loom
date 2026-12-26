@@ -268,7 +268,11 @@ func renderAlarmItem(base string, e hamodel.Entity, objectID string) DiscoveryIt
 // (homeassistant/components/mqtt/alarm_control_panel.py at core 2026.12.3).
 // Paired with code:"REMOTE_CODE", for which HA shows its numeric code pad
 // and passes the entered code on without comparing it.
-const alarmCommandTemplate = `{"action":"{{ action }}","code":"{{ code }}"}`
+//
+// Without the `or`, Home Assistant would render a missing code as the text
+// "None", which counts as a wrong code here: it would refuse an arm that needs
+// none, and a few of them would lock the source out of the disarm as well.
+const alarmCommandTemplate = `{"action":"{{ action }}","code":"{{ code or '' }}"}`
 
 // alarmRemoteCode is HA's sentinel for "the code is validated remotely
 // (by loom), not fixed in the discovery config".

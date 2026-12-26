@@ -392,13 +392,14 @@ func TestAlarmFullChainWindowOpenTriggersSirenThenSilence(t *testing.T) {
 	if _, ok := ah.waitSet(asir.Address, hmenum.ParameterAcousticAlarmSelection, 3*time.Second); !ok {
 		t.Fatalf("silence did not write the disable ACOUSTIC_ALARM_SELECTION to the ASIR %s", asir.Address)
 	}
-	inc, ok, err := ah.stores.Incidents.GetOpenByZone(ctx, zoneID)
+	open, err := ah.stores.Incidents.ListOpenByZone(ctx, zoneID)
 	if err != nil {
-		t.Fatalf("get open incident: %v", err)
+		t.Fatalf("list open incidents: %v", err)
 	}
-	if !ok {
+	if len(open) == 0 {
 		t.Fatal("expected an open incident after silence (state stays triggered)")
 	}
+	inc := open[0]
 	if !inc.Silenced {
 		t.Fatal("incident row is not marked silenced after silence")
 	}
@@ -441,13 +442,14 @@ func TestAlarmReconcileAdoptsSoundingSirenOfArmedArea(t *testing.T) {
 		t.Fatalf("after reconcile: state = %q, want triggered (adopted)", st)
 	}
 
-	inc, ok, err := ah.stores.Incidents.GetOpenByZone(ctx, zoneID)
+	open, err := ah.stores.Incidents.ListOpenByZone(ctx, zoneID)
 	if err != nil {
-		t.Fatalf("get open incident: %v", err)
+		t.Fatalf("list open incidents: %v", err)
 	}
-	if !ok {
+	if len(open) == 0 {
 		t.Fatal("expected an open incident after adoption")
 	}
+	inc := open[0]
 	var cause struct {
 		Kind string `json:"kind"`
 	}

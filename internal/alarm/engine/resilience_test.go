@@ -149,3 +149,31 @@ func TestStart_PartialFailureCancelsScheduledTimers(t *testing.T) {
 		}
 	})
 }
+
+// TestStart_PartialFailureCancelsEveryTimer fails a start behind a zone with
+// a pending auto-rearm and a hidden panic. Both have a timer of their own.
+func TestStart_PartialFailureCancelsEveryTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		seedAutoRearmZone(h)
+		h.seedSilentButtons("panic")
+		h.seedZone("zz", "Zweitbereich", defaultZoneConfig())
+		h.start()
+		triggerAndDisarm(h)
+		h.press("panic")
+		h.eng.Stop(h.ctx)
+
+		h.freshPorts()
+		h.buildWith(t, func(d *engine.Deps) {
+			d.State = &flakyStateStore{AlarmStateStore: h.states, failGetID: "zz"}
+		})
+		if err := h.eng.Start(h.ctx); err == nil {
+			t.Fatal("Start should fail when a state row cannot be loaded")
+		}
+		h.sched.mu.Lock()
+		defer h.sched.mu.Unlock()
+		if n := len(h.sched.timers); n != 0 {
+			t.Errorf("%d timers still run after a failed start", n)
+		}
+	})
+}

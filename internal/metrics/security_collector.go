@@ -54,7 +54,13 @@ func NewSecurityCollector(reg *Registry, bus *events.Bus) (collector *SecurityCo
 	}
 }
 
+// onNotification counts a report. One that must not be kept, a silent panic
+// or a duress code below the full visibility, is left out: a counter keeps
+// it, and the metrics are read by whoever may see the dashboard.
 func (c *SecurityCollector) onNotification(e hmevent.SecurityNotificationEvent) {
+	if !e.Retainable {
+		return
+	}
 	if ctr, ok := c.notifications[e.Class]; ok {
 		ctr.Inc()
 	}

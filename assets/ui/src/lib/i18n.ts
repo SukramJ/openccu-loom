@@ -187,7 +187,7 @@ const EN: Catalog = {
     "Plays the door-chime tone on chirp outputs when this sensor activates while the zone is disarmed — never during a walk test.",
   "alarm.flag.panic_silent": "Silent panic (duress)",
   "alarm.flag.panic_silent.hint":
-    "Activations fire the panic policy with all acoustic outputs suppressed — notifications only. For duress buttons that must not sound locally.",
+    "An activation sends notifications and nothing else: no siren, no flash, no alarm light. Unless duress and silent panic visibility is set to full, the panel does not show it. The sensor is always on. For buttons that nobody on site may notice.",
   "alarm.flag.hold_time": "Hold time (s)",
   "alarm.flag.hold_time.hint":
     "The activation must persist this many seconds before it counts — filters twitchy motion sensors and rattling doors. If the sensor clears earlier, the activation is discarded. Never applied to always-on (hazard/panic) sensors.",
@@ -257,9 +257,9 @@ const EN: Catalog = {
   "alarm.outputs.sysvar.pick": "Alarm variable",
   "alarm.outputs.sysvar.none": "No alarm-type variables on this central.",
   "alarm.outputs.sysvar.load_failed": "Loading system variables failed",
-  "alarm.outputs.sysvar.allow_disarm": "Allow disarm via variable",
+  "alarm.outputs.sysvar.allow_disarm": "Allow disarm and mode change via variable",
   "alarm.outputs.sysvar.allow_disarm.hint":
-    "Off (default): a CCU write can only arm — it can never disarm the zone. Enable only if you trust every CCU program that can write this variable.",
+    "Off (default): a CCU write can only arm a disarmed zone — it can neither disarm it nor change the mode it is armed in. CCU programs that switch between modes need this option. A variable carries no code: in a zone that needs one to disarm, both stay refused. Enable only if you trust every CCU program that can write this variable.",
   "alarm.outputs.notification.note":
     "Emits a notification event to the enrolled planes when the zone alarms — no device involved. Configure the planes on the output card after adding.",
   "alarm.outputs.notify.mqtt": "MQTT event",
@@ -286,7 +286,7 @@ const EN: Catalog = {
     "A switch or dimmer actuator as alarm light: on at trigger, off at silence or disarm.",
   "alarm.output_class.chirp": "Chirp",
   "alarm.output_class.chirp.hint":
-    "Short confirmation tones only: arm/disarm squawks, countdown ticks and the door chime — never the loud alarm.",
+    "Short confirmation tones only: arm/disarm squawks, countdown ticks, the pre-alarm and the door chime — never the loud alarm.",
   "alarm.output_class.notification": "Notification",
   "alarm.output_class.notification.hint":
     "Emits a deliberate notification event (MQTT, WebSocket, webhook) when the zone alarms — one-shot at fire time, never cancelled by silence. Each plane can be toggled per output.",
@@ -372,6 +372,8 @@ const EN: Catalog = {
   "alarm.journal_event.motion_reset": "Motion detectors reset",
   "alarm.journal_event.orphan_incident_adopted": "Orphaned incident adopted",
   "alarm.journal_event.orphan_incident_closed": "Orphaned incident closed",
+  "alarm.journal_event.output_config_unparseable":
+    "Output configuration unreadable",
   "alarm.journal_event.output_fire_failed": "Output could not be fired",
   "alarm.journal_event.output_stop_failed": "Output could not be stopped",
   "alarm.journal_event.output_stop_unverified": "Output stop unverified",
@@ -419,6 +421,8 @@ const EN: Catalog = {
     "System-variable disarming refused",
   "alarm.journal_event.sysvar_intent_ambiguous":
     "Ambiguous system-variable command",
+  "alarm.journal_event.sysvar_mode_change_refused":
+    "System-variable mode change refused",
   "alarm.journal_event.tamper_while_disarmed": "Tamper while disarmed",
   "alarm.journal_event.trigger_time_elapsed": "Alarm window elapsed",
   "alarm.journal_event.trigger_window_elapsed_while_down":
@@ -606,12 +610,12 @@ const EN: Catalog = {
   "alarm.codes.validity.open": "No limit",
   // Chirp tone labels (notes/concepts/alarm-concept.md §15 row 23). The driver
   // reads three tone labels: arm squawk, disarm squawk, and the tick
-  // tone (countdown ticks, entry warning, and the door chime).
+  // tone (countdown ticks, entry warning, pre-alarm, and the door chime).
   "alarm.outputs.chirp_arm_tone": "Arm chirp tone",
   "alarm.outputs.chirp_disarm_tone": "Disarm chirp tone",
   "alarm.outputs.chirp_tick_tone": "Tick & chime tone",
   "alarm.outputs.chirp_tick_tone.hint":
-    "Used for countdown ticks, entry warnings and the door chime. An empty tone label skips that chirp kind on this output.",
+    "Used for countdown ticks, entry warnings, the start of a pre-alarm and the door chime. An empty tone label skips that chirp kind on this output.",
   // PIN pad (notes/concepts/alarm-concept.md §12.1).
   "alarm.pinpad.arm_title": "Enter code to arm — {mode}",
   "alarm.pinpad.backspace": "Backspace",
@@ -632,7 +636,7 @@ const EN: Catalog = {
   "alarm.policies.code.require_disarm.default":
     "Automatic (on when codes exist)",
   "alarm.policies.code.require_disarm.hint":
-    "Automatic requires a code as soon as this zone has an enabled code. A zone without codes never demands one, so a disarm can never lock you out.",
+    "Automatic requires a code as soon as this zone has an enabled code. A zone without codes never demands one, so a disarm can never lock you out. The rule also holds for changing the mode of an armed zone. Home Assistant asks for a code there over MQTT only if a code is required to arm; otherwise disarm first.",
   "alarm.policies.code.require_disarm.never": "Never",
   "alarm.policies.code.require_silence": "Require code to silence",
   "alarm.policies.code.require_silence.hint":
@@ -677,7 +681,7 @@ const EN: Catalog = {
     "Always-on output policy for hazard-class triggers (smoke, water, gas) — these sensors fire around the clock, independent of the armed mode.",
   "alarm.policies.section.panic": "Panic outputs",
   "alarm.policies.section.panic.hint":
-    "Always-on output policy for panic-class triggers — independent of the armed mode. A sensor marked as silent panic suppresses acoustic outputs for its activations regardless of this policy.",
+    "Always-on output policy for panic-class triggers — independent of the armed mode. A sensor marked as silent panic only sends notifications, regardless of this policy.",
   "alarm.policies.section.prealarm": "Pre-alarm",
   "alarm.policies.section.rearm": "Post-trigger & auto re-arm",
   "alarm.policies.section.schedules": "Schedules",
@@ -4536,7 +4540,7 @@ const DE: Catalog = {
     "Spielt den Türgong auf Signalton-Ausgängen, wenn dieser Sensor bei unscharfer Zone aktiviert wird — nie während eines Begehungstests.",
   "alarm.flag.panic_silent": "Stiller Panik-Alarm",
   "alarm.flag.panic_silent.hint":
-    "Aktivierungen feuern die Panik-Richtlinie ohne akustische Ausgänge — nur Benachrichtigungen. Für Panik-Taster, die vor Ort lautlos bleiben müssen.",
+    "Eine Aktivierung sendet nur Benachrichtigungen: keine Sirene, kein Blitz, kein Alarmlicht. Solange die Sichtbarkeit von Bedrohungscode und stiller Panik nicht auf „full“ steht, zeigt das Panel sie nicht an. Der Sensor ist immer aktiv. Für Taster, deren Auslösung vor Ort niemand bemerken darf.",
   "alarm.flag.hold_time": "Haltezeit (s)",
   "alarm.flag.hold_time.hint":
     "Die Aktivierung muss so viele Sekunden anstehen, bevor sie zählt — filtert zappelige Bewegungsmelder und klappernde Türen. Wird der Sensor vorher wieder inaktiv, verfällt die Aktivierung. Gilt nie für Immer-aktiv-Sensoren (Gefahr/Panik).",
@@ -4609,9 +4613,9 @@ const DE: Catalog = {
     "Keine Variablen vom Typ Alarm auf dieser Zentrale.",
   "alarm.outputs.sysvar.load_failed":
     "Laden der Systemvariablen fehlgeschlagen",
-  "alarm.outputs.sysvar.allow_disarm": "Unscharf über Variable erlauben",
+  "alarm.outputs.sysvar.allow_disarm": "Unscharf und Moduswechsel über Variable erlauben",
   "alarm.outputs.sysvar.allow_disarm.hint":
-    "Aus (Standard): ein CCU-Schreibzugriff kann nur scharf schalten — nie unscharf. Nur aktivieren, wenn jedes CCU-Programm mit Schreibzugriff vertrauenswürdig ist.",
+    "Aus (Standard): Ein CCU-Schreibzugriff kann nur eine unscharfe Zone scharf schalten — weder unscharf schalten noch den scharfen Modus wechseln. CCU-Programme, die zwischen Modi umschalten, brauchen diese Option. Eine Variable kann keinen Code mitgeben: In einer Zone, die zum Unscharfschalten einen verlangt, bleibt beides abgelehnt. Nur aktivieren, wenn jedes CCU-Programm mit Schreibzugriff vertrauenswürdig ist.",
   "alarm.outputs.notification.note":
     "Sendet bei Alarm ein Benachrichtigungs-Ereignis an die gewählten Kanäle — ohne Gerät. Die Kanäle werden nach dem Hinzufügen auf der Karte konfiguriert.",
   "alarm.outputs.notify.mqtt": "MQTT-Ereignis",
@@ -4638,7 +4642,7 @@ const DE: Catalog = {
     "Ein Schalt- oder Dimmaktor als Alarm-Licht: an bei Auslösung, aus bei Stummschalten oder Unscharfschalten.",
   "alarm.output_class.chirp": "Signalton",
   "alarm.output_class.chirp.hint":
-    "Nur kurze Quittungstöne: Scharf-/Unscharf-Bestätigung, Countdown-Ticks und Türgong — nie der laute Alarm.",
+    "Nur kurze Quittungstöne: Scharf-/Unscharf-Bestätigung, Countdown-Ticks, Voralarm und Türgong — nie der laute Alarm.",
   "alarm.output_class.notification": "Benachrichtigung",
   "alarm.output_class.notification.hint":
     "Sendet bei Alarm ein gezieltes Benachrichtigungs-Ereignis (MQTT, WebSocket, Webhook) — einmalig beim Auslösen, wird durch Stummschalten nie abgebrochen. Jeder Kanal ist pro Ausgang schaltbar.",
@@ -4734,6 +4738,8 @@ const DE: Catalog = {
     "Verwaisten Vorfall übernommen",
   "alarm.journal_event.orphan_incident_closed":
     "Verwaisten Vorfall geschlossen",
+  "alarm.journal_event.output_config_unparseable":
+    "Konfiguration des Signalgebers nicht lesbar",
   "alarm.journal_event.output_fire_failed":
     "Signalgeber konnte nicht ausgelöst werden",
   "alarm.journal_event.output_stop_failed":
@@ -4789,6 +4795,8 @@ const DE: Catalog = {
     "Unscharfschalten per Systemvariable abgelehnt",
   "alarm.journal_event.sysvar_intent_ambiguous":
     "Mehrdeutiger Befehl per Systemvariable",
+  "alarm.journal_event.sysvar_mode_change_refused":
+    "Moduswechsel per Systemvariable abgelehnt",
   "alarm.journal_event.tamper_while_disarmed":
     "Sabotage im unscharfen Zustand",
   "alarm.journal_event.trigger_time_elapsed": "Alarmdauer abgelaufen",
@@ -4979,12 +4987,12 @@ const DE: Catalog = {
   "alarm.codes.validity.open": "Unbegrenzt",
   // Chirp tone labels (notes/concepts/alarm-concept.md §15 row 23). The driver
   // reads three tone labels: arm squawk, disarm squawk, and the tick
-  // tone (countdown ticks, entry warning, and the door chime).
+  // tone (countdown ticks, entry warning, pre-alarm, and the door chime).
   "alarm.outputs.chirp_arm_tone": "Quittungston Scharf",
   "alarm.outputs.chirp_disarm_tone": "Quittungston Unscharf",
   "alarm.outputs.chirp_tick_tone": "Tick- & Türgong-Ton",
   "alarm.outputs.chirp_tick_tone.hint":
-    "Für Countdown-Ticks, Eintrittswarnung und Türgong. Ein leerer Ton-Bezeichner überspringt diese Ton-Art auf diesem Ausgang.",
+    "Für Countdown-Ticks, Eintrittswarnung, den Beginn eines Voralarms und den Türgong. Ein leerer Ton-Bezeichner überspringt diese Ton-Art auf diesem Ausgang.",
   // PIN pad (notes/concepts/alarm-concept.md §12.1).
   "alarm.pinpad.arm_title": "Code zum Scharfschalten eingeben — {mode}",
   "alarm.pinpad.backspace": "Rücktaste",
@@ -5006,7 +5014,7 @@ const DE: Catalog = {
   "alarm.policies.code.require_disarm.default":
     "Automatisch (an, sobald Codes existieren)",
   "alarm.policies.code.require_disarm.hint":
-    "Automatisch verlangt einen Code, sobald für diese Zone ein aktiver Code existiert. Eine Zone ohne Codes verlangt nie einen — ein Aussperren ist damit ausgeschlossen.",
+    "Automatisch verlangt einen Code, sobald für diese Zone ein aktiver Code existiert. Eine Zone ohne Codes verlangt nie einen — ein Aussperren ist damit ausgeschlossen. Die Regel gilt auch für den Moduswechsel einer scharfen Zone. Home Assistant fragt dabei über MQTT nur dann nach einem Code, wenn auch das Scharfschalten einen verlangt; sonst zuerst unscharf schalten.",
   "alarm.policies.code.require_disarm.never": "Nie",
   "alarm.policies.code.require_silence": "Code zum Stummschalten erforderlich",
   "alarm.policies.code.require_silence.hint":
@@ -5051,7 +5059,7 @@ const DE: Catalog = {
     "Immer aktive Ausgangs-Richtlinie für Gefahren-Auslöser (Rauch, Wasser, Gas) — diese Sensoren feuern rund um die Uhr, unabhängig vom Scharf-Modus.",
   "alarm.policies.section.panic": "Panikausgänge",
   "alarm.policies.section.panic.hint":
-    "Immer aktive Ausgangs-Richtlinie für Panik-Auslöser — unabhängig vom Scharf-Modus. Ein als stiller Panik-Auslöser markierter Sensor unterdrückt akustische Ausgänge bei seinen Auslösungen unabhängig von dieser Richtlinie.",
+    "Immer aktive Ausgangs-Richtlinie für Panik-Auslöser — unabhängig vom Scharf-Modus. Ein als stiller Panik-Alarm markierter Sensor sendet unabhängig von dieser Richtlinie nur Benachrichtigungen.",
   "alarm.policies.section.prealarm": "Voralarm",
   "alarm.policies.section.rearm":
     "Nachlauf & automatisches Wiederscharfschalten",

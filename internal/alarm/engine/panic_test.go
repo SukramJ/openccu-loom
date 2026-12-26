@@ -37,21 +37,6 @@ func TestPanicTrigger_LoudByDefaultUsesTheAcousticPolicy(t *testing.T) {
 	})
 }
 
-func TestPanicTrigger_SilentSuppressesAcousticOutputs(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		h.seedStandardZone()
-		h.start()
-
-		if err := h.eng.PanicTrigger(h.ctx, "eg", true, "tester", "duress"); err != nil {
-			t.Fatalf("panic trigger: %v", err)
-		}
-		if fire := h.outputs.lastFire(t); !fire.Opts.Policy.Silent {
-			t.Fatalf("policy = %+v, want silent", fire.Opts.Policy)
-		}
-	})
-}
-
 func TestPanicTrigger_ConfiguredSilentPolicyCannotBeForcedLoud(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -93,7 +78,7 @@ func TestPanicTrigger_BeforeStartReturnsInvalidState(t *testing.T) {
 	})
 }
 
-func TestPanicTrigger_FromArmedResumesArmedAfterTheEpisode(t *testing.T) {
+func TestPanicTrigger_FromArmedStaysArmedUnderneath(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
 		h.seedStandardZone()
@@ -108,7 +93,15 @@ func TestPanicTrigger_FromArmedResumesArmedAfterTheEpisode(t *testing.T) {
 		h.advance(60 * time.Second) // full mode's configured trigger time
 		h.wantState("eg", hmenum.AlarmZoneStateArmed)
 		if got := h.mustSnapshot("eg").Mode; got != hmenum.AlarmModeFull {
-			t.Fatalf("mode after the panic episode = %s, want full (resumed)", got)
+			t.Fatalf("mode after the panic episode = %s, want full", got)
+		}
+		// The protection was never interrupted, so ending the panic
+		// publishes the return of the display and arms nothing.
+		if got := h.stateLog(); got[len(got)-1] != "triggered>armed/full" {
+			t.Errorf("state events = %v, want the last to return to armed", got)
+		}
+		if n := len(h.journal.entriesOfClass(hmenum.AlarmJournalClassArm)); n != 2 {
+			t.Errorf("%d arm rows, want the two of the arming: %v", n, h.journal.events())
 		}
 	})
 }

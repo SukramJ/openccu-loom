@@ -12,10 +12,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// TestChirp_ArmSquawkPlaysToneOnChirpOutputOnly covers S5 case 18:
-// an arm squawk plays the configured confirmation tone at low
-// priority, bounded to the fixed chirp duration, and only on
-// chirp-class outputs.
+// TestChirp_ArmSquawkPlaysToneOnChirpOutputOnly: an arm squawk plays the
+// configured confirmation tone at low priority, bounded to the fixed chirp
+// duration, and only on chirp-class outputs.
 func TestChirp_ArmSquawkPlaysToneOnChirpOutputOnly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -50,9 +49,8 @@ func TestChirp_ArmSquawkPlaysToneOnChirpOutputOnly(t *testing.T) {
 	})
 }
 
-// TestChirp_RateLimitDropsSecondEmissionWithinGap covers S5 case 19:
-// a second chirp on the same output within the minimum gap is
-// dropped.
+// TestChirp_RateLimitDropsSecondEmissionWithinGap: a second chirp on the
+// same output within the minimum gap is dropped.
 func TestChirp_RateLimitDropsSecondEmissionWithinGap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -72,10 +70,10 @@ func TestChirp_RateLimitDropsSecondEmissionWithinGap(t *testing.T) {
 	})
 }
 
-// TestChirp_CountdownTickPatternThinsAsRemainingShrinks covers S5
-// case 20: the countdown-tick pattern is due on multiples of ten
-// above ten seconds remaining, then on even seconds within the final
-// ten, and dropped otherwise.
+// TestChirp_CountdownTickPatternThinsAsRemainingShrinks: the
+// countdown-tick pattern is due on multiples of ten above ten seconds
+// remaining, then on even seconds within the final ten, and dropped
+// otherwise.
 func TestChirp_CountdownTickPatternThinsAsRemainingShrinks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -112,9 +110,9 @@ func TestChirp_CountdownTickPatternThinsAsRemainingShrinks(t *testing.T) {
 	})
 }
 
-// TestChirp_SuppressedWhileZoneActivationInFlight covers S5 case 21:
-// any chirp for an zone with a pending alarm activation is dropped —
-// chirp radio budget never competes with a stop.
+// TestChirp_SuppressedWhileZoneActivationInFlight: any chirp for an zone
+// with a pending alarm activation is dropped — chirp radio budget never
+// competes with a stop.
 func TestChirp_SuppressedWhileZoneActivationInFlight(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -134,9 +132,9 @@ func TestChirp_SuppressedWhileZoneActivationInFlight(t *testing.T) {
 	})
 }
 
-// TestChirp_MP3OutputPlaysSoundfileInsteadOfSiren covers S5 case 22:
-// a chirp output configured with a soundfile index plays the MP3
-// chirp instead of writing a siren tone.
+// TestChirp_MP3OutputPlaysSoundfileInsteadOfSiren: a chirp output
+// configured with a soundfile index plays the MP3 chirp instead of writing
+// a siren tone.
 func TestChirp_MP3OutputPlaysSoundfileInsteadOfSiren(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -163,4 +161,52 @@ func TestChirp_MP3OutputPlaysSoundfileInsteadOfSiren(t *testing.T) {
 			t.Fatalf("siren TurnOn calls = %d, want 0 (MP3 path must not also write the siren)", n)
 		}
 	})
+}
+
+// TestChirp_PreAlarmSoundsOnItsChirpOutputs starts a pre-alarm and expects
+// one tone on every chirp output that takes part in it: the resident has to
+// hear it before the sirens go off. It sounds right after a countdown tick
+// as well, and gives way to an alarm that is already sounding.
+func TestChirp_PreAlarmSoundsOnItsChirpOutputs(t *testing.T) {
+	tone := OutputConfig{ChirpTickTone: "EVENT"}
+	for _, tc := range []struct {
+		name   string
+		cfg    OutputConfig
+		opts   engine.FireOptions
+		before func(h *harness)
+		want   int
+	}{
+		{name: "sounds", cfg: tone, opts: engine.FireOptions{PreAlarm: true}, want: 1},
+		{name: "right after a countdown tick", cfg: tone, opts: engine.FireOptions{PreAlarm: true}, before: func(h *harness) {
+			_ = h.mgr.Chirp(h.ctx, "eg", engine.ChirpRequest{Kind: engine.ChirpEntryWarning, Remaining: 2 * time.Second})
+			h.advance(time.Second)
+		}, want: 2},
+		{name: "no tone set", cfg: OutputConfig{ChirpArmTone: "EVENT"}, opts: engine.FireOptions{PreAlarm: true}},
+		{name: "output of another mode", cfg: OutputConfig{ChirpTickTone: "EVENT", Modes: []hmenum.AlarmMode{hmenum.AlarmModePerimeter}}, opts: engine.FireOptions{PreAlarm: true}},
+		{name: "silent mode", cfg: tone, opts: engine.FireOptions{PreAlarm: true, Policy: engine.OutputPolicy{Silent: true}}},
+		{name: "silent panic", cfg: tone, opts: engine.FireOptions{PreAlarm: true, NotifyOnly: true}},
+		{name: "full alarm", cfg: tone, opts: engine.FireOptions{}},
+		{name: "another alarm sounding", cfg: tone, opts: engine.FireOptions{PreAlarm: true}, before: func(h *harness) {
+			h.seedOutputs(outputRow("siren", hmenum.AlarmOutputClassAcousticSiren, OutputConfig{DurationSeconds: 60}))
+			if err := h.mgr.FireCycle(h.ctx, "eg", newIncident(1, hmenum.AlarmModeFull), engine.FireOptions{}); err != nil {
+				t.Fatalf("FireCycle: %v", err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t)
+				h.seedOutputs(outputRow("chirp", hmenum.AlarmOutputClassChirp, tc.cfg))
+				if tc.before != nil {
+					tc.before(h)
+				}
+				if err := h.mgr.FireCycle(h.ctx, "eg", newIncident(2, hmenum.AlarmModeFull), tc.opts); err != nil {
+					t.Fatalf("FireCycle: %v", err)
+				}
+				if n := h.siren("chirp").turnOnCount(); n != tc.want {
+					t.Errorf("tones = %d, want %d", n, tc.want)
+				}
+			})
+		})
+	}
 }

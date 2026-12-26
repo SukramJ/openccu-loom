@@ -178,7 +178,8 @@ func alarmDisarmHandler(q AlarmPanelQuery) CommandHandler {
 		if err != nil {
 			return nil, err
 		}
-		if err := eng.DisarmWithCode(ctx, args.ZoneID, alarmActor(ctx), alarmSourceWS, args.Code); err != nil {
+		login, _ := auth.IdentityFrom(ctx)
+		if err := eng.DisarmByOperator(ctx, args.ZoneID, alarmActor(ctx), alarmSourceWS, args.Code, login.Scheme.Personal()); err != nil {
 			return nil, alarmEngineError(err)
 		}
 		return map[string]any{"disarmed": true, "zone_id": args.ZoneID}, nil

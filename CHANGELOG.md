@@ -11,6 +11,61 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **go-fabric v0.47.0 → v0.48.0.** A controller's write of an access
   control entry whose fabric index is no number is refused; the index was
   replaced before. The schema snapshot and the store schema are unchanged.
+- **A silent panic only notifies, and by default the panel does not show it**
+  (ADR 0099). It switches on no siren, no flash and no alarm light, also
+  after a restart. Unless `alarm.duress_visibility` is `full`, the zone state,
+  the journal, the incident list and the retained MQTT topics do not change.
+  **Home Assistant automations that wait for `triggered` no longer run for a
+  silent panic.** Use the Security event entity (`event_type: triggered`,
+  `class: panic`) or the webhook (`alarm_panel.triggered`); at `hidden` only
+  the webhook reports. The raw MQTT topic of the panic button still shows the
+  press.
+- **A hidden silent panic is ended by a personal login or by an enrolled
+  keypad slot or remote key only.** The Config UI ends it, also through Home
+  Assistant ingress. A disarm with an API token, which is what the alarm panel
+  of the Homematic(IP) Local integration and `hmcli` with a token use, and a
+  PIN sent over MQTT disarm the zone but do not end the panic; it then runs
+  until the alarm duration is over. A duress code never ends it.
+- **An intrusion and a hazard or panic alarm are separate alarms.** Each has
+  its own incident, trigger event and notification. The zone stays armed
+  during a smoke alarm, so opening a window then is an intrusion: disarm
+  first. The incident id of a zone can change while it is `triggered`, and no
+  countdown is broadcast while an alarm is shown.
+- **The Security class `panic`, `security/severity` and `security/alarm`
+  follow the panic alarm** instead of the button: they are active as long as
+  the alarm runs. A panic key without a sensor activates the class too.
+- **Security reports one alarm once.** A panic or smoke alarm no longer
+  arrives as an intrusion as well.
+- **A duress mark on a keypad slot or remote key is refused** (422). A stored
+  one now disarms and reports a duress each time; save the binding again
+  without the mark if you do not want that.
+- **A hold time for a button sensor is refused**, and a stored one is ignored
+  with a warning in the log.
+- A silent panic sensor is always *Always on*, also when it was stored without
+  it.
+- Webhook deliveries and MQTT reports that fail are logged without the name of
+  the event; the debug log has it.
+- **Going back to an earlier version** while a hazard or panic alarm runs
+  closes that alarm, and its incident list shows silent panics that were
+  hidden.
+- **A CCU system variable no longer changes the mode of an armed zone.** It
+  could switch from full to perimeter and so take protection away without the
+  option for disarming. **CCU programs that switch modes while a zone is armed
+  now need that option**, called *Allow disarm and mode change via variable* on
+  the sysvar-mirror output. Arming a disarmed zone works as before. Writing the
+  mode that is already running no longer starts the exit delay again.
+- **Changing the mode of an armed zone needs the code of a disarm.** Whoever
+  has no login of their own (MQTT, a CCU system variable, the MCP server) could
+  switch from full to perimeter without a code and so turn the interior
+  protection off. The rule is the one for disarming, *Automatic* included, on
+  top of the one for arming, and the code needs both permissions. **Home
+  Assistant does not ask for a code for this over MQTT** unless *Require code
+  to arm* is on: the change is refused and journaled, and the zone stays as it
+  is. Disarm first, or switch that option on. Arming a disarmed zone, a login,
+  an API token, a keypad slot, a remote key and the arm schedule are not
+  affected.
+- REST API 21.17.0: the descriptions name the behaviour above, no schema
+  changes.
 - **Client pairing: tighter limits.** An address has at most three requests
   pending at a time, besides the five in all. The hourly budget and the
   pending limit count an IPv6 /64 as one address. A client has to reveal its
@@ -35,6 +90,57 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An intrusion during a smoke, water or panic alarm raises an alarm.** The
+  alarm replaced a running exit or entry delay, and the intrusion was only
+  written to the journal.
+- **A button works as a panic sensor more than once.** After the first press
+  it did not trigger again and blocked arming until the daemon was restarted.
+- When one of two alarms ends, the outputs the other one needs stay on.
+- A restart during an alarm restores both alarms and keeps the zone armed. A
+  silent panic no longer becomes loud after a restart.
+- A panic key pressed during a running alarm sends an event and a
+  notification.
+- Losing the CCU during a hazard alarm raises the alarm configured for it,
+  and the automatic re-arm waits for the end of a hazard alarm instead of
+  being dropped.
+- With the alarm engine switched off, every press of a panic button is
+  reported, and a silent panic at `hidden` reaches the webhook.
+- **A panic is reported when the alarm service failed to start**, and one
+  unreadable output no longer keeps it from starting. That output is skipped
+  and shows in the log, the journal and the health.
+- An entry delay that runs out while the daemon is down is reported by
+  Security after the restart, not only by the alarm panel.
+- An alarm light no longer goes off when a second alarm starts shortly
+  after the first one ended.
+- The sources of `security/alarm` and the active classes come in a fixed
+  order, the most severe class first.
+- **A sensor whose stored configuration cannot be read shows as a fault.** It
+  does not protect. The journal said so, but the alarm health did not. The log
+  claimed that a default rule applied.
+- **A zone whose stored configuration cannot be read shows as a fault.** After
+  a restart it was missing without a health report. A siren still on in it
+  could stay on and could not be silenced, and repairing the configuration
+  brought the zone back disarmed. Now the health names the zone, the siren
+  stops (also a smoke detector whose state is not known yet), and the repaired
+  zone resumes the state it was in. A running zone kept its protection before
+  as well, but its panel lost the modes and the code requirement, and its
+  schedules stopped. Security shows an alarm that resumes
+  with the repair and does not report it again. A duress code entered to
+  disarm or silence a zone that is left out is reported on the hidden way.
+- **Home Assistant can arm a zone over MQTT that has a code.** Without an
+  entered code it sent the text `None`, which counted as a wrong code: the arm
+  was refused, and repeated tries locked MQTT out of disarming.
+- The alarm health no longer shows healthy when an output fails while the
+  recovery of another fault is being reported.
+- **A pre-alarm sounds on the chirp outputs.** It stayed quiet, although the
+  guide and the settings promise a tone. It uses the tick tone, once, and not
+  in a silent mode; an output without a tick tone stays quiet.
+- **A refused arm keeps the automatic re-arm.** Trying to arm with an open
+  window dropped it without a word, and the zone stayed disarmed.
+- A disarmed zone no longer shows as ready to arm while the CCU of its sensors
+  is not connected.
+- A damaged code hash in the database no longer stops the daemon when a code
+  is entered. It never matches, and the log names the code.
 - **Turning a siren off over MQTT turns it off.** Home Assistant's MQTT siren
   sends `{"state":"off"}`, which was not read as "off": an HmIP-ASIR sounded
   the last tone again and an HmIP-MP3P began to play. Both now stop, and a
@@ -119,7 +225,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   days** and that a negative number keeps the entries forever.
 - **An event the webhook endpoint refuses is reported.** An answer other
   than success, for example 401 or 404, ended the delivery without a trace.
-  It now counts as failed and the log names the event and the status. Only a
+  It now counts as failed and the log names the status. Only a
   network error or a 5xx answer is tried again, as before.
 - **Starting or stopping an RPC recording or a diagnostics capture honours a
   body sent without a length.** Such a body was ignored, so a recording meant

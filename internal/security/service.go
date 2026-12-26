@@ -72,18 +72,39 @@ type Deps struct {
 	// alarm engine is disabled; the domain then runs without the
 	// intrusion and zone halves rather than not at all.
 	AlarmBus *events.Bus
-	Logger   *slog.Logger
-	Catalogs *i18n.Catalogs
+	// AlarmStatus tells how the alarm service on AlarmBus is doing. Nil
+	// means that a bus stands for a running, healthy engine.
+	AlarmStatus AlarmStatus
+	// CovertAlarmBus carries the alarm events of hidden incidents, a
+	// silent panic kept off the ordinary surfaces. Without an alarm engine
+	// this domain is the one that sends on it; see reportCovertSource.
+	CovertAlarmBus *events.Bus
+	// OpenIncidents hands over every incident that is open in the alarm
+	// engine right now, each as a trigger event, and whether the engine
+	// resumed it from before the restart or it began since. The bus tells
+	// only what begins and ends while somebody listens, and the engine
+	// starts before this domain. No event may reach the bus while it runs,
+	// or the end of an incident could overtake its hand-over. Nil like
+	// AlarmBus.
+	OpenIncidents func(take func(e hmevent.AlarmTriggeredEvent, resumed bool))
+	Logger        *slog.Logger
+	Catalogs      *i18n.Catalogs
 }
 
 // Service is the daemon-level Security & Safety component.
 type Service struct {
-	settings Settings
-	reg      *central.Registry
-	stores   *Stores
-	alarmBus *events.Bus
-	log      *slog.Logger
-	render   *renderer
+	settings    Settings
+	reg         *central.Registry
+	stores      *Stores
+	alarmBus    *events.Bus
+	alarmStatus AlarmStatus
+	// covertAlarmBus is the source of the reports about hidden incidents,
+	// or, without an alarm engine, where this domain sends them; see
+	// covert.go.
+	covertAlarmBus *events.Bus
+	openIncidents  func(take func(e hmevent.AlarmTriggeredEvent, resumed bool))
+	log            *slog.Logger
+	render         *renderer
 
 	// bus carries the domain's own events. It is separate from the
 	// alarm bus so a consumer can subscribe to one without the other.
@@ -122,18 +143,41 @@ func New(deps Deps) (*Service, error) {
 		vis = hmenum.DuressVisibilityNotifyOnly
 	}
 	deps.Settings.DuressVisibility = vis
+	agg := newAggregate()
+	agg.withholdCovert = !vis.AllowsRetained()
 	return &Service{
 		settings:        deps.Settings,
 		reg:             deps.Registry,
 		stores:          deps.Stores,
 		alarmBus:        deps.AlarmBus,
+		alarmStatus:     deps.AlarmStatus,
+		covertAlarmBus:  deps.CovertAlarmBus,
+		openIncidents:   deps.OpenIncidents,
 		log:             log,
 		render:          newRenderer(deps.Catalogs, deps.Settings.Locale, deps.Settings.PublicURL),
 		bus:             events.NewBus(),
-		agg:             newAggregate(),
+		agg:             agg,
 		centralUnsubs:   map[string][]func(){},
 		activationWarns: activationWarnLog{warned: map[string]bool{}},
 	}, nil
+}
+
+// AlarmStatus is what this domain asks the alarm service about itself. It is
+// asked per event and with the domain's lock held, so neither may block.
+type AlarmStatus interface {
+	// Running reports whether the engine is up. A service that failed to
+	// start keeps its bus and raises nothing on it, so this domain has to
+	// report what it otherwise leaves to the engine.
+	Running() bool
+	// Healthy returns the last health the service announced. It starts
+	// before this domain, so what it announced until then was not heard.
+	Healthy() bool
+}
+
+// engineRuns reports whether an alarm engine answers for the sources this
+// domain leaves to it.
+func (s *Service) engineRuns() bool {
+	return s.alarmBus != nil && (s.alarmStatus == nil || s.alarmStatus.Running())
 }
 
 // Name implements the north-bridge service lifecycle.
@@ -363,8 +407,10 @@ func (s *Service) loadFaults(ctx context.Context, centralName string) error {
 // publishState announces a folded severity change.
 func (s *Service) publishState(snap security.Snapshot) {
 	var active []hmenum.SecurityClass
-	for c, st := range snap.Classes {
-		if st.Active {
+	// In the order the classes are declared, so two announcements of the
+	// same state carry the same list.
+	for _, c := range hmenum.SecurityClasses() {
+		if snap.Classes[c].Active {
 			active = append(active, c)
 		}
 	}

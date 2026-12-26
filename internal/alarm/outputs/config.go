@@ -55,14 +55,16 @@ type OutputConfig struct {
 	// DefaultOpticalSeconds. Clamped to MaxOpticalSeconds.
 	OpticalSeconds int `json:"optical_duration_s,omitempty"`
 	// AcousticTone / OpticalPattern are device value-list labels; an
-	// empty tone lets the device play its default alarm tone.
+	// empty tone writes the selection the device was last observed with,
+	// or its declared default when none was observed.
 	AcousticTone   string `json:"acoustic_tone,omitempty"`
 	OpticalPattern string `json:"optical_pattern,omitempty"`
 	// Level is the dimmer level for actuator-backed outputs (0..1);
 	// nil selects the device's last level.
 	Level *float64 `json:"level,omitempty"`
 	// Chirp tone labels per kind (ASIR confirmation-tone value-list
-	// labels). Empty labels skip that kind on this output.
+	// labels). Empty labels skip that kind on this output. The tick tone
+	// also announces a pre-alarm and serves as the door chime.
 	ChirpArmTone    string `json:"chirp_arm_tone,omitempty"`
 	ChirpDisarmTone string `json:"chirp_disarm_tone,omitempty"`
 	ChirpTickTone   string `json:"chirp_tick_tone,omitempty"`
@@ -72,10 +74,11 @@ type OutputConfig struct {
 	// SysvarName is the CCU system variable a sysvar-mirror output
 	// maintains.
 	SysvarName string `json:"sysvar_name,omitempty"`
-	// SysvarAllowDisarm lets an operator disarm the zone by writing the
-	// mirrored variable; SysvarExisting marks a pre-existing
-	// operator-owned ALARM (bool) variable the mirror must never create
-	// or retype. Both are read by the sysvar mirror in package alarm.
+	// SysvarAllowDisarm lets an operator disarm the zone, or change the
+	// mode it is armed in, by writing the mirrored variable; SysvarExisting
+	// marks a pre-existing operator-owned ALARM (bool) variable the mirror
+	// must never create or retype. Both are read by the sysvar mirror in
+	// package alarm.
 	SysvarAllowDisarm bool `json:"sysvar_allow_disarm,omitempty"`
 	SysvarExisting    bool `json:"sysvar_existing,omitempty"`
 	// NotifyMQTT / NotifyWebhook select the delivery planes of a

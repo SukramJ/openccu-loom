@@ -44,7 +44,7 @@ the re-runnable Setup wizard. Security & Safety is reachable at
 | **Arm mode** | A named protection level of a zone: `perimeter` (shell only — doors and windows), `full` (everything, including motion), plus optional `night`, `vacation` and `custom`. Each mode selects a sensor subset and its own delays and output behaviour. |
 | **Sensor** | A trigger source bound to a device data point — a window contact, a motion detector, a smoke detector, a panic button. Each sensor carries a mode assignment and behaviour flags. |
 | **Output** | An alarm consequence: a siren, an alarm light, a chirp tone, a notification event, or a CCU system variable mirror. |
-| **Incident** | One trigger episode: cause, timestamps, which outputs fired, whether it was silenced. Silence and acknowledge act on the incident. |
+| **Incident** | One trigger episode: cause, timestamps, which outputs fired, whether it was silenced. An intrusion and a hazard or panic alarm are separate incidents, even when they run at the same time. |
 | **Journal** | The persistent log of everything the alarm engine does or observes. |
 
 A typical flow: you arm a zone into a mode → the exit delay counts down
@@ -105,13 +105,21 @@ One card per zone:
 - **When triggered** the card switches to a red surface with two large
   actions and one small one:
   - **Silence** — stops all sounding outputs *now* and cancels every
-    remaining re-fire of this incident. The zone stays in triggered
+    remaining re-fire of the alarms shown. The zone stays in triggered
     state; notifications still go out. A genuinely new incident may
     sound again.
   - **Disarm** — ends the alarm and returns the zone to disarmed
     (implies silence). Shows the PIN pad if a code is required.
   - **Acknowledge** — marks the incident as seen in the journal. No
     state effect.
+- **Two alarms at once**: a smoke, water or panic alarm does not suspend
+  the intrusion protection. Exit and entry delays go on under it, and an
+  intrusion in that time raises its own alarm with its own journal entries
+  and notifications. The card shows the intrusion first. Silence and
+  Disarm act on both alarms; when one ends by itself, only the outputs the
+  other does not need are switched off. While a smoke alarm sounds in an
+  armed zone, opening a window is therefore an intrusion: disarm the zone
+  first.
 - **Silence all** appears in the toolbar while any zone is triggered.
 - The **health badge** in the toolbar summarizes alarm health (sirens
   reachable, pending faults). Details appear in the journal.
@@ -140,14 +148,14 @@ zero.
 | **Exit delay** | The sensor may be active while you leave: activations during the exit delay are ignored. Without it they trigger instantly. |
 | **Entry delay** | An activation starts the pending countdown instead of triggering instantly — your time to disarm after entering. A valid disarm during the countdown produces **no** alarm. |
 | **Entry delay override (s)** | Replaces the mode's entry delay for this sensor — e.g. 60 s for the garage door while the front door keeps 15 s. |
-| **Always on** | Fires around the clock, independent of the armed state — for hazard sensors (smoke, water, gas) and panic buttons. Outputs follow the hazard/panic policies from the Policies tab, and incidents obey the same silence and bounding rules. |
+| **Always on** | Fires around the clock, independent of the armed state — for hazard sensors (smoke, water, gas) and panic buttons. Outputs follow the hazard/panic policies from the Policies tab, and incidents obey the same silence and bounding rules. A button works as a panic sensor: every press triggers, and holding it down counts as one press. |
 | **Allow open after arming** | The sensor may stay open (e.g. a tilted window) through arming; only a fresh activation after it cleared triggers. |
 | **Arm after closing** | Closing the sensor during the exit delay completes arming early, after a short settle time. |
 | **Auto-bypass** | If the sensor would block arming, it is bypassed automatically until the next disarm instead of failing the arm. |
 | **Trigger when unavailable** | Treats the sensor becoming unreachable while armed as an activation; off raises only a warning. |
 | **Door chime while disarmed** | Plays the door-chime tone on chirp outputs when the sensor activates while the zone is disarmed. |
-| **Silent panic (duress)** | Panic sensors only: activations fire the panic policy with all acoustic outputs suppressed — notifications only. |
-| **Hold time (s)** | The activation must persist this long before it counts — filters twitchy motion sensors and doors rattling in wind. A cleared activation is discarded. Never applied to always-on sensors. |
+| **Silent panic (duress)** | Panic sensors only: an activation sends notifications and nothing else — no siren, no flash, no alarm light. It is always *Always on*, whatever was stored. By default the panel does not show it; see [Duress and silent panic](#duress-and-silent-panic). |
+| **Hold time (s)** | The activation must persist this long before it counts — filters twitchy motion sensors and doors rattling in wind. A cleared activation is discarded. Never applied to always-on sensors. Not available for buttons: a press has no duration, so saving a hold time for one is refused. |
 | **Cross-zoning group** | Sensors sharing a group name only trigger when a second member activates within 60 seconds; a lone activation is journaled but does not sound the alarm. Kills single-PIR false alarms. |
 
 ### Sensor health and readiness
@@ -169,7 +177,7 @@ not the device type — decides which safety rules apply.
 | **Smoke-detector sounder** | Enrolled smoke detectors double as intrusion sounders | Costs detector battery, usually sounds the whole smoke-detector group, no live test fire. Best assigned to full protection only. |
 | **Optical siren** | The optical channel of a siren | Signals without noise; may run longer than the acoustic cap. |
 | **Alarm light** | Any switch/dimmer actuator | On at trigger, off at silence or disarm. |
-| **Chirp** | Short confirmation tones | Arm/disarm squawks, countdown ticks, door chime — never the loud alarm. |
+| **Chirp** | Short confirmation tones | Arm/disarm squawks, countdown ticks, pre-alarm, door chime — never the loud alarm. |
 | **Notification** | MQTT / WebSocket / webhook event | One-shot at fire time, for every mode it's enrolled in — including silent policies; never cancelled by silence. Toggle the MQTT and webhook delivery planes independently per output (both on by default). Push delivery to a phone is your notification tooling's job — Loom guarantees the event. |
 | **Sysvar mirror** | A CCU system variable mirroring the alarm state | Two variable targets: a managed value-list variable Loom creates and keeps in sync, or an existing ALARM-type variable you already own — Loom then only writes `true`/`false` to it and never changes its type or creates it. |
 
@@ -191,12 +199,15 @@ activations hard-capped at 600 s), an *Outdoor* marker (so policies can
 exclude outdoor sirens), and *Shared with CCU programs* (Loom then never
 auto-stops that output while the zone is disarmed). Chirp outputs carry
 three tone labels — arm squawk, disarm squawk, and the tick tone used
-for countdown ticks, entry warnings and the door chime; an empty label
-skips that chirp kind on the output. Notification outputs instead carry
+for countdown ticks, entry warnings, the start of a pre-alarm and the
+door chime; an empty label skips that chirp kind on the output. Notification outputs instead carry
 the *Notify via MQTT* / *Notify via webhook* toggles; sysvar-mirror
 outputs carry the variable name and, for the managed variant only,
-*Allow disarm* (the existing-variable target never accepts inbound
-intents, so the toggle does not apply to it).
+*Allow disarm and mode change* (the existing-variable target never
+accepts inbound intents, so the toggle does not apply to it). While it is
+off, a CCU write can arm a disarmed zone in any mode, but neither disarm a
+zone nor change its mode while it is armed, counts down a delay or is
+triggered; a refused write is journaled and the variable is set back.
 
 **Test fire**: every output (except smoke sounders) offers a short,
 bounded live test from its card — with an optical-only option for the
@@ -210,19 +221,33 @@ Save writes the whole set.
 ### Codes
 
 When a code must be entered. These switches apply to anonymous surfaces
-only (MQTT, keypad, remote key) — logged-in operator sessions and
-host-local `hmcli` always pass, which is the documented break-glass
-path.
+only (MQTT, a CCU system variable, the MCP server) — logged-in operator
+sessions, API tokens and host-local `hmcli` always pass, which is the
+documented break-glass path, and so do an enrolled keypad slot and remote
+key.
 
 - **Require code to arm** — off by default; arming is the safe
   direction.
 - **Require code to disarm** — *Automatic* (default) requires a code as
   soon as the zone has an enabled code; a zone without codes never
   demands one, so you cannot lock yourself out. *Always* / *Never*
-  override in either direction.
+  override in either direction. The rule also holds for **changing the mode
+  of a zone that is not disarmed**, for example from full to perimeter,
+  because that can take protection away; the code then needs the arm and the
+  disarm permission. Arming a disarmed zone and the arm schedules do not need
+  it.
 - **Require code to silence** — per source (MQTT / keypad / remote
   key), off by default: silencing a siren must never be gated harder
   than necessary.
+
+Over MQTT, Home Assistant asks for a code when arming only if *Require code
+to arm* is on. If it is off, a change of mode there is sent without a code
+and refused: the zone and its panel stay in the mode they were in, and the
+journal shows *Code required*. Either disarm first and arm again in the other
+mode, or switch *Require code to arm* on. The master panel never sends a code,
+so it cannot change the mode of such a zone either. A CCU system variable
+cannot carry a code at all: the write is refused and set back even if the
+variable is allowed to disarm.
 
 ### Hazard outputs / Panic outputs
 
@@ -236,16 +261,16 @@ armed mode:
 - **Enroll smoke-detector sounders** — additionally sounds the smoke
   detectors; use deliberately (battery, group fan-out).
 
-A sensor marked as *silent panic* (duress panic) suppresses acoustic
-outputs for its activations regardless of this policy — notifications
-only.
+A sensor marked as *silent panic* sends notifications only, regardless of
+this policy: no siren, no optical signal and no alarm light.
 
 ### Pre-alarm
 
 Per mode: a quiet pre-alarm phase before full escalation. For the
 configured number of seconds only chirp, notification and light outputs
-fire; then the full output policy escalates. Silencing during the
-pre-alarm cancels the escalation. `0` disables it.
+fire; then the full output policy escalates. Chirp outputs sound once, at
+the start, with their tick tone; in a silent mode they stay quiet.
+Silencing during the pre-alarm cancels the escalation. `0` disables it.
 
 ### Post-trigger & auto re-arm
 
@@ -256,7 +281,8 @@ matter what. *When the trigger phase ends* decides what happens next:
   mode.
 - **Disarm** — the zone disarms. With *Auto re-arm after (s)* it
   re-arms into the pre-incident mode after that many quiet seconds; any
-  sensor activity restarts the countdown.
+  sensor activity restarts the countdown. Arming by hand replaces the
+  automatic re-arm, unless the arm is refused.
 
 ### Schedules
 
@@ -282,7 +308,10 @@ salted hashes and never shown again.
 - **Duress code**: disarms exactly like a normal code but silently
   raises a duress event to the notification targets. Nothing appears in
   the visible journal until the incident is resolved. Never hand out a
-  duress code casually.
+  duress code casually. Only a PIN can be a duress code; for a keypad slot
+  or a remote key the setting is refused. A binding stored with it by an
+  earlier version still disarms and reports a duress each time; save it
+  again without the mark if you do not want that.
 
 **Binding a remote key**: the editor lists every physical remote/
 wall-button key channel that can drive a code — short- and long-press
@@ -362,13 +391,17 @@ acute danger; `tamper`, `battery` and `technical` are fault classes —
 a degradation of the installation. `intrusion` and `panic` are
 projections of the alarm engine's own incidents and stay empty if no
 alarm system is configured; the others work off the device fleet
-directly.
+directly. `panic` is active as long as the panic alarm runs, not as long
+as the button is pressed. If the alarm engine is switched off, a panic
+sensor that is still enrolled is reported from its data point instead.
 
 A class with no classified source in the fleet is **not published at
 all** — not shown, not permanently off. There is no producer for
 `gas` in the Homematic device family today, for example, so no `gas`
 entity exists anywhere until a source is classified into it (including
-by an operator override, see below). A class that appeared once and
+by an operator override, see below). `panic` is the exception: a panic key
+on a remote or the MQTT command `TRIGGER` has no source, so the class
+appears with the first such panic and stays until the daemon restarts. A class that appeared once and
 then lost its last source is retracted the same way.
 
 ### The Sources page
@@ -436,7 +469,14 @@ Security & Safety device card publishes:
 - A **problem** flag (`binary_sensor`) — a fault-class condition is
   open on a relevant device.
 - An **engine health** flag — the alarm engine reports itself
-  unhealthy (an unreachable siren, a failed stop verification).
+  unhealthy (an unreachable siren, a failed stop verification, a zone,
+  sensor or output whose stored configuration cannot be read). A running
+  zone goes on protecting with the configuration it had, and you can still
+  disarm and silence it on its panel. A restart leaves it out: it then
+  protects nothing until you repair its configuration. It comes back in the
+  state it was in — armed, if it was armed. A siren that still sounds in
+  such a zone stops after its configured time, and you can silence it
+  without a code.
 - Two **event entities** — one for alarms, one for faults — the
   automation primitive: they fire on every occurrence, including a
   second identical one, which a plain state sensor would not.
@@ -468,9 +508,86 @@ see it. How far the report is allowed to travel is the
 - **`full`** — treated like any other alarm: reaches the retained
   sensor, the SPA and REST/WS as well.
 
+The setting decides about the next silent panic, not about one that is
+already running.
+
 Choose `hidden` only where you have a working webhook receiver and
 have deliberately decided that Home Assistant itself must never show
 the trigger.
+
+#### What stays quiet below `full`
+
+A silent panic sensor that fires changes nothing on the alarm and the
+Security & Safety pages, over REST and WebSocket, or in the retained MQTT
+topics of these two domains. The zone keeps its state, the panel can be
+armed and disarmed as before, the journal and the incident list have no
+entry, and the Sources page lists the sensor as inactive. An administrator
+can read the hidden journal rows over REST with
+`GET /api/v1/alarm/journal?include_hidden=true`.
+
+**The button itself stays visible.** The data point of the panic sensor is
+an ordinary device value. Its raw MQTT topic, its Home Assistant entity and
+its value in the device view report the press as for every other button.
+Anyone who can read them can see that it was pressed. If that is a
+concern, keep the sensor's device off the dashboards on site and restrict
+who can read the MQTT broker.
+
+#### Home Assistant automations
+
+An automation that waits for the `alarm_control_panel` entity to become
+`triggered` **does not run for a silent panic below `full`**. The same goes
+for automations on `binary_sensor` *alarm*, the *panic* class tile, the
+last-alarm sensor or the zone's alarm event topic. Use one of these
+instead:
+
+- **Security event entity** (MQTT, level `notify_only` and `full`): trigger
+  on a change of the *Security event* entity and check the attributes
+  `event_type: triggered` and `class: panic`. Subject and message are
+  attributes too. The message is not retained: if Home Assistant is not
+  connected at that moment, it does not get the report later.
+- **Webhook** (every level): `alarm_panel.triggered` with the cause `panic`.
+  It is the only way at `hidden`.
+
+The Homematic(IP) Local integration reads the REST and WebSocket surface,
+which carries a silent panic at `full` only. Below that, the MQTT event or
+the webhook is needed next to it.
+
+At `full` the panel entity does become `triggered`. The daemon's own sirens,
+optical signals and alarm lights stay off at every level.
+
+#### Who ends a silent panic
+
+A silent panic that is hidden runs until the alarm duration of the zone's
+current mode is over (180 seconds by default, 600 at most). It ends earlier
+only when somebody disarms the zone who is
+
+- logged in personally: with a user name and password, with single sign-on,
+  or through Home Assistant ingress. This is the normal case in the Config
+  UI; or
+- using a keypad slot or remote key enrolled on the Codes tab,
+
+and does not use a duress code.
+
+**An API token does not count as a personal login.** It is stored in a
+program or a wall panel and works for everybody who can operate it. These
+disarm the zone, but do **not** end the panic, with or without a PIN:
+
+- the alarm panel of the Homematic(IP) Local integration for Home Assistant,
+- `hmcli` and scripts with a token (`hmcli` with a user name and password
+  does end it),
+- the Config UI opened through the OpenCCU-Loom remote add-on, if that uses
+  a token from its options or from a pairing instead of your own login,
+- a PIN sent over MQTT, for example from the Home Assistant panel of the
+  MQTT discovery.
+
+The reason is the same for all of them: whoever the panic is about could
+force somebody to disarm there. The answer and the panel are the ones of a
+zone without a panic, so nobody on site gets a hint. *Silence* does not end
+the panic either. With the login switched off the daemon cannot tell who
+disarms, and only a keypad slot or remote key ends it.
+
+At `full` a silent panic is an ordinary alarm on the panel, and every valid
+disarm ends it.
 
 ### What to expect elsewhere
 

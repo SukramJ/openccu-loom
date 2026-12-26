@@ -125,6 +125,55 @@ func TestPutAlarmZoneSensors_EmptyBody_ClearsAllSensors(t *testing.T) {
 	}
 }
 
+// TestPutAlarmZoneSensors_ButtonAndSilentPanicRules saves one sensor per
+// case. A hold time on a button press is refused, because the press would
+// never outlast it; a silent panic sensor is stored always-on, because the
+// silent flag does nothing without it.
+func TestPutAlarmZoneSensors_ButtonAndSilentPanicRules(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, typ, parameter, config string
+		status                       int
+		alwaysOn                     bool
+	}{
+		{"hold time on a press", "door", "PRESS_SHORT", `{"hold_time":3}`, http.StatusUnprocessableEntity, false},
+		{"hold time on a state", "door", "STATE", `{"hold_time":3}`, http.StatusNoContent, false},
+		{"silent panic", "panic", "PRESS_SHORT", `{"panic_silent":true}`, http.StatusNoContent, true},
+		{"loud panic", "panic", "PRESS_SHORT", `{}`, http.StatusNoContent, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fx := newAlarmPanelFixture(t)
+			fx.seedZone("eg", "Erdgeschoss", fullModeZoneConfig(0, 0, 60))
+			body := []hmapi.AlarmSensor{{
+				ID: "s1", Central: alarmFixtureCentral, InterfaceID: "HmIP-RF", ChannelAddress: "s1:1",
+				Parameter: tc.parameter, Type: tc.typ, Name: "S1", Config: json.RawMessage(tc.config),
+			}}
+			req := httptest.NewRequest(http.MethodPut, "/api/v1/alarm/zones/eg/sensors", jsonRequestBody(t, body))
+			req = withChiParam(req, "id", "eg")
+			w := httptest.NewRecorder()
+			PutAlarmZoneSensors(fx, nil).ServeHTTP(w, req)
+			if w.Code != tc.status {
+				t.Fatalf("status = %d, want %d, body=%s", w.Code, tc.status, w.Body.String())
+			}
+			rows, err := fx.stores.Sensors.ListByZone(context.Background(), "eg")
+			if err != nil {
+				t.Fatalf("list sensors: %v", err)
+			}
+			if tc.status != http.StatusNoContent {
+				if len(rows) != 0 {
+					t.Fatalf("a refused sensor was stored: %+v", rows)
+				}
+				return
+			}
+			cfg, err := engine.ParseSensorConfig(rows[0].ConfigJSON)
+			if err != nil || cfg.AlwaysOn != tc.alwaysOn {
+				t.Errorf("stored config = %+v, %v; want always_on %v", cfg, err, tc.alwaysOn)
+			}
+		})
+	}
+}
+
 // --- ListAlarmZoneOutputs / PutAlarmZoneOutputs ---
 
 func TestListAlarmZoneOutputs_UnknownZone_Returns404(t *testing.T) {

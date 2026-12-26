@@ -41,3 +41,24 @@ func TestHazardSensorsRequireAlwaysOn(t *testing.T) {
 		t.Error("a motion sensor without always_on is the normal shape")
 	}
 }
+
+// TestSilentPanicRequiresAlwaysOn pins that the silent flag brings the
+// always-on requirement with it: the engine reads the flag on that path
+// alone, so the sensor would otherwise raise a loud alarm or none.
+func TestSilentPanicRequiresAlwaysOn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		typ  hmenum.AlarmSensorType
+		cfg  engine.SensorConfig
+		want bool
+	}{
+		{hmenum.AlarmSensorTypePanic, engine.SensorConfig{PanicSilent: true}, true},
+		{hmenum.AlarmSensorTypePanic, engine.SensorConfig{PanicSilent: true, AlwaysOn: true}, false},
+		{hmenum.AlarmSensorTypePanic, engine.SensorConfig{}, false},
+		{hmenum.AlarmSensorTypeDoor, engine.SensorConfig{PanicSilent: true}, false},
+	} {
+		if got := engine.AlwaysOnViolated(tc.typ, tc.cfg); got != tc.want {
+			t.Errorf("AlwaysOnViolated(%s, %+v) = %v, want %v", tc.typ, tc.cfg, got, tc.want)
+		}
+	}
+}

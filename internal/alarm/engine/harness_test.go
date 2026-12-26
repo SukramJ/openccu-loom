@@ -7,6 +7,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -95,10 +97,12 @@ type fireCall struct {
 	Opts     engine.FireOptions
 }
 
-// stopCall records one OutputPort.StopAll invocation.
+// stopCall records one OutputPort.StopAll or StopIncident invocation.
 type stopCall struct {
 	ZoneID     string
 	IncidentID int64
+	// All tells a zone-wide stop from the stop of one incident.
+	All bool
 }
 
 // chirpCall records one OutputPort.Chirp invocation.
@@ -109,9 +113,12 @@ type chirpCall struct {
 
 // fakeOutputs records output-port calls and optionally fails them.
 type fakeOutputs struct {
-	mu      sync.Mutex
-	fires   []fireCall
-	stops   []stopCall
+	mu    sync.Mutex
+	fires []fireCall
+	stops []stopCall
+	// calls lists fires and stops in the order they arrived, as
+	// "fire 3", "stop 3" and "stop all".
+	calls   []string
 	chirps  []chirpCall
 	fireErr error
 	stopErr error
@@ -121,13 +128,23 @@ func (f *fakeOutputs) FireCycle(_ context.Context, zoneID string, inc sqlitestor
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fires = append(f.fires, fireCall{ZoneID: zoneID, Incident: inc, Opts: opts})
+	f.calls = append(f.calls, fmt.Sprintf("fire %d", inc.ID))
 	return f.fireErr
 }
 
 func (f *fakeOutputs) StopAll(_ context.Context, zoneID string, incidentID int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.stops = append(f.stops, stopCall{ZoneID: zoneID, IncidentID: incidentID, All: true})
+	f.calls = append(f.calls, "stop all")
+	return f.stopErr
+}
+
+func (f *fakeOutputs) StopIncident(_ context.Context, zoneID string, incidentID int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.stops = append(f.stops, stopCall{ZoneID: zoneID, IncidentID: incidentID})
+	f.calls = append(f.calls, fmt.Sprintf("stop %d", incidentID))
 	return f.stopErr
 }
 
@@ -148,6 +165,13 @@ func (f *fakeOutputs) stopCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.stops)
+}
+
+// callLog returns the fires and stops recorded so far, in order.
+func (f *fakeOutputs) callLog() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.calls...)
 }
 
 func (f *fakeOutputs) lastFire(t *testing.T) fireCall {
@@ -311,12 +335,18 @@ type harness struct {
 	// motionReset is optional: tests that exercise the RESET_MOTION
 	// pass set it before start(); nil leaves the feature inert.
 	motionReset engine.MotionResetPort
+	// visibility, validator and logger are optional too. Without a
+	// visibility a silent panic is hidden, as it is by default.
+	visibility hmenum.DuressVisibility
+	validator  engine.CodeValidator
+	logger     *slog.Logger
 
 	zones     *sqlitestore.AlarmZoneStore
 	sensors   *sqlitestore.AlarmSensorStore
 	states    *sqlitestore.AlarmStateStore
 	incidents *sqlitestore.AlarmIncidentStore
 	runtime   *sqlitestore.AlarmRuntimeStore
+	ledger    *sqlitestore.AlarmIncidentSourceStore
 
 	eng *engine.Engine
 }
@@ -412,6 +442,7 @@ func newHarnessOn(t *testing.T, path string) *harness {
 		states:    sqlitestore.NewAlarmStateStore(db),
 		incidents: sqlitestore.NewAlarmIncidentStore(db),
 		runtime:   sqlitestore.NewAlarmRuntimeStore(db),
+		ledger:    sqlitestore.NewAlarmIncidentSourceStore(db),
 	}
 	h.freshPorts()
 	return h
@@ -443,8 +474,13 @@ func (h *harness) build() {
 		Outputs:      h.outputs,
 		Sink:         h.sink,
 		Journal:      h.journal,
+		SourceLedger: h.ledger,
 		SensorReader: h.reader,
 		MotionReset:  h.motionReset,
+
+		DuressVisibility: h.visibility,
+		Validator:        h.validator,
+		Logger:           h.logger,
 	})
 	if err != nil {
 		h.t.Fatalf("engine.New: %v", err)
@@ -529,15 +565,18 @@ func (h *harness) seedSensor(id, zoneID string, typ hmenum.AlarmSensorType, cfg 
 	}
 }
 
-// openIncident loads the open incident of an zone directly from the
-// store.
+// openIncident loads the newest visible open incident of a zone directly
+// from the store.
 func (h *harness) openIncident(zoneID string) (sqlitestore.AlarmIncident, bool) {
 	h.t.Helper()
-	inc, ok, err := h.incidents.GetOpenByZone(h.ctx, zoneID)
+	open, err := h.incidents.ListOpenByZone(h.ctx, zoneID)
 	if err != nil {
-		h.t.Fatalf("get open incident: %v", err)
+		h.t.Fatalf("list open incidents: %v", err)
 	}
-	return inc, ok
+	if len(open) == 0 || open[0].Hidden {
+		return sqlitestore.AlarmIncident{}, false
+	}
+	return open[0], true
 }
 
 // defaultZoneConfig is the standard two-mode test zone: full with all

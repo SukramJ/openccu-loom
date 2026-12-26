@@ -276,6 +276,8 @@ type AlarmPanelEntity struct {
 	// enabled pin code exists — exactly the requirement the engine
 	// enforces, so a client prompts for a code precisely when one is
 	// needed. The master aggregate carries the any-zone-requires union.
+	// CodeArmRequired speaks of arming a disarmed zone: changing the mode
+	// of one that is not disarmed needs the code of a disarm as well.
 	CodeArmRequired    bool `json:"code_arm_required"`
 	CodeDisarmRequired bool `json:"code_disarm_required"`
 }

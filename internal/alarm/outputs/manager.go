@@ -39,8 +39,7 @@ type Config struct {
 	// remaining budget and stop entirely when it is exhausted.
 	MaxAcousticPerIncident time.Duration
 	// StopVerifyWindow bounds how long a stop is retried at critical
-	// priority before it converts into a health incident (S2). Sized
-	// beyond the transport's duty-cycle retry latency.
+	// priority before it converts into a health incident (S2).
 	StopVerifyWindow time.Duration
 	// Notify receives each notification output's fire signal (the
 	// composition root publishes it on the alarm event bus). Nil
@@ -89,8 +88,11 @@ type Manager struct {
 	rows       OutputRowSource
 	health     HealthFunc
 	zoneHealth ZoneHealthFunc
-	notify     NotificationSink
-	log        *slog.Logger
+	// reports keeps the calls of health and zoneHealth in the order the
+	// failures began and ended.
+	reports Outbox
+	notify  NotificationSink
+	log     *slog.Logger
 
 	defaultSiren     time.Duration
 	maxPerIncident   time.Duration
@@ -101,6 +103,11 @@ type Manager struct {
 	active    map[string]*activation // by output ID
 	demands   map[string]demandRec   // by output ID; see arbitration.go
 	lastChirp map[string]time.Time
+	// claims holds, per output ID, the end of the time each running
+	// incident keeps the output on; see claims.go.
+	claims map[string]map[int64]time.Time
+	// writes holds one lock per physical channel; see holdChannel.
+	writes map[string]*sync.Mutex
 	// failed maps each output ID with an outstanding, unresolved failure
 	// (a failed fire, a failed stop write, an unverified stop) to the
 	// zone it belongs to. Alarm health is the worst outstanding
@@ -111,6 +118,11 @@ type Manager struct {
 	// zone value drives the per-zone panel signal (ZoneHealth) the same
 	// way the key set drives the fleet-wide one (Health).
 	failed map[string]string // output ID -> zone ID
+
+	// reloadMu serialises Reload and guards unreadable, the rows the last
+	// one skipped, so that each is reported once.
+	reloadMu   sync.Mutex
+	unreadable map[string]bool
 }
 
 // NewManager constructs the driver layer. Call Reload before use.
@@ -147,6 +159,8 @@ func NewManager(cfg Config) (*Manager, error) {
 		active:           map[string]*activation{},
 		demands:          map[string]demandRec{},
 		lastChirp:        map[string]time.Time{},
+		claims:           map[string]map[int64]time.Time{},
+		writes:           map[string]*sync.Mutex{},
 		failed:           map[string]string{},
 	}
 	if m.defaultSiren <= 0 {
@@ -161,18 +175,34 @@ func NewManager(cfg Config) (*Manager, error) {
 	return m, nil
 }
 
-// Reload (re)loads the enrolled output rows.
+// Reload (re)loads the enrolled output rows. A row nobody can read is
+// skipped, and shows as a failed output until it is repaired or removed.
 func (m *Manager) Reload(ctx context.Context) error {
+	m.reloadMu.Lock()
+	defer m.reloadMu.Unlock()
 	rows, err := m.rows.GetAll(ctx)
 	if err != nil {
 		return fmt.Errorf("outputs: load rows: %w", err)
 	}
 	byZone := map[string][]*instance{}
+	unreadable := map[string]bool{}
+	var repaired []sqlitestore.AlarmOutputRow
 	for i := range rows {
 		row := rows[i]
 		cfg, err := ParseOutputConfig(row.ConfigJSON)
 		if err != nil {
-			return fmt.Errorf("outputs: output %q: %w", row.ID, err)
+			// One broken row must not take the alarm system down: the
+			// output is missing until its configuration is repaired, and
+			// everything else goes on protecting the house.
+			unreadable[row.ID] = true
+			if !m.unreadable[row.ID] {
+				m.log.Error("alarm output config unparseable — output skipped", "output", row.ID, "zone", row.ZoneID, "error", err)
+				m.outputFailed(ctx, row.ZoneID, "output_config_unparseable", row.ID, 0, err)
+			}
+			continue
+		}
+		if m.unreadable[row.ID] {
+			repaired = append(repaired, row)
 		}
 		byZone[row.ZoneID] = append(byZone[row.ZoneID], &instance{row: row, cfg: cfg})
 	}
@@ -188,6 +218,10 @@ func (m *Manager) Reload(ctx context.Context) error {
 	}
 	m.pruneDemands(rowIDs)
 	m.pruneFailed(rowIDs)
+	for i := range repaired {
+		m.resolveFailure(repaired[i].ID, repaired[i].ZoneID)
+	}
+	m.unreadable = unreadable
 	return nil
 }
 
@@ -249,8 +283,8 @@ func (m *Manager) FireCycle(ctx context.Context, zoneID string, incident sqlites
 				})
 			}
 		case hmenum.AlarmOutputClassSysvarMirror, hmenum.AlarmOutputClassChirp:
-			// The sysvar mirror is state-driven, chirps have their
-			// own path.
+			// The sysvar mirror is state-driven, and chirps come
+			// after the loop.
 		}
 		if err == nil {
 			continue
@@ -261,6 +295,10 @@ func (m *Manager) FireCycle(ctx context.Context, zoneID string, incident sqlites
 			m.outputFailed(ctx, zoneID, "output_fire_failed", member.row.ID, incident.ID, err)
 			errs = append(errs, fmt.Errorf("output %s: %w", member.row.ID, err))
 		}
+	}
+	// Last, so that its write does not hold up the lights and notifications.
+	if opts.PreAlarm {
+		m.chirpOn(ctx, zoneID, eligible, engine.ChirpPreAlarm)
 	}
 	return errors.Join(errs...)
 }
@@ -321,26 +359,33 @@ func sirenClass(class hmenum.AlarmOutputClass) bool {
 }
 
 // StopAll implements engine.OutputPort: silence every sounding output
-// of the zone at critical priority. Notification outputs are never
-// touched; stopping more than necessary is the safe direction, so
-// every stoppable class is addressed regardless of activation
-// records.
+// of the zone at critical priority, whichever incident switched it on.
+// Notification outputs are never touched; stopping more than necessary
+// is the safe direction, so every stoppable class is addressed
+// regardless of activation records.
 func (m *Manager) StopAll(ctx context.Context, zoneID string, incidentID int64) error {
 	m.mu.Lock()
 	instances := append([]*instance(nil), m.byZone[zoneID]...)
+	for _, inst := range instances {
+		delete(m.claims, inst.row.ID)
+	}
 	m.mu.Unlock()
+	return m.stopUnclaimed(ctx, zoneID, incidentID, instances)
+}
 
+// stopUnclaimed stops every stoppable output among instances that no
+// incident claims. A failed stop is reported and never keeps the
+// remaining outputs from being stopped.
+func (m *Manager) stopUnclaimed(ctx context.Context, zoneID string, incidentID int64, instances []*instance) error {
 	var errs []error
 	for _, inst := range instances {
-		switch inst.row.Class {
-		case hmenum.AlarmOutputClassAcousticSiren, hmenum.AlarmOutputClassOpticalSiren,
-			hmenum.AlarmOutputClassSwitchedSiren, hmenum.AlarmOutputClassSmokeSounder,
-			hmenum.AlarmOutputClassAlarmLight, hmenum.AlarmOutputClassChirp:
-			if err := m.stopAndVerify(ctx, inst, incidentID); err != nil {
-				m.outputFailed(ctx, zoneID, "output_stop_failed", inst.row.ID, incidentID, err)
-				errs = append(errs, fmt.Errorf("output %s: %w", inst.row.ID, err))
-			}
-		case hmenum.AlarmOutputClassNotification, hmenum.AlarmOutputClassSysvarMirror:
+		s, ok := m.stopperFor(inst)
+		if !ok {
+			continue
+		}
+		if err := m.stopAndVerify(ctx, inst, s, incidentID); err != nil {
+			m.outputFailed(ctx, zoneID, "output_stop_failed", inst.row.ID, incidentID, err)
+			errs = append(errs, fmt.Errorf("output %s: %w", inst.row.ID, err))
 		}
 	}
 	return errors.Join(errs...)
@@ -391,83 +436,126 @@ func (m *Manager) fireSirenChannel(ctx context.Context, ch *sirenChannel, incide
 	if err != nil {
 		return err
 	}
-	on, fires, err := m.sirenOnConfig(ctx, dev, ch, incidentID, remaining)
+	defer m.holdChannel(lead)()
+	w, fires, err := m.sirenWrite(ctx, dev, ch, incidentID, remaining)
 	if err != nil || !fires {
 		return err
 	}
-	if err := dev.TurnOn(ctx, on, hmenum.CommandPriorityHigh); err != nil {
+	if err := dev.TurnOn(ctx, w.on, hmenum.CommandPriorityHigh); err != nil {
 		return err
 	}
 	for _, inst := range ch.rows {
 		m.noteDemand(inst)
-		// The device holds one duration for both halves, so every row
-		// of the channel is watchdogged against the duration actually
-		// written — the earliest stop silences the channel, which is
-		// the safe direction.
-		m.armStopWatchdog(inst, incidentID, on.Duration,
-			m.sirenStopper(inst, inst.row.Class == hmenum.AlarmOutputClassAcousticSiren))
+		acoustic := inst.row.Class == hmenum.AlarmOutputClassAcousticSiren
+		s := m.sirenStopper(inst, acoustic)
+		switch {
+		case !acoustic:
+			m.claimFor(inst, incidentID, w.optical, s)
+		case w.acoustic > 0:
+			m.claimFor(inst, incidentID, w.acoustic, s)
+		case !m.stillClaimed(inst, s):
+			// The tone did not fire for want of budget. The row claims
+			// nothing it has not paid for, but its half of the channel is
+			// watched to the end of the write all the same.
+			m.armStopWatchdog(inst, incidentID, w.on.Duration, s)
+		}
 	}
 	return nil
 }
 
-// sirenOnConfig builds the channel's single activation write. It
+// sirenWrite is one activation write of a siren channel together with
+// the time each half may be claimed for.
+type sirenWrite struct {
+	on sirencdp.OnConfig
+	// acoustic is the time reserved on the incident's ledger for the
+	// tone; 0 when this incident does not sound one.
+	acoustic time.Duration
+	optical  time.Duration
+}
+
+// sirenWrite builds the channel's single activation write. It
 // reports false when nothing is left to activate (the acoustic budget
 // is spent and no optical row shares the channel).
 //
-// When both halves fire, the acoustic bound governs the write: the
-// device applies one duration to both, and stretching it to the
+// When the write carries a tone, the acoustic bound governs it: the
+// device applies one duration to both halves, and stretching it to the
 // optical row's would sound the tone past the budget reserved for it.
-func (m *Manager) sirenOnConfig(
+//
+// The write replaces whatever is running on the channel. It therefore
+// lasts at least as long as another incident still claims the tone, whose
+// time is already on that incident's ledger; and a write that would only
+// flash carries a claimed tone on instead of muting it.
+func (m *Manager) sirenWrite(
 	ctx context.Context, dev SirenDevice, ch *sirenChannel,
 	incidentID int64, remaining *time.Duration,
-) (sirencdp.OnConfig, bool, error) {
-	var on sirencdp.OnConfig
-	acousticFires := false
+) (sirenWrite, bool, error) {
+	var w sirenWrite
 	if a := ch.acoustic; a != nil {
 		d, err := m.reserveAcoustic(ctx, incidentID, remaining, a.cfg.acousticDuration(m.defaultSiren))
 		if err != nil {
-			return on, false, err
+			return w, false, err
 		}
 		if d <= 0 {
 			// An exhausted noise budget silences the tone; it does not
 			// stop an optical row sharing the channel from flashing.
 			m.journalFault(ctx, a.row.ZoneID, "acoustic_budget_exhausted", a.row.ID, incidentID, nil)
 		} else {
-			acousticFires = true
-			on.Duration = d
-			if a.cfg.AcousticTone != "" {
-				// The selection pointer is what reaches the wire; the
-				// tone field only opts into value-list validation.
-				tone := a.cfg.AcousticTone
-				on.AcousticSelection = &tone
-				on.AcousticTone = tone
-			}
-			if a.cfg.OpticalPattern != "" {
-				p := a.cfg.OpticalPattern
-				on.OpticalSelection = &p
-			}
+			claimed, _ := m.longestClaim(a, acousticClass, incidentID)
+			w.acoustic = d
+			w.on.Duration = max(d, claimed)
+			applyTone(&w.on, a)
 		}
 	}
 	if o := ch.optical; o != nil {
-		if !acousticFires {
-			on.Duration = o.cfg.opticalDuration()
+		sounding, claimant := m.longestClaim(o, acousticClass, 0)
+		switch {
+		case w.acoustic > 0:
+			w.optical = w.on.Duration
+		case claimant != nil:
+			w.optical = o.cfg.opticalDuration()
+			w.on.Duration = sounding
+			applyTone(&w.on, claimant)
+		default:
+			w.optical = o.cfg.opticalDuration()
+			flashing, _ := m.longestClaim(o, opticalSirenClass, incidentID)
+			w.on.Duration = max(w.optical, flashing)
 			// No tone in this write: pin the acoustic selection to the
 			// device's disable default so the atomic write cannot
 			// re-trigger one (partial paramset writes are ignored by
 			// the hardware).
 			if off, ok := disableAcousticSelection(dev); ok {
-				on.AcousticSelection = &off
+				w.on.AcousticSelection = &off
 			}
 		}
-		p := o.cfg.OpticalPattern
-		if p == "" && on.OpticalSelection == nil {
-			p = alarmOpticalSelection(dev)
-		}
-		if p != "" {
-			on.OpticalSelection = &p
+		if p := o.cfg.OpticalPattern; p != "" {
+			w.on.OpticalSelection = &p
+		} else if w.on.OpticalSelection == nil {
+			applyDefaultPattern(&w.on, dev)
 		}
 	}
-	return on, acousticFires || ch.optical != nil, nil
+	return w, w.acoustic > 0 || ch.optical != nil, nil
+}
+
+// applyTone puts an acoustic row's configured tone and pattern into a
+// siren write.
+func applyTone(on *sirencdp.OnConfig, inst *instance) {
+	if tone := inst.cfg.AcousticTone; tone != "" {
+		// The selection pointer is what reaches the wire; the tone field
+		// only opts into value-list validation.
+		on.AcousticSelection = &tone
+		on.AcousticTone = tone
+	}
+	if p := inst.cfg.OpticalPattern; p != "" {
+		on.OpticalSelection = &p
+	}
+}
+
+// applyDefaultPattern puts the device's own sustained alarm pattern into
+// a siren write, if it names one.
+func applyDefaultPattern(on *sirencdp.OnConfig, dev SirenDevice) {
+	if p := alarmOpticalSelection(dev); p != "" {
+		on.OpticalSelection = &p
+	}
 }
 
 // fireSwitchedSiren activates a plug-in siren behind an actuator: the
@@ -486,11 +574,16 @@ func (m *Manager) fireSwitchedSiren(ctx context.Context, inst *instance, inciden
 		m.journalFault(ctx, inst.row.ZoneID, "acoustic_budget_exhausted", inst.row.ID, incidentID, nil)
 		return nil
 	}
-	if err := dev.TurnOnBounded(ctx, d, inst.cfg.Level, hmenum.CommandPriorityHigh); err != nil {
+	defer m.holdChannel(inst)()
+	// The switch-on replaces the device's running auto-off, so it has to
+	// last as long as another incident still claims the siren. That time
+	// is already on the other incident's ledger.
+	claimed, _ := m.longestClaim(inst, acousticClass, incidentID)
+	if err := dev.TurnOnBounded(ctx, max(d, claimed), inst.cfg.Level, hmenum.CommandPriorityHigh); err != nil {
 		return err
 	}
 	m.noteDemand(inst)
-	m.armStopWatchdog(inst, incidentID, d, m.actuatorStopper(inst))
+	m.claimFor(inst, incidentID, d, m.actuatorStopper(inst))
 	return nil
 }
 
@@ -511,15 +604,14 @@ func (m *Manager) fireSmokeSounder(ctx context.Context, inst *instance, incident
 		m.journalFault(ctx, inst.row.ZoneID, "acoustic_budget_exhausted", inst.row.ID, incidentID, nil)
 		return nil
 	}
-	// Watchdog first: if the activation write succeeds but the
-	// process dies before scheduling, nothing bounds this device.
+	defer m.holdChannel(inst)()
+	// Watchdog first: the write carries no duration, so this in-memory
+	// stop is the only bound the detector has while the daemon runs.
 	m.noteDemand(inst)
-	m.armStopWatchdog(inst, incidentID, d, m.smokeStopper(inst))
+	s := m.smokeStopper(inst)
+	earlier := m.claimFor(inst, incidentID, d, s)
 	if err := dev.TurnOn(ctx, hmenum.CommandPriorityHigh); err != nil {
-		m.cancelWatchdog(inst.row.ID)
-		// The demand was taken before the write (the watchdog has to
-		// exist first); nothing is sounding, so it has to be given back.
-		m.dropDemand(inst.row.ID)
+		m.withdrawClaim(inst, incidentID, earlier, s)
 		return err
 	}
 	return nil
@@ -533,13 +625,14 @@ func (m *Manager) fireAlarmLight(ctx context.Context, inst *instance, incidentID
 	if err != nil {
 		return err
 	}
-	_ = incidentID
+	defer m.holdChannel(inst)()
 	if err := dev.TurnOnSteady(ctx, inst.cfg.Level, hmenum.CommandPriorityHigh); err != nil {
 		return err
 	}
-	// Steady-on has no watchdog — the demand is released by the
-	// eventual StopAll (or pruned when the row disappears).
+	// Steady-on has no watchdog — demand and claim are released by the
+	// eventual stop (or pruned when the row disappears).
 	m.noteDemand(inst)
+	m.claimSteady(inst, incidentID)
 	return nil
 }
 
@@ -547,6 +640,9 @@ func (m *Manager) fireAlarmLight(ctx context.Context, inst *instance, incidentID
 // restrictions intersect: a degraded pre-alarm cycle fires only what
 // both admit.
 func classEligible(class hmenum.AlarmOutputClass, opts engine.FireOptions) bool {
+	if opts.NotifyOnly && class != hmenum.AlarmOutputClassNotification {
+		return false
+	}
 	if opts.Degraded && !degradedClass(class) {
 		return false
 	}
@@ -563,7 +659,7 @@ func classEligible(class hmenum.AlarmOutputClass, opts engine.FireOptions) bool 
 }
 
 // degradedClass reports whether the class survives the restart-loop
-// breaker: optical + light + notification only.
+// breaker: optical + light + notification, plus the silent sysvar mirror.
 func degradedClass(class hmenum.AlarmOutputClass) bool {
 	switch class {
 	case hmenum.AlarmOutputClassOpticalSiren, hmenum.AlarmOutputClassAlarmLight,
@@ -655,12 +751,24 @@ func (m *Manager) zoneStillFailedLocked(zoneID string) bool {
 func (m *Manager) noteFailure(outputID, zoneID, note string) {
 	m.mu.Lock()
 	m.failed[outputID] = zoneID
+	m.putHealthLocked(false, note)
+	m.putZoneHealthLocked(zoneID, false)
 	m.mu.Unlock()
+	m.reports.Send()
+}
+
+// putHealthLocked queues a health report for the system. The caller holds
+// m.mu and calls m.reports.Send after releasing it.
+func (m *Manager) putHealthLocked(healthy bool, note string) {
 	if m.health != nil {
-		m.health(false, note)
+		m.reports.Put(func() { m.health(healthy, note) })
 	}
+}
+
+// putZoneHealthLocked is putHealthLocked for one zone.
+func (m *Manager) putZoneHealthLocked(zoneID string, healthy bool) {
 	if m.zoneHealth != nil {
-		m.zoneHealth(zoneID, false)
+		m.reports.Put(func() { m.zoneHealth(zoneID, healthy) })
 	}
 }
 
@@ -676,15 +784,14 @@ func (m *Manager) noteFailure(outputID, zoneID, note string) {
 func (m *Manager) resolveFailure(outputID, zoneID string) {
 	m.mu.Lock()
 	delete(m.failed, outputID)
-	recovered := len(m.failed) == 0
-	zoneRecovered := !m.zoneStillFailedLocked(zoneID)
+	if len(m.failed) == 0 {
+		m.putHealthLocked(true, "alarm output stop verified")
+	}
+	if !m.zoneStillFailedLocked(zoneID) {
+		m.putZoneHealthLocked(zoneID, true)
+	}
 	m.mu.Unlock()
-	if recovered && m.health != nil {
-		m.health(true, "alarm output stop verified")
-	}
-	if zoneRecovered && m.zoneHealth != nil {
-		m.zoneHealth(zoneID, true)
-	}
+	m.reports.Send()
 }
 
 // pruneFailed drops outstanding failures whose enrolled row no longer
@@ -711,22 +818,16 @@ func (m *Manager) pruneFailed(rowIDs map[string]struct{}) {
 			prunedZones[zoneID] = true
 		}
 	}
-	recovered := pruned && len(m.failed) == 0
-	var zonesRecovered []string
+	if pruned && len(m.failed) == 0 {
+		m.putHealthLocked(true, "alarm output removed while degraded")
+	}
 	for zoneID := range prunedZones {
 		if !m.zoneStillFailedLocked(zoneID) {
-			zonesRecovered = append(zonesRecovered, zoneID)
+			m.putZoneHealthLocked(zoneID, true)
 		}
 	}
 	m.mu.Unlock()
-	if recovered && m.health != nil {
-		m.health(true, "alarm output removed while degraded")
-	}
-	if m.zoneHealth != nil {
-		for _, zoneID := range zonesRecovered {
-			m.zoneHealth(zoneID, true)
-		}
-	}
+	m.reports.Send()
 }
 
 // noopJournal drops entries (unwired manager in tests).

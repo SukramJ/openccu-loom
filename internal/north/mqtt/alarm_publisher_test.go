@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -613,6 +614,29 @@ func TestAlarmMQTTPublisher_EventTopicJSONOnTriggered(t *testing.T) {
 	}
 	if len(pay.OpenSensors) != 1 || pay.OpenSensors[0] != "Front Door" {
 		t.Errorf("event open_sensors = %v, want [Front Door]", pay.OpenSensors)
+	}
+}
+
+// TestAlarmMQTTPublisher_TriggerNamesThePanicKey publishes the event of a
+// smoke alarm that two panic keys joined. The key with a name is listed
+// beside the sensor; the TRIGGER command has none to list.
+func TestAlarmMQTTPublisher_TriggerNamesThePanicKey(t *testing.T) {
+	t.Parallel()
+	f := newAlarmPublisherFixture(t)
+	f.seedZone("eg", "Erdgeschoss", zeroDelayFullMode())
+	f.start()
+	smoke := hmevent.NewSecuritySourceRef("ccu", "HmIP-RF", "ABC:1", "STATE")
+	smoke.Name = "Flur"
+	f.svc.Bus().Publish(hmevent.AlarmTriggeredEvent{
+		Base: hmevent.NewBaseAt(time.Now()), ZoneID: "eg", ZoneName: "Erdgeschoss", IncidentID: 1, Cause: "hazard",
+		SensorName: "Flur", Sources: []hmevent.SecuritySourceRef{smoke}, PanicKeys: []string{"Fernbedienung", ""},
+	})
+	rec := f.waitForPublish(f.base+"/status/alarm/eg/event", func(r publishRecord) bool {
+		pay, ok := decodeAlarmEvent(r.payload)
+		return ok && pay.Type == alarmEventTypeTrigger
+	})
+	if pay, _ := decodeAlarmEvent(rec.payload); !slices.Equal(pay.OpenSensors, []string{"Flur", "Fernbedienung"}) {
+		t.Errorf("event open_sensors = %q, want the sensor and the named key", pay.OpenSensors)
 	}
 }
 

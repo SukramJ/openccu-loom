@@ -26,7 +26,7 @@ import (
 )
 
 // Kind classifies an alarm-code row (notes/concepts/alarm-concept.md §11).
-// Mirrors alarm.CodeKind field-for-field so the service-layer adapter
+// Mirrors alarm.CodeKind value for value so the service-layer adapter
 // can convert without ambiguity.
 type Kind string
 
@@ -240,8 +240,8 @@ func (f *Facade) Validate(ctx context.Context, zoneID, verb, code, source string
 // Only a genuinely unknown code charges the probe ledger. A correct
 // ordinary PIN is a legitimate action, not a failed duress guess: it
 // clears the ledger like the code plane does. Charging it would let the
-// household's routine no-op disarms (the aggregate/master panel republishes
-// the correct PIN across zones) exhaust the probe budget and mute a real
+// household's routine no-op disarms (a client that sends the correct PIN
+// to every zone in turn) exhaust the probe budget and mute a real
 // duress code entered during that window — the exact scenario the branch
 // exists for. So when the code matches no duress row but does match some
 // enabled PIN, the ordinary rows are verified too, purely to separate a
@@ -418,6 +418,11 @@ func (f *Facade) pinCandidates(ctx context.Context, zoneID string, nowMS int64) 
 		}
 		if len(zones) > 0 && !slices.Contains(zones, zoneID) {
 			continue
+		}
+		if _, err := decodePINHash(r.Hash); err != nil {
+			// The row stays a candidate, so that the zone goes on asking
+			// for a code: a damaged one must not switch the request off.
+			f.log.Error("alarm code hash unreadable, the code never matches", "id", r.ID, "error", err)
 		}
 		out = append(out, pinCandidate{
 			id: r.ID, name: r.Name, hash: r.Hash, duress: r.Duress,

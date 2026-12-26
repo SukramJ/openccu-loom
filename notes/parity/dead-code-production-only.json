@@ -1,14 +1,14 @@
 {
-  "generated": "50a372744",
-  "head": "50a372744",
+  "generated": "f04514ddd",
+  "head": "f04514ddd",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6159,
-    "reachable": 4097,
+    "total_exported": 6170,
+    "reachable": 4108,
     "whitelisted": 1944,
     "unreachable": 118
   },
@@ -201,7 +201,7 @@
       "package": "internal/auth",
       "identifier": "ErrForbidden",
       "file": "internal/auth/auth.go",
-      "line": 118,
+      "line": 133,
       "kind": "var"
     },
     {
@@ -642,14 +642,14 @@
       "package": "internal/north/webhook",
       "identifier": "WithBackoff",
       "file": "internal/north/webhook/outbound.go",
-      "line": 106,
+      "line": 108,
       "kind": "func"
     },
     {
       "package": "internal/north/webhook",
       "identifier": "WithHTTPClient",
       "file": "internal/north/webhook/outbound.go",
-      "line": 103,
+      "line": 105,
       "kind": "func"
     },
     {
@@ -1016,42 +1016,42 @@
       "identifier": "BlockerPolicies",
       "reason": "field ZoneConfig.Blockers, decoded from every persisted zone; RTA scores call edges, so a type used only structurally is invisible to it",
       "file": "internal/alarm/engine/config.go",
-      "line": 193
+      "line": 195
     },
     {
       "package": "internal/alarm/engine",
       "identifier": "CodePolicy",
       "reason": "field ZoneConfig.CodePolicy, decoded from every persisted zone; RTA scores call edges, so a type used only structurally is invisible to it",
       "file": "internal/alarm/engine/config.go",
-      "line": 94
+      "line": 96
     },
     {
       "package": "internal/alarm/engine",
       "identifier": "Engine",
       "reason": "held as alarm.Service.engine and handed to the REST and WS alarm panels through their Engine() accessors; RTA scores call edges, so a type used only structurally is invisible to it",
       "file": "internal/alarm/engine/engine.go",
-      "line": 269
+      "line": 310
     },
     {
       "package": "internal/alarm/engine",
       "identifier": "ModeConfig",
       "reason": "value type of ZoneConfig.Modes, decoded from every persisted zone; RTA scores call edges, so a type used only structurally is invisible to it",
       "file": "internal/alarm/engine/config.go",
-      "line": 144
+      "line": 146
     },
     {
       "package": "internal/alarm/engine",
       "identifier": "NotReadyError",
       "reason": "matched with errors.As in the REST arm handler so a refused arm renders its blockers; RTA scores call edges, so a type used only structurally is invisible to it",
       "file": "internal/alarm/engine/engine.go",
-      "line": 135
+      "line": 140
     },
     {
       "package": "internal/alarm/engine",
       "identifier": "SensorConfig",
       "reason": "the sensor half of a persisted zone, read on every sensor event; RTA scores call edges, so a type used only structurally is invisible to it",
       "file": "internal/alarm/engine/config.go",
-      "line": 219
+      "line": 221
     },
     {
       "package": "internal/alarm/outputs",
@@ -1086,7 +1086,7 @@
       "identifier": "DummyBcryptHash",
       "reason": "auto-whitelist:pattern=mock-fake-stub-dummy",
       "file": "internal/auth/auth.go",
-      "line": 408
+      "line": 423
     },
     {
       "package": "internal/auth",
@@ -5671,7 +5671,7 @@
       "identifier": "AcknowledgeAlarmZone",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 211
+      "line": 212
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7274,7 +7274,7 @@
       "identifier": "GetAlarmWalkTestStatus",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 400
+      "line": 401
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7904,7 +7904,7 @@
       "identifier": "ListAlarmJournal",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 316
+      "line": 317
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7925,7 +7925,7 @@
       "identifier": "ListAlarmPanels",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 692
+      "line": 693
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7946,14 +7946,14 @@
       "identifier": "ListAlarmTriggeredMotion",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 284
+      "line": 285
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "ListAlarmZoneOutputs",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm_config.go",
-      "line": 328
+      "line": 335
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8779,7 +8779,7 @@
       "identifier": "PutAlarmZoneOutputs",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm_config.go",
-      "line": 352
+      "line": 359
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9073,14 +9073,14 @@
       "identifier": "ResetAlarmZoneMotion",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 247
+      "line": 248
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "ResetAllAlarmMotion",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 256
+      "line": 257
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9346,14 +9346,14 @@
       "identifier": "SilenceAlarmZone",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 192
+      "line": 193
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "SilenceAllAlarmZones",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 237
+      "line": 238
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9409,7 +9409,7 @@
       "identifier": "StartAlarmWalkTest",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 349
+      "line": 350
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9451,7 +9451,7 @@
       "identifier": "StopAlarmWalkTest",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 376
+      "line": 377
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9724,7 +9724,7 @@
       "identifier": "TestAlarmOutput",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm.go",
-      "line": 416
+      "line": 417
     },
     {
       "package": "internal/north/rest/handlers",

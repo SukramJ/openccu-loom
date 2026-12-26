@@ -373,14 +373,16 @@ func (r *intentRouter) dispatchArm(ctx context.Context, row *CodeRow, mode, sour
 	}
 }
 
-// dispatchDisarm disarms the code's bound zone.
+// dispatchDisarm disarms the code's bound zone. The write path
+// refuses the duress mark for a key, but a stored row can still carry it,
+// and such a key must not give the all-clear.
 func (r *intentRouter) dispatchDisarm(ctx context.Context, row *CodeRow, source string) {
 	zoneID := row.Binding.ZoneID
 	if zoneID == "" {
 		r.journalActionFault(ctx, row, source, "disarm", errBindingIncomplete)
 		return
 	}
-	if err := r.svc.engine.Disarm(ctx, zoneID, row.Name, source); err != nil {
+	if err := r.svc.engine.DisarmByKey(ctx, zoneID, row.Name, source, row.Duress); err != nil {
 		r.journalActionFault(ctx, row, source, "disarm", err)
 	}
 }
@@ -390,8 +392,8 @@ func (r *intentRouter) dispatchDisarm(ctx context.Context, row *CodeRow, source 
 //
 // The call is direct rather than routed through an optional port: the
 // engine is a concrete dependency of this router, so an interface
-// assertion buys no decoupling and hides a signature drift as a runtime
-// no-op — which is what silently disabled every bound panic key.
+// assertion would buy no decoupling and hide a signature drift as a
+// runtime no-op that disables every bound panic key without an error.
 func (r *intentRouter) dispatchPanic(ctx context.Context, row *CodeRow) {
 	zoneID := row.Binding.ZoneID
 	if zoneID == "" {

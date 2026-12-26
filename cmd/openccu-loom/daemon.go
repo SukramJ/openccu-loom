@@ -446,22 +446,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 		// which runs before this point in the composition root.
 		_, stopAlarmCollector := metrics.NewAlarmCollector(metricsReg, alarmSvc.Bus())
 		defer stopAlarmCollector()
-		// Forward alarm-panel events (state, trigger, journal, health,
-		// reminder, duress) through the outbound webhook
-		// (notes/concepts/alarm-concept.md §13.4).
-		//
-		// The "before StartAll" part used to live in this comment alone,
-		// five hundred lines from the StartAll it talks about. It is a
-		// declared constraint now: Outbound.Start reads the bus once and
-		// subscribes, so a bus handed over afterwards is stored and never
-		// read, and the setter says nothing about it either way.
-		reg.Manifest().Attach(wiring.Seam{
-			Name:         "webhook.alarm_bus",
-			Collaborator: "*engine.Service alarm bus",
-			Phase:        wiring.PhaseOrdered,
-			Before:       []wiring.Mark{wiring.MarkNorthBridgesStarted},
-			Why:          "no alarm-panel event is ever forwarded to the operator's webhook endpoint, and the endpoint stays silent with nothing on this side reporting a failure",
-		}, func() { webhookOutbound.SetAlarmBus(alarmSvc.Bus()) })
+		wireWebhookAlarm(reg.Manifest(), webhookOutbound, alarmSvc)
 	}
 
 	// The Security & Safety domain aggregates above the alarm engine but

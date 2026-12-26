@@ -37,11 +37,12 @@ type StateStore interface {
 type IncidentStore interface {
 	Create(ctx context.Context, inc sqlitestore.AlarmIncident) (int64, error)
 	Get(ctx context.Context, id int64) (sqlitestore.AlarmIncident, bool, error)
-	GetOpenByZone(ctx context.Context, zoneID string) (sqlitestore.AlarmIncident, bool, error)
+	ListOpenByZone(ctx context.Context, zoneID string) ([]sqlitestore.AlarmIncident, error)
 	MarkSilenced(ctx context.Context, id, atMS int64, by string) error
 	IncrementRetriggerCycles(ctx context.Context, id int64) error
 	IncrementRestoreRefires(ctx context.Context, id int64) error
 	SetTriggerDeadline(ctx context.Context, id, deadlineMS int64) error
+	UpdateCause(ctx context.Context, id int64, causeJSON string) error
 	Close(ctx context.Context, id, atMS int64, reason string) error
 }
 
@@ -67,6 +68,10 @@ type FireOptions struct {
 	// trigger. The driver filters by it; the full policy escalates when
 	// the pre-alarm timer elapses.
 	PreAlarm bool
+	// NotifyOnly restricts the cycle to the notification outputs, for a
+	// silent panic: whoever stands next to the person who pressed must
+	// not notice, and a flashing light gives it away like a tone does.
+	NotifyOnly bool
 	// Policy is the resolved output policy of the mode that was armed
 	// at trigger time. The engine owns the configuration; the driver
 	// layer only filters by it.
@@ -100,6 +105,10 @@ const (
 	ChirpEntryWarning ChirpKind = "entry_warning"
 	// ChirpChime is the door-chime-while-disarmed tone.
 	ChirpChime ChirpKind = "chime"
+	// ChirpPreAlarm announces that the sirens are about to go off. The
+	// engine does not request it: it belongs to the output cycle that
+	// starts the pre-alarm (see FireOptions.PreAlarm).
+	ChirpPreAlarm ChirpKind = "pre_alarm"
 )
 
 // ChirpRequest carries one chirp emission to the driver layer.
@@ -116,8 +125,11 @@ type ChirpRequest struct {
 // incident *before* calling FireCycle (over-counting on crash is safe,
 // under-counting is not); the drivers clamp every acoustic duration,
 // write the incident's acoustic ledger, and verify stops. StopAll
-// silences every sounding output of the incident and never touches
-// notification outputs.
+// silences every sounding output of the zone, whichever incident turned
+// it on; it is what a person asks for with a silence or a disarm.
+// StopIncident is for an incident that ends on its own: it stops what no
+// other incident of the zone still needs. Neither touches notification
+// outputs.
 //
 // All methods run with the engine lock held: an implementation must
 // never call back into an engine verb synchronously (self-deadlock on
@@ -127,6 +139,7 @@ type ChirpRequest struct {
 type OutputPort interface {
 	FireCycle(ctx context.Context, zoneID string, incident sqlitestore.AlarmIncident, opts FireOptions) error
 	StopAll(ctx context.Context, zoneID string, incidentID int64) error
+	StopIncident(ctx context.Context, zoneID string, incidentID int64) error
 	Chirp(ctx context.Context, zoneID string, req ChirpRequest) error
 }
 

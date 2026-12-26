@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -359,5 +360,24 @@ func TestSecurityPlaneDeclaresWhenTheInstallationIsGenuinelyEmpty(t *testing.T) 
 	if !bridge.planeDeclared(securityDiscoveryNodeID) {
 		t.Fatal("an installation with no classes and no zones never declares, " +
 			"so its leftover retained configs can never be swept")
+	}
+}
+
+// TestHazardSourcesKeepTheirOrder renders the alarm status of a snapshot
+// with several active classes over and over. Every rendering has to be the
+// same, with the most severe class first.
+func TestHazardSourcesKeepTheirOrder(t *testing.T) {
+	t.Parallel()
+	snap := security.Snapshot{Classes: map[hmenum.SecurityClass]security.ClassState{}}
+	for _, c := range []hmenum.SecurityClass{
+		hmenum.SecurityClassWater, hmenum.SecurityClassPanic, hmenum.SecurityClassIntrusion, hmenum.SecurityClassSmoke,
+	} {
+		snap.Classes[c] = security.ClassState{Class: c, Active: true, Sources: []hmevent.SecuritySourceRef{{Name: string(c)}}}
+	}
+	want := []string{"smoke", "intrusion", "panic", "water"}
+	for range 50 {
+		if got := hazardAttributes(snap)["source_names"]; !reflect.DeepEqual(got, want) {
+			t.Fatalf("sources = %v, want %v", got, want)
+		}
 	}
 }

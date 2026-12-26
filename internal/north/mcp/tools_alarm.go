@@ -168,7 +168,12 @@ func registerGetSecurityStatus(s *mcpsdk.Server, d Deps) {
 			Classes:  make([]securityClassSummary, 0, len(snap.Classes)),
 			Faults:   make([]securityFaultSummary, 0, len(snap.Faults)),
 		}
-		for class, st := range snap.Classes {
+		// In the order the classes are declared, the most severe first.
+		for _, class := range hmenum.SecurityClasses() {
+			st, known := snap.Classes[class]
+			if !known {
+				continue
+			}
 			out.Classes = append(out.Classes, securityClassSummary{
 				Class:    string(class),
 				Active:   st.Active,
@@ -176,7 +181,6 @@ func registerGetSecurityStatus(s *mcpsdk.Server, d Deps) {
 				Sources:  len(st.Sources),
 			})
 		}
-		sortByClass(out.Classes)
 		for i := range snap.Faults {
 			f := &snap.Faults[i]
 			out.Faults = append(out.Faults, securityFaultSummary{
@@ -258,16 +262,6 @@ func registerResetMotion(s *mcpsdk.Server, d Deps) {
 		reset, failed := d.AlarmControl.ResetMotion(ctx, in.ZoneID)
 		return nil, resetMotionOut{Reset: reset, Failed: failed}, nil
 	})
-}
-
-// sortByClass keeps the class list deterministic for a reasoning
-// client, which otherwise sees Go's randomised map order.
-func sortByClass(in []securityClassSummary) {
-	for i := 1; i < len(in); i++ {
-		for j := i; j > 0 && in[j].Class < in[j-1].Class; j-- {
-			in[j], in[j-1] = in[j-1], in[j]
-		}
-	}
 }
 
 // countdownKind reports the timer kind only when it is one the countdown

@@ -14,10 +14,11 @@ import (
 
 // This file covers the always-on hazard/panic class (notes/concepts/alarm-concept.md
 // §6.1/§7): sensors flagged AlwaysOn bypass the arm-state machine
-// entirely, drive the panel to triggered from any state, and return to
-// the state they interrupted (preTriggerState) once the trigger window
-// elapses — never into the state machine's own retrigger/post-trigger
-// arithmetic.
+// entirely and drive the panel to triggered from any state. The machine
+// goes on underneath, so the panel returns to whatever it does by the
+// time the trigger window elapses — never into the state machine's own
+// retrigger/post-trigger arithmetic. side_incident_test.go covers the two
+// running at once.
 
 // alwaysOnCause is the subset of the persisted incident-cause document
 // this file asserts on.
@@ -58,37 +59,7 @@ func TestAlwaysOn_HazardTriggersFromDisarmedIndependentOfArmState(t *testing.T) 
 	})
 }
 
-func TestAlwaysOn_PanicSensorHonorsPerSensorSilentFlag(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		h.seedStandardZone()
-		h.seedSensor("panic-1", "eg", hmenum.AlarmSensorTypePanic, engine.SensorConfig{
-			AlwaysOn: true, PanicSilent: true,
-		})
-		h.start()
-
-		h.eng.HandleSensorEvent(h.ctx, "panic-1", true)
-
-		h.wantState("eg", hmenum.AlarmZoneStateTriggered)
-		fire := h.outputs.lastFire(t)
-		if !fire.Opts.Policy.Silent {
-			t.Fatalf("panic policy = %+v, want Silent=true (per-sensor PanicSilent)", fire.Opts.Policy)
-		}
-		inc, ok := h.openIncident("eg")
-		if !ok {
-			t.Fatal("expected an open incident")
-		}
-		var cause alwaysOnCause
-		if err := jsonUnmarshal(inc.CauseJSON, &cause); err != nil {
-			t.Fatalf("unmarshal cause: %v", err)
-		}
-		if cause.Kind != "panic" {
-			t.Fatalf("cause = %+v, want kind=panic", cause)
-		}
-	})
-}
-
-func TestAlwaysOn_ElapsedReturnsToTheStateItInterrupted(t *testing.T) {
+func TestAlwaysOn_ElapsedReturnsToTheMachineState(t *testing.T) {
 	t.Run("disarmed before stays disarmed after", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			h := newHarness(t)
@@ -106,22 +77,25 @@ func TestAlwaysOn_ElapsedReturnsToTheStateItInterrupted(t *testing.T) {
 			if got := h.mustSnapshot("eg").Mode; got != hmenum.AlarmModeDisarmed {
 				t.Fatalf("mode after the always-on episode = %s, want disarmed", got)
 			}
-			if n := h.outputs.stopCount(); n == 0 {
-				t.Fatal("expected StopAll at the end of the always-on episode")
-			}
+			h.wantCalls("fire 1", "stop 1")
 			if _, ok := h.openIncident("eg"); ok {
 				t.Fatal("incident should be closed once the always-on episode ends")
 			}
 		})
 	})
 
-	t.Run("armed before resumes armed after with a recaptured baseline", func(t *testing.T) {
+	t.Run("armed before stays armed with its open baseline", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			h := newHarness(t)
 			h.seedStandardZone()
 			h.seedSensor("panic-1", "eg", hmenum.AlarmSensorTypePanic, engine.SensorConfig{AlwaysOn: true})
 			h.start()
-			h.armFull()
+			// The window stands open and is left out of the arming.
+			h.eng.HandleSensorEvent(h.ctx, "window", true)
+			if _, err := h.eng.Arm(h.ctx, "eg", engine.ArmRequest{Mode: hmenum.AlarmModeFull, Bypass: []string{"window"}}); err != nil {
+				t.Fatalf("arm: %v", err)
+			}
+			h.advance(30 * time.Second)
 
 			h.eng.HandleSensorEvent(h.ctx, "panic-1", true)
 			h.wantState("eg", hmenum.AlarmZoneStateTriggered)
@@ -130,7 +104,13 @@ func TestAlwaysOn_ElapsedReturnsToTheStateItInterrupted(t *testing.T) {
 			h.advance(60 * time.Second)
 			h.wantState("eg", hmenum.AlarmZoneStateArmed)
 			if got := h.mustSnapshot("eg").Mode; got != hmenum.AlarmModeFull {
-				t.Fatalf("mode after the always-on episode = %s, want full (resumed)", got)
+				t.Fatalf("mode after the always-on episode = %s, want full", got)
+			}
+			if got := h.mustSnapshot("eg").Bypassed; len(got) != 1 || got[0] != "window" {
+				t.Errorf("bypassed after the always-on episode = %v, want the window", got)
+			}
+			if h.journal.has("armed_after_closing") || len(h.journal.entriesOfClass(hmenum.AlarmJournalClassArm)) != 2 {
+				t.Errorf("the end of the alarm armed the zone again: %v", h.journal.events())
 			}
 		})
 	})
@@ -164,7 +144,7 @@ func TestAlwaysOn_SilenceStopsOutputsWithoutEndingTheEpisodeEarly(t *testing.T) 
 
 		// A silenced always-on incident does not re-trigger (unlike an
 		// intrusion incident it never runs retrigger cycles at all); it
-		// still returns to the interrupted state once the window elapses.
+		// still ends once the window elapses.
 		h.advance(engine.DefaultTriggerSeconds * time.Second)
 		h.wantState("eg", hmenum.AlarmZoneStateDisarmed)
 	})
@@ -224,7 +204,7 @@ func TestAlwaysOn_FiresDuringARunningWalkTest(t *testing.T) {
 	})
 }
 
-func TestAlwaysOn_RestoreAfterWindowElapsedWhileDownReturnsToPreTriggerState(t *testing.T) {
+func TestAlwaysOn_RestoreAfterWindowElapsedWhileDownReturnsToTheMachineState(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
 		h.seedStandardZone()

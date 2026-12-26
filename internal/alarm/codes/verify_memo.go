@@ -21,10 +21,10 @@ const memoCapacity = 256
 // one exact candidate set.
 //
 // Verifying a code means deriving an argon2id key per applicable enabled
-// code — deliberately expensive, hundreds of milliseconds each — and a
+// code — deliberately expensive — and a
 // code that matches nothing has to be checked against every one of them.
-// A household with five codes therefore burned seconds of CPU on a single
-// mistyped PIN, and burned them again on the retry.
+// In a household with five codes a single mistyped PIN therefore costs
+// five derivations, and the retry another five.
 //
 // The memo turns that into one lookup plus at most one derivation. A code
 // resolved before against the same candidate set narrows the sweep to the

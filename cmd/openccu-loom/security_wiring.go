@@ -18,6 +18,7 @@ import (
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/internal/wiring"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
 // securityHealthComponent is the /health component name for the Security &
@@ -49,9 +50,21 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 		recordUnhealthy("persistence-unavailable")
 		return nil
 	}
-	var bus *events.Bus
+	var bus, covertBus *events.Bus
+	var openIncidents func(func(hmevent.AlarmTriggeredEvent, bool))
+	var alarmStatus security.AlarmStatus
 	if alarmSvc != nil {
+		// The webhook listens there whether or not the engine runs, and
+		// under the hidden visibility it is the only one a silent panic may
+		// reach. Without an engine this domain reports it there itself.
+		covertBus = alarmSvc.CovertBus()
+	}
+	// A switched-off engine opens no incident, so nothing would answer for a
+	// source this domain leaves to it. It counts as no engine at all.
+	if alarmSvc != nil && cfg.Alarm.AlarmEnabled() {
 		bus = alarmSvc.Bus()
+		openIncidents = alarmSvc.Engine().OpenIncidents
+		alarmStatus = alarmSvc
 	}
 	svc, err := security.New(security.Deps{
 		Settings: security.Settings{
@@ -70,9 +83,12 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 			Sensors: sqlitestore.NewAlarmSensorStore(db),
 			Zones:   sqlitestore.NewAlarmZoneStore(db),
 		},
-		AlarmBus: bus,
-		Logger:   logger,
-		Catalogs: catalogs,
+		AlarmBus:       bus,
+		AlarmStatus:    alarmStatus,
+		CovertAlarmBus: covertBus,
+		OpenIncidents:  openIncidents,
+		Logger:         logger,
+		Catalogs:       catalogs,
 	})
 	if err != nil {
 		logger.Error("security service construction failed", slog.String("err", err.Error()))
@@ -143,8 +159,8 @@ func wireSecurityIndexRefresh(m *wiring.Manifest, alarmSvc *alarm.Service, secur
 // the handover and nothing else.
 func wireSecurityIndexRefreshHook(alarmSvc *alarm.Service, securitySvc *security.Service, logger *slog.Logger) {
 	alarmSvc.SetConfigChangedHook(func(ctx context.Context) {
-		if err := securitySvc.RebuildIndex(ctx); err != nil {
-			logger.Error("security: rebuild index after alarm config change",
+		if err := securitySvc.AlarmConfigChanged(ctx); err != nil {
+			logger.Error("security: update after alarm config change",
 				slog.String("err", err.Error()))
 		}
 	})

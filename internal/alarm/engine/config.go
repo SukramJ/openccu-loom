@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -56,8 +57,9 @@ type ZoneConfig struct {
 	// (notes/concepts/alarm-concept.md §6.1/§7). The zero value is loud.
 	HazardOutputs OutputPolicy `json:"hazard_outputs"`
 	// PanicOutputs is the always-on panic-class output policy. The zero
-	// value is loud; a silent panic (per-sensor PanicSilent or an
-	// explicit silent PanicTrigger) forces Silent for that activation.
+	// value is loud. A silent panic (per-sensor PanicSilent or an explicit
+	// silent PanicTrigger) goes further than Silent does: it fires the
+	// notification outputs and nothing else, not even a light.
 	PanicOutputs OutputPolicy `json:"panic_outputs"`
 	// Schedules lists daily arm schedules and reminders for the zone
 	// (notes/concepts/alarm-concept.md §15 row 19). The schedule service computes
@@ -98,7 +100,8 @@ type CodePolicy struct {
 	// the default: require a disarm code when the zone has an enabled
 	// code (the CodeValidator resolves the "codes exist" half — an
 	// empty code against an zone with no codes is permitted, so the
-	// requirement can never lock everyone out).
+	// requirement can never lock everyone out). It gates a change of the
+	// mode of a zone that is not disarmed as well; see [Engine.Arm].
 	RequireDisarm *bool `json:"require_disarm,omitempty"`
 	// RequireSilence gates silence per source surface (default off per
 	// S3; keyed by the source string, e.g. "mqtt").
@@ -106,7 +109,7 @@ type CodePolicy struct {
 	// It reaches the anonymous planes only. resolveCode drops the
 	// requirement for every pre-authenticated source — the operator
 	// surfaces (CodeSourceRESTOperator, CodeSourceWSOperator,
-	// CodeSourceHmcli) carry a session, and CodeSourceKeypad /
+	// CodeSourceHmcli) carry a login, and CodeSourceKeypad /
 	// CodeSourceRemote are authenticated by the slot or binding match
 	// and carry no PIN that could be typed — so an entry keyed on one of
 	// those is accepted, persisted and inert. Pinned by
@@ -152,9 +155,9 @@ type ModeConfig struct {
 	TriggerSeconds int `json:"trigger_time_s,omitempty"`
 	// PreAlarmSeconds runs a pre-alarm phase before the full trigger
 	// (notes/concepts/alarm-concept.md §15 row 21): the incident opens and only
-	// the pre-alarm output classes (chirp / notification / light) fire
-	// for this long, then the full policy escalates. 0 disables. A
-	// silence during the pre-alarm phase cancels the full escalation.
+	// the chirp, notification and alarm-light outputs fire for this long,
+	// then the full policy escalates. 0 disables. A silence during the
+	// pre-alarm phase cancels the full escalation.
 	PreAlarmSeconds int `json:"pre_alarm_s,omitempty"`
 	// MaxRetriggerCycles is the number of additional output cycles
 	// per incident after the initial one (0 = fire once).
@@ -229,8 +232,8 @@ type SensorConfig struct {
 	// this sensor when non-nil.
 	EntryDelayOverrideSeconds *int `json:"entry_delay_override_s,omitempty"`
 	// AlwaysOn marks hazard/panic-class sensors that bypass the
-	// arm-state machine. Accepted and persisted here; the always-on
-	// trigger path ships with the hazard/panic slice.
+	// arm-state machine: an activation opens an incident in every arm
+	// state, disarmed included.
 	AlwaysOn bool `json:"always_on,omitempty"`
 	// ActiveValues names the enumerated values that count as an
 	// activation. It exists because the default rule — "active unless
@@ -251,17 +254,12 @@ type SensorConfig struct {
 	// on different authority:
 	//
 	// The positional half is firmware. The integer an ENUM delivers on
-	// the legacy XML-RPC surface IS its index in the declared VALUE_LIST —
-	// the HmIP server builds the description's list and the wire ordinal
-	// from the same value set — and the shipped configuration turns
-	// that substitution on
-	// (../OpenCCU-Base/etc/config_templates/crRFD.conf:47,
-	// Legacy.Parameter.ReplaceEnumValueWithOrdinal=true). Note the
-	// physical radio bytes are not the ordinals — a window state maps
-	// {CLOSED, TILTED, OPEN} onto {0, 100, 200} — so this flag is what
-	// makes an index scan correct at all. On BidCos the same holds by a
-	// different route: an option list is emitted as VALUE_LIST[i] with
-	// MIN 0 and MAX size-1
+	// the legacy XML-RPC surface IS its index in the declared VALUE_LIST,
+	// because the shipped configuration replaces the value by its ordinal
+	// (../OpenCCU-Base/etc/config_templates/crRFD.conf:49,
+	// Legacy.Parameter.ReplaceEnumValueWithOrdinal=true). On BidCos the
+	// same holds by a different route: an option list is emitted as
+	// VALUE_LIST[i] with MIN 0 and MAX size-1
 	// (../OpenCCU-Base/src/libhsscomm/HSSLogicalTypeOption.cpp).
 	//
 	// "Index 0 means idle" is NOT a firmware rule and is UNVERIFIED as a
@@ -277,9 +275,8 @@ type SensorConfig struct {
 	// silently, and only naming the values explicitly here defends
 	// against it.
 	//
-	// Empty selects exactly the previous behaviour, so an existing
-	// enrollment keeps its meaning; a value is only ever narrowed by an
-	// explicit operator choice.
+	// Empty selects the default rule: what counts as an activation is
+	// only ever narrowed by an explicit operator choice.
 	ActiveValues []string `json:"active_values,omitempty"`
 	// AllowOpenAfterArming lets the sensor remain open through
 	// arming; only a re-activation after clearing triggers.
@@ -301,7 +298,8 @@ type SensorConfig struct {
 	// before it counts (notes/concepts/alarm-concept.md §6.2) — the debounce for
 	// twitchy PIRs and doors rattling in wind. 0 counts instantly.
 	// Applies to the arm-state path only, never to always-on
-	// hazard/panic sensors.
+	// hazard/panic sensors, and never to a button press, which does not
+	// persist; see [HoldTimeInert].
 	HoldTimeSeconds int `json:"hold_time,omitempty"`
 	// Group names an optional cross-zoning group: a grouped sensor only
 	// triggers when a second distinct member of the same group
@@ -309,8 +307,8 @@ type SensorConfig struct {
 	// §6.2). Empty disables grouping.
 	Group string `json:"group,omitempty"`
 	// PanicSilent marks a panic-class always-on sensor whose activation
-	// fires the panic policy with acoustic outputs suppressed (silent
-	// panic / duress panic — notifications only).
+	// only notifies (silent panic / duress panic). Whether the zone shows
+	// it is up to the duress visibility; below the full level it does not.
 	PanicSilent bool `json:"panic_silent,omitempty"`
 }
 
@@ -328,10 +326,32 @@ func RequiresAlwaysOn(sensorType hmenum.AlarmSensorType) bool {
 	return sensorType == hmenum.AlarmSensorTypeHazard
 }
 
-// AlwaysOnViolated reports whether cfg contradicts [RequiresAlwaysOn] for a
-// sensor of this type.
+// AlwaysOnViolated reports whether cfg lacks the always-on flag although the
+// sensor needs it: by its type, see [RequiresAlwaysOn], or because it is
+// meant to raise a silent panic.
 func AlwaysOnViolated(sensorType hmenum.AlarmSensorType, cfg SensorConfig) bool {
-	return RequiresAlwaysOn(sensorType) && !cfg.AlwaysOn
+	return (RequiresAlwaysOn(sensorType) || silentPanic(sensorType, cfg)) && !cfg.AlwaysOn
+}
+
+// silentPanic reports whether the sensor is configured for a silent panic.
+// The flag is read on the always-on path alone, so without always-on the
+// sensor would raise an ordinary, loud alarm while the zone is armed and
+// nothing at all while it is not.
+func silentPanic(sensorType hmenum.AlarmSensorType, cfg SensorConfig) bool {
+	return sensorType == hmenum.AlarmSensorTypePanic && cfg.PanicSilent
+}
+
+// IsMomentary reports whether a sensor on this parameter reports button
+// presses instead of a state.
+func IsMomentary(parameter string) bool {
+	return hmenum.Parameter(parameter).IsClickEvent()
+}
+
+// HoldTimeInert reports whether cfg asks for a hold time that the parameter
+// cannot serve: a press is over at once, so nothing is left to persist.
+// The write path refuses it; [LoadSensorConfig] reads a stored one as zero.
+func HoldTimeInert(parameter string, cfg SensorConfig) bool {
+	return cfg.HoldTimeSeconds > 0 && IsMomentary(parameter)
 }
 
 // InMode reports whether the sensor participates in mode.
@@ -361,7 +381,8 @@ func ParseZoneConfig(raw string) (ZoneConfig, error) {
 	return cfg, nil
 }
 
-// ParseSensorConfig decodes an alarm_sensors.config_json document.
+// ParseSensorConfig decodes an alarm_sensors.config_json document as it is
+// written. For what is in force see [LoadSensorConfig].
 func ParseSensorConfig(raw string) (SensorConfig, error) {
 	var cfg SensorConfig
 	if raw == "" {
@@ -369,6 +390,32 @@ func ParseSensorConfig(raw string) (SensorConfig, error) {
 	}
 	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
 		return SensorConfig{}, fmt.Errorf("engine: parse sensor config: %w", err)
+	}
+	return cfg, nil
+}
+
+// LoadSensorConfig returns the configuration in force for an enrolled
+// sensor. A stored row can hold what the write path would correct or refuse
+// today:
+//
+//   - A silent panic sensor is always on, whatever the row says.
+//   - A hold time that is never applied, on an always-on sensor or on a
+//     button press, reads as none.
+//
+// Everything that reads an enrollment goes through here — the engine, the
+// Security & Safety domain and the sensor form. The first two divide the
+// reporting of a panic between them by the always-on flag, so if they read
+// it differently, nobody reports it.
+func LoadSensorConfig(row *sqlitestore.AlarmSensorRow) (SensorConfig, error) {
+	cfg, err := ParseSensorConfig(row.ConfigJSON)
+	if err != nil {
+		return SensorConfig{}, err
+	}
+	if silentPanic(row.SensorType, cfg) {
+		cfg.AlwaysOn = true
+	}
+	if cfg.AlwaysOn || IsMomentary(row.Parameter) {
+		cfg.HoldTimeSeconds = 0
 	}
 	return cfg, nil
 }

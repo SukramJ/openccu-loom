@@ -200,8 +200,10 @@ func TestTrigger_RetriggerCyclesBoundedByMaxThenReturnsToArmed(t *testing.T) {
 		if n := h.outputs.fireCount(); n != 3 {
 			t.Fatalf("FireCycle count after post-trigger = %d, want 3 (no further fire)", n)
 		}
-		if n := h.outputs.stopCount(); n == 0 {
-			t.Fatal("expected StopAll to be called at post-trigger")
+		// An incident that ends on its own stops what it turned on; the
+		// zone-wide stop belongs to a silence and a disarm.
+		if n := h.outputs.stopCount(); n != 1 || h.outputs.stops[0].All {
+			t.Fatalf("stops at post-trigger = %+v, want the stop of the incident alone", h.outputs.stops)
 		}
 		if _, ok := h.openIncident("eg"); ok {
 			t.Fatal("incident should be closed after post-trigger")

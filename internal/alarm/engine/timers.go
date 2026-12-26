@@ -23,6 +23,11 @@ const (
 	TimerKindTrigger   = "trigger_time"
 	TimerKindPreAlarm  = "pre_alarm"
 	TimerKindAutoRearm = "auto_rearm"
+	// TimerKindSideVisible is the trigger window of an always-on
+	// incident, which runs beside the state timer.
+	TimerKindSideVisible = "side_visible"
+	// TimerKindSideHidden is the same for the incident no surface shows.
+	TimerKindSideHidden = "side_hidden"
 )
 
 // IsCountdownTimerKind reports whether a timer kind is a user-facing

@@ -534,7 +534,9 @@ all-`disarmed`, else the shared mode token when every armed zone
 agrees, otherwise `armed_away` for a mixed set. Master **arm** is
 best-effort — each zone arms independently and a failure surfaces as
 a per-zone `FAILED_TO_ARM` detail rather than failing the whole
-request (`notes/concepts/alarm-concept.md` §18 item 5, "matches G5"); master
+request (`notes/concepts/alarm-concept.md` §18 item 5, "matches G5"). It
+carries no code, so a zone that is armed in another mode and needs a code to
+disarm is one of those failures. Master
 **disarm** disarms every zone unconditionally.
 
 The panel is one item, `panel`: the `alarm_control_panel` state token is its

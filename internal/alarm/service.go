@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/alarm/codes"
@@ -38,6 +39,9 @@ type Settings struct {
 	StopVerifySeconds             int
 	JournalRetentionDays          int
 	RestartLoopBreaker            int
+	// DuressVisibility decides whether a silent panic shows on the
+	// surfaces; see engine.Deps.DuressVisibility.
+	DuressVisibility hmenum.DuressVisibility
 	// MasterPanelName is the localized display name of the aggregate
 	// master panel (resolved by the composition root via the i18n
 	// catalogs so REST/WS/MQTT agree).
@@ -63,19 +67,33 @@ type Service struct {
 	stores   *Stores
 	log      *slog.Logger
 	health   outputs.HealthFunc
-	// outputHealth is the driver layer's fleet-wide health fan-out: the
-	// alarm bus and the daemon tracker still see every output failure,
-	// but — unlike health — it never triggers onPanelHealthEvent, so it
-	// cannot blanket-flip every panel's availability. The output
-	// manager's failures reach the panel projection exclusively through
-	// its zone-scoped ZoneHealth signal.
+	// outputHealth is the fleet-wide health fan-out for a fault that
+	// belongs to one zone, a failed output or an unreadable sensor: the
+	// alarm bus and the daemon tracker see it, but — unlike health — it
+	// never triggers onPanelHealthEvent, so it cannot blanket-flip every
+	// panel's availability. A failed output reaches the panel of its zone
+	// through setPanelZoneHealth, an unreadable sensor reaches no panel.
 	outputHealth outputs.HealthFunc
 
-	bus     *events.Bus
-	journal *alarmjournal.Journal
-	engine  *engine.Engine
-	manager *outputs.Manager
-	codes   *codes.Facade
+	bus *events.Bus
+	// covertBus carries the events of incidents that must not show on any
+	// ordinary surface. A second bus rather than a marker on the first: a
+	// surface that knows nothing of the rule then shows nothing, while a
+	// marker would have every surface show the panic until it is taught to
+	// look.
+	covertBus *events.Bus
+	journal   *alarmjournal.Journal
+	engine    *engine.Engine
+	manager   *outputs.Manager
+	codes     *codes.Facade
+
+	// running is started once the engine is up; see [Service.Running].
+	running atomic.Bool
+	// unhealthy is the last health announced; see [Service.Healthy].
+	unhealthy atomic.Bool
+	// faults keeps the outputs, zones and sensors from clearing each other's
+	// part of the health.
+	faults faults
 
 	mu      sync.Mutex
 	started bool
@@ -122,6 +140,7 @@ func NewService(deps Deps) (*Service, error) {
 		stores:    deps.Stores,
 		log:       logger,
 		bus:       events.NewBus(),
+		covertBus: events.NewBus(),
 		unsubs:    map[string][]func(){},
 		dpIndex:   map[string]sensorBinding{},
 		enums:     newEnumResolver(deps.Registry),
@@ -134,6 +153,7 @@ func NewService(deps Deps) (*Service, error) {
 	// live (the anti-silent-failure surface, S7).
 	inner := deps.Health
 	s.health = func(healthy bool, note string) {
+		s.unhealthy.Store(!healthy)
 		if inner != nil {
 			inner(healthy, note)
 		}
@@ -148,6 +168,7 @@ func NewService(deps Deps) (*Service, error) {
 	// through s.publish would additionally hit onPanelHealthEvent's
 	// fleet-wide flip (see the field doc on Service.outputHealth).
 	s.outputHealth = func(healthy bool, note string) {
+		s.unhealthy.Store(!healthy)
 		if inner != nil {
 			inner(healthy, note)
 		}
@@ -166,18 +187,19 @@ func NewService(deps Deps) (*Service, error) {
 		Ledger:  deps.Stores.Incidents,
 		Journal: s.journal,
 		Rows:    deps.Stores.Outputs,
-		// The fan-out wrapper, not deps.Health: the driver layer is the
-		// only producer of alarm health transitions, and a failed fire or
+		// The fan-out wrapper, not deps.Health: apart from a failed
+		// Start, the driver layer is what reports alarm health
+		// transitions, and a failed fire or
 		// an unverified stop has to reach the alarm bus as well as the
 		// daemon tracker. Passing the inner callback here leaves every
 		// live surface reporting a healthy alarm system while a siren is
 		// stuck on. outputHealth rather than health: see the field doc
 		// on Service.outputHealth for why the two must stay distinct.
-		Health: s.outputHealth,
+		Health: s.onOutputHealth,
 		// ZoneHealth drives the alarm-control-panel projection's
 		// per-zone availability: a failure scoped to one zone must
 		// not remove Home Assistant's disarm control from the others.
-		ZoneHealth:             s.onOutputZoneHealth,
+		ZoneHealth:             s.setPanelZoneHealth,
 		Logger:                 logger,
 		DefaultSirenDuration:   time.Duration(deps.Settings.DefaultSirenSeconds) * time.Second,
 		MaxAcousticPerIncident: time.Duration(deps.Settings.MaxAcousticPerIncidentSeconds) * time.Second,
@@ -210,6 +232,7 @@ func NewService(deps Deps) (*Service, error) {
 	s.intents = newIntentRouter(s)
 	s.schedules = newScheduleRunner(scheduleRunnerDeps{
 		Zones:   deps.Stores.Zones,
+		Config:  s.zoneConfig,
 		Engine:  eng,
 		Journal: s.journal,
 		Publish: s.publish,
@@ -241,10 +264,6 @@ func (s *Service) armFailureHookRef() ArmFailureHook {
 	s.mu.Unlock()
 	return fn
 }
-
-// Codes exposes the codes facade for management surfaces (REST/WS
-// code CRUD, hmcli).
-func (s *Service) Codes() *codes.Facade { return s.codes }
 
 // NotifyCodesChanged publishes the codes-changed reconcile poke on the
 // alarm bus. The composition root wires it into the code CRUD adapter;
@@ -279,7 +298,7 @@ func (s *Service) EffectiveCodePolicy(ctx context.Context, zoneID string) (armRe
 	if err != nil || !ok {
 		return false, false
 	}
-	cfg, err := engine.ParseZoneConfig(row.ConfigJSON)
+	cfg, err := s.zoneConfig(&row)
 	if err != nil {
 		return false, false
 	}
@@ -375,8 +394,16 @@ func (s *Service) Name() string { return "alarm" }
 // webhook adapters subscribe here).
 func (s *Service) Bus() *events.Bus { return s.bus }
 
+// CovertBus exposes the bus of hidden incidents: the state, trigger and
+// notification events of a silent panic the visibility setting keeps off
+// the ordinary surfaces. Only a consumer that reports past the people on
+// site belongs here — the operator's webhook and the Security & Safety
+// domain, which decides on the phone report. Anything that renders on
+// site, retains or counts must stay on [Service.Bus].
+func (s *Service) CovertBus() *events.Bus { return s.covertBus }
+
 // Engine exposes the engine for command surfaces (REST/WS handlers,
-// hmcli).
+// MQTT, MCP).
 func (s *Service) Engine() *engine.Engine { return s.engine }
 
 // Manager exposes the output-driver layer (test fire, reconcile).
@@ -397,6 +424,7 @@ func (s *Service) Reload(ctx context.Context) error {
 	if err := s.engine.Reload(ctx); err != nil {
 		return err
 	}
+	s.refreshConfigFaults()
 	s.seedPanels(ctx)
 	s.schedules.start(ctx) // recompute every schedule's daily-time chain
 	// Enrollment decides which data points the Security & Safety domain
@@ -477,12 +505,25 @@ func (s *Service) Start(ctx context.Context) error {
 	// the model here: a device deleted while the daemon was down is
 	// otherwise restored as available and never corrected.
 	s.refreshSensorPresence(ctx)
+	s.refreshConfigFaults()
 	s.seedPanels(ctx)
 	s.scheduleRetention()
 	s.schedules.start(ctx)
+	s.running.Store(true)
 	s.log.Info("alarm service started")
 	return nil
 }
+
+// Running reports whether the alarm engine is up. It is not when the alarm
+// system is switched off, and not when it failed to start, which [Service.Start]
+// reports without an error: the engine raises no alarm in either case, so
+// somebody else has to answer for a panic button. Safe to call from any
+// bus handler.
+func (s *Service) Running() bool { return s.running.Load() }
+
+// Healthy returns the health the service announced last, for a consumer that
+// starts listening after it. Like [Service.Running], it never blocks.
+func (s *Service) Healthy() bool { return !s.unhealthy.Load() }
 
 // startInner performs the fallible part of Start.
 func (s *Service) startInner(ctx context.Context) error {
@@ -506,6 +547,7 @@ func (s *Service) Stop(ctx context.Context) error {
 		return nil
 	}
 	s.started = false
+	s.running.Store(false)
 	unsubs := s.unsubs
 	s.unsubs = map[string][]func(){}
 	retention := s.retention
@@ -580,7 +622,11 @@ func (s *Service) notifyOutputFired(n outputs.Notification) {
 	// label on the list left exactly those notifications unlabelled and
 	// indistinguishable from an intrusion alert.
 	cause := incidentCauseKind(n.Incident.CauseJSON)
-	s.bus.Publish(hmevent.AlarmNotificationEvent{
+	bus := s.bus
+	if n.Incident.Hidden {
+		bus = s.covertBus
+	}
+	bus.Publish(hmevent.AlarmNotificationEvent{
 		Base:       hmevent.NewBaseAt(time.Now()),
 		ZoneID:     n.Row.ZoneID,
 		ZoneName:   n.ZoneName,
@@ -592,14 +638,23 @@ func (s *Service) notifyOutputFired(n outputs.Notification) {
 		Webhook:    n.Config.NotifyWebhookEnabled(),
 		Cause:      cause,
 		Sources:    n.Sources,
+		Covert:     n.Incident.Hidden,
 	})
 }
 
 // publish fans an alarm event onto the alarm bus. Bus.Publish is
 // generic over the concrete type, so the sink dispatches explicitly.
+//
+// A covert event goes to the covert bus and nowhere else: neither the
+// CCU system variable that mirrors the zone nor the panel entity may move
+// for an incident that must not show.
 func (s *Service) publish(e hmevent.Event) {
 	switch ev := e.(type) {
 	case hmevent.AlarmStateChangedEvent:
+		if ev.Covert {
+			s.covertBus.Publish(ev)
+			return
+		}
 		s.bus.Publish(ev)
 		if s.sysvarMirror != nil {
 			s.sysvarMirror.onStateChanged(ev)
@@ -608,6 +663,10 @@ func (s *Service) publish(e hmevent.Event) {
 			s.onPanelStateEvent(ev)
 		}
 	case hmevent.AlarmTriggeredEvent:
+		if ev.Covert {
+			s.covertBus.Publish(ev)
+			return
+		}
 		s.bus.Publish(ev)
 	case hmevent.AlarmReadinessChangedEvent:
 		s.bus.Publish(ev)
@@ -625,16 +684,14 @@ func (s *Service) publish(e hmevent.Event) {
 	case hmevent.AlarmPanelChangedEvent:
 		s.bus.Publish(ev)
 	case hmevent.AlarmDuressEvent:
-		// Never omit this case again. A duress code entered under
-		// coercion reached the default branch and was logged instead of
-		// published, so the whole covert-trigger feature produced one
-		// hidden journal row and nothing else — on every surface, at
-		// every configured visibility level. The visibility policy sits
-		// downstream of here and could not compensate.
+		// Without this case a duress code entered under coercion leaves
+		// one hidden journal row and nothing else, at every configured
+		// visibility level: the visibility policy sits downstream of here
+		// and cannot compensate.
 		s.bus.Publish(ev)
 	case hmevent.AlarmReminderEvent:
-		// Same omission, second event: a schedule reminder never left
-		// the sink either.
+		// The webhook and the WebSocket subscriber send the schedule
+		// reminder on.
 		s.bus.Publish(ev)
 	default:
 		// Reaching this branch means a producer emits an event type this
@@ -685,6 +742,18 @@ func (s *Service) reconcile(ctx context.Context) {
 			s.manager.StopUnowned(ctx, snap.ID)
 		}
 	}
+	// A zone the engine had to leave out can still have a siren on from
+	// before the restart, and nobody else would end it.
+	for zoneID, zone := range s.engine.UnreadableZones() {
+		if zone.Running != nil {
+			continue
+		}
+		if alarming, incidentID := s.engine.StoredAlarm(ctx, zoneID); alarming {
+			s.manager.BoundSounding(ctx, zoneID, incidentID)
+		} else {
+			s.manager.StopUnowned(ctx, zoneID)
+		}
+	}
 }
 
 // scheduleRetention starts the daily journal-retention chain. The
@@ -704,7 +773,7 @@ func (s *Service) scheduleRetention() {
 			if n, err := s.journal.Purge(hmreqctx.Daemon(), maxAge); err != nil {
 				s.log.Error("alarm journal retention failed", "error", err)
 			} else if n > 0 {
-				s.log.Info("alarm journal retention", "deleted", n)
+				s.log.Debug("alarm journal retention", "deleted", n)
 			}
 			s.purgeIncidents(maxAge)
 			s.mu.Lock()
@@ -744,6 +813,9 @@ func incidentCauseKind(causeJSON string) string {
 // cascade, so sweeping orphans afterwards is what keeps the ledger
 // from outliving every incident it describes.
 //
+// The counts are logged at debug: hidden incidents are among them, and
+// nobody may learn from the ordinary log that there was one.
+//
 // Retention runs on the service lifetime, detached from any caller.
 //
 //nolint:contextcheck // periodic retention has no caller ctx
@@ -756,7 +828,7 @@ func (s *Service) purgeIncidents(maxAge time.Duration) {
 	if n, err := s.stores.Incidents.PurgeClosedBefore(ctx, cutoff); err != nil {
 		s.log.Error("alarm incident retention failed", "error", err)
 	} else if n > 0 {
-		s.log.Info("alarm incident retention", "deleted", n)
+		s.log.Debug("alarm incident retention", "deleted", n)
 	}
 	if s.stores.IncidentSources == nil {
 		return
@@ -764,7 +836,7 @@ func (s *Service) purgeIncidents(maxAge time.Duration) {
 	if n, err := s.stores.IncidentSources.PurgeOrphans(ctx); err != nil {
 		s.log.Error("alarm incident source retention failed", "error", err)
 	} else if n > 0 {
-		s.log.Info("alarm incident source retention", "deleted", n)
+		s.log.Debug("alarm incident source retention", "deleted", n)
 	}
 }
 
@@ -788,5 +860,6 @@ func (s *Service) engineDeps(deps Deps, mgr *outputs.Manager, logger *slog.Logge
 		Validator:           s.codes,
 		Logger:              logger,
 		RestartLoopBreakerK: deps.Settings.RestartLoopBreaker,
+		DuressVisibility:    deps.Settings.DuressVisibility,
 	}
 }

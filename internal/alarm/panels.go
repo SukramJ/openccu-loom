@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
 	"github.com/SukramJ/openccu-loom/internal/model/alarmpanel"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
@@ -27,9 +26,9 @@ type panelRegistry struct {
 	// global signal (the alarm service itself failing to start), never
 	// on one output's failure — see zoneUnhealthy.
 	health bool
-	// zoneUnhealthy holds the zone IDs currently degraded by their own
-	// enrolled output(s) failing (present == degraded; absent ==
-	// healthy). A zone panel's Available is health && !zoneUnhealthy;
+	// zoneUnhealthy holds the zone IDs currently degraded by a failed
+	// output or an unreadable sensor of their own (present == degraded;
+	// absent == healthy). A zone panel's Available is health && !zoneUnhealthy;
 	// the master aggregate is health alone, so one zone's broken siren
 	// never removes Home Assistant's disarm control from the other
 	// zones or the whole-house panel during an active alarm.
@@ -124,7 +123,7 @@ func (s *Service) modesForZone(ctx context.Context, zoneID string) []hmenum.Alar
 	if err != nil || !ok {
 		return nil
 	}
-	cfg, err := engine.ParseZoneConfig(row.ConfigJSON)
+	cfg, err := s.zoneConfig(&row)
 	if err != nil {
 		return nil
 	}
@@ -167,7 +166,7 @@ func (s *Service) onPanelStateEvent(e hmevent.AlarmStateChangedEvent) {
 // onPanelHealthEvent flips the fleet-wide baseline on every panel. It
 // only ever fires for a genuinely global condition — the alarm service
 // itself failing to start — never for one output's failure: those are
-// scoped through onOutputZoneHealth instead, so a siren stuck in one
+// scoped through setPanelZoneHealth instead, so a siren stuck in one
 // zone does not remove Home Assistant's disarm control from the
 // others while an alarm is active.
 func (s *Service) onPanelHealthEvent(e hmevent.AlarmHealthChangedEvent) {
@@ -194,13 +193,12 @@ func (s *Service) onPanelHealthEvent(e hmevent.AlarmHealthChangedEvent) {
 	}
 }
 
-// onOutputZoneHealth applies the output manager's zone-scoped health
-// signal to exactly the zone panel the failing (or recovered) output
-// belongs to. It never touches another zone's panel or the master
-// aggregate: an output enrolled in one zone must not take away the
-// ability to disarm the other zones, or the whole house, at the exact
-// moment an alarm needs that control.
-func (s *Service) onOutputZoneHealth(zoneID string, healthy bool) {
+// setPanelZoneHealth applies a zone-scoped health to exactly one zone panel:
+// that of the zone with the failing (or recovered) output. It never touches
+// another zone's panel or the master aggregate: an output enrolled in one zone
+// must not take away the ability to disarm the other zones, or the whole
+// house, at the exact moment an alarm needs that control.
+func (s *Service) setPanelZoneHealth(zoneID string, healthy bool) {
 	r := s.panels
 	if r == nil {
 		return

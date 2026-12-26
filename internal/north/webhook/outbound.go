@@ -62,9 +62,11 @@ type Outbound struct {
 	centralAllow map[string]struct{} // empty => all centrals
 
 	// alarmBus is the daemon-level alarm event bus (nil until wired via
-	// SetAlarmBus). It is separate from the per-central buses because
-	// alarm zones are daemon-level, not central-scoped.
-	alarmBus *events.Bus
+	// SetAlarmBuses). It is separate from the per-central buses because
+	// alarm zones are daemon-level, not central-scoped. covertAlarmBus is
+	// its counterpart for hidden incidents.
+	alarmBus       *events.Bus
+	covertAlarmBus *events.Bus
 	// securityBus is the Security & Safety domain bus (nil until wired
 	// via SetSecurityBus). Independent of alarmBus: the domain reports
 	// with or without an alarm engine.
@@ -126,14 +128,20 @@ func NewOutbound(reg *central.Registry, cfg config.NorthWebhook, logger *slog.Lo
 	return o
 }
 
-// SetAlarmBus wires the daemon-level alarm event bus so the bridge also
-// forwards alarm-panel events (state, trigger, notification, journal,
+// SetAlarmBuses wires the daemon-level alarm event buses so the bridge
+// also forwards alarm-panel events (state, trigger, notification, journal,
 // health, reminder, duress) under their EventType strings through the existing
 // allow-list (notes/concepts/alarm-concept.md §13.4). Must be called before Start;
-// a nil bus leaves the alarm plane unwired.
-func (o *Outbound) SetAlarmBus(bus *events.Bus) {
+// a nil bus leaves its half of the alarm plane unwired.
+//
+// covert carries the events of a silent panic that the visibility setting
+// hides on site. The webhook delivers them like any other: it reports to
+// whoever the operator chose, not to the people in the room. Both buses
+// are handed over in one call so that neither can be forgotten.
+func (o *Outbound) SetAlarmBuses(bus, covert *events.Bus) {
 	o.mu.Lock()
 	o.alarmBus = bus
+	o.covertAlarmBus = covert
 	o.mu.Unlock()
 }
 
@@ -176,6 +184,9 @@ func (o *Outbound) Start(_ context.Context) error {
 	}
 	if o.alarmBus != nil {
 		o.subscribeAlarm(o.alarmBus)
+	}
+	if o.covertAlarmBus != nil {
+		o.subscribeCovertAlarm(o.covertAlarmBus)
 	}
 	// AttachCentral refuses to subscribe until the bridge reports started, so
 	// the flag has to be set before the observer replays over the centrals
@@ -273,6 +284,18 @@ func (o *Outbound) subscribeAlarm(bus *events.Bus) {
 		bus.Subscribe(o.onAlarmHealthChanged),
 		bus.Subscribe(o.onAlarmReminder),
 		bus.Subscribe(o.onAlarmDuress),
+	)
+}
+
+// subscribeCovertAlarm attaches the handlers for the three event types an
+// alarm service publishes about a hidden incident. The payload is the
+// ordinary one; the negative incident id is the only difference.
+func (o *Outbound) subscribeCovertAlarm(bus *events.Bus) {
+	o.unsubs = append(
+		o.unsubs,
+		bus.Subscribe(o.onAlarmStateChanged),
+		bus.Subscribe(o.onAlarmTriggered),
+		bus.Subscribe(o.onAlarmNotification),
 	)
 }
 
@@ -604,13 +627,12 @@ func (o *Outbound) enqueue(env envelope) {
 // countDrop records one discarded delivery. The first drop is logged at warn
 // level because it marks the moment the endpoint stopped keeping up — after
 // that the queue usually overflows continuously, so further drops are logged
-// at debug to keep a dead receiver from flooding the log. Callers hold o.mu.
+// at debug to keep a dead receiver from flooding the log. The warning names
+// no event, for the reason given at deliver. Callers hold o.mu.
 func (o *Outbound) countDrop(event string) {
 	if o.dropped.Add(1) == 1 {
 		o.logger.Warn("webhook.outbound.queue_overflow",
-			slog.String("event", event),
 			slog.Int("capacity", cap(o.queue)))
-		return
 	}
 	o.logger.Debug("webhook.outbound.dropped", slog.String("event", event))
 }
@@ -629,6 +651,10 @@ func (o *Outbound) worker(queue chan delivery) {
 // Any other refusal ends the attempts at once, because the same request would
 // be refused again. A delivery the endpoint did not take increments the failed
 // counter and is logged; deliver never panics or blocks indefinitely.
+//
+// The warning names no event, whichever it was. Some of them must not be
+// known on site, a silent panic or a duress code, and a line that left the
+// name out for those alone would tell just as much.
 func (o *Outbound) deliver(d delivery) {
 	attempts := len(o.backoff) + 1
 	for attempt := range attempts {
@@ -644,9 +670,9 @@ func (o *Outbound) deliver(d delivery) {
 		if !retry || attempt == attempts-1 {
 			o.failed.Add(1)
 			o.logger.Warn("webhook.outbound.delivery_failed",
-				slog.String("event", d.event),
 				slog.String("reason", err.Error()),
 				slog.Int("attempts", attempt+1))
+			o.logger.Debug("webhook.outbound.delivery_failed_event", slog.String("event", d.event))
 			return
 		}
 	}

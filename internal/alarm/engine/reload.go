@@ -16,8 +16,10 @@ import (
 // the runtime state of surviving zones — the management surface calls
 // it after every configuration write. Surviving zones keep their
 // machine state, bypass list, open incident, and running countdowns;
-// new zones start disarmed; removed zones are disarmed (silence
-// implied) before they vanish, never dropped mid-alarm.
+// new zones start disarmed, unless a start had to leave them out for an
+// unreadable configuration: those resume what the store holds. Removed
+// zones are disarmed (silence implied) before they vanish, never dropped
+// mid-alarm.
 func (e *Engine) Reload(ctx context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -39,26 +41,26 @@ func (e *Engine) Reload(ctx context.Context) error {
 		cfg  ZoneConfig
 	}
 	desired := map[string]*desiredZone{}
+	unreadable := map[string]UnreadableZone{}
+	// resumed are the persisted states of the zones this write repaired.
+	resumed := map[string]sqlitestore.AlarmStateRow{}
 	for i := range zoneRows {
 		row := &zoneRows[i]
 		cfg, err := ParseZoneConfig(row.ConfigJSON)
 		if err != nil {
-			// Keep the previously loaded configuration of this zone
-			// rather than dropping it mid-flight; skip loudly (S7).
-			e.log.Error("alarm zone config unparseable — keeping previous config", "zone", row.ID, "error", err)
-			if _, jerr := e.journal.Append(ctx, JournalEntry{
-				ZoneID: row.ID, Class: hmenum.AlarmJournalClassFault,
-				Event: "zone_config_unparseable", Details: map[string]any{"error": err.Error()},
-			}); jerr != nil {
-				e.log.Error("alarm journal append failed", "error", jerr)
-			}
+			e.noteUnreadableZone(ctx, unreadable, row, err)
 			if prev, ok := e.zones[row.ID]; ok {
 				desired[row.ID] = &desiredZone{name: prev.name, cfg: prev.cfg}
 			}
 			continue
 		}
+		if err := e.loadLeftOut(ctx, row.ID, resumed); err != nil {
+			return err
+		}
 		desired[row.ID] = &desiredZone{name: row.Name, cfg: cfg}
 	}
+	e.dropRemovedLeftOut(ctx, zoneRows)
+	e.unreadableZones = unreadable
 
 	// Drop removed zones. The management surface refuses to delete a
 	// non-disarmed zone, but a direct store write must still never
@@ -67,12 +69,13 @@ func (e *Engine) Reload(ctx context.Context) error {
 		if _, keep := desired[id]; keep {
 			continue
 		}
-		if a.state != hmenum.AlarmZoneStateDisarmed {
+		if a.view().state != hmenum.AlarmZoneStateDisarmed {
 			e.journalEntry(ctx, a, JournalEntry{
 				Class: hmenum.AlarmJournalClassFault, Event: "zone_removed_while_armed",
 			})
 			e.disarmLocked(ctx, a, "engine:reload", "engine")
 		}
+		e.endHidden(ctx, a, closeReasonDisarm, "disarmed", "engine:reload", "engine")
 		a.cancelTimers()
 		// A post-trigger-disarmed zone may still hold a pending
 		// auto-rearm; cancelTimers deliberately leaves it alone, so an
@@ -89,18 +92,11 @@ func (e *Engine) Reload(ctx context.Context) error {
 	for id, d := range desired {
 		a, exists := e.zones[id]
 		if !exists {
-			a = &zone{
-				id:        id,
-				name:      d.name,
-				cfg:       d.cfg,
-				sensors:   map[string]*sensorState{},
-				state:     hmenum.AlarmZoneStateDisarmed,
-				mode:      hmenum.AlarmModeDisarmed,
-				bypassed:  map[string]bool{},
-				openAtArm: map[string]bool{},
-			}
+			a = newZone(id, d.name, d.cfg)
 			e.zones[id] = a
-			e.persist(ctx, a)
+			if _, ok := resumed[id]; !ok {
+				e.persist(ctx, a)
+			}
 			continue
 		}
 		a.name = d.name
@@ -119,33 +115,35 @@ func (e *Engine) Reload(ctx context.Context) error {
 		}
 	}
 
-	e.reloadSensorsLocked(ctx, sensorRows)
+	e.reloadSensorsLocked(ctx, sensorRows, resumed)
 	return nil
 }
 
 // reloadSensorsLocked rebuilds the sensor sets from fresh rows,
 // preserving runtime sensor state (activation, availability, health)
-// of surviving sensors and pruning references to removed ones. The
-// caller holds the lock.
-func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitestore.AlarmSensorRow) {
+// of surviving sensors and pruning references to removed ones. A zone in
+// resumed restores its persisted state once it has its sensors, as at a
+// start. The caller holds the lock.
+func (e *Engine) reloadSensorsLocked(
+	ctx context.Context, sensorRows []sqlitestore.AlarmSensorRow, resumed map[string]sqlitestore.AlarmStateRow,
+) {
 	newSensorsByZone := map[string]map[string]*sensorState{}
 	newIndex := map[string]string{}
+	unreadable := map[string]string{}
 	for i := range sensorRows {
 		row := &sensorRows[i]
 		a, ok := e.zones[row.ZoneID]
 		if !ok {
+			if e.leftOut(row.ZoneID) {
+				continue // the report of the zone covers its sensors
+			}
 			e.log.Warn("alarm sensor references unknown zone", "sensor", row.ID, "zone", row.ZoneID)
 			continue
 		}
-		cfg, err := ParseSensorConfig(row.ConfigJSON)
+		cfg, err := LoadSensorConfig(row)
 		if err != nil {
-			e.log.Error("alarm sensor config unparseable — sensor skipped", "sensor", row.ID, "error", err)
-			if _, jerr := e.journal.Append(ctx, JournalEntry{
-				ZoneID: row.ZoneID, Class: hmenum.AlarmJournalClassFault,
-				Event: "sensor_config_unparseable", Details: map[string]any{"sensor_id": row.ID, "error": err.Error()},
-			}); jerr != nil {
-				e.log.Error("alarm journal append failed", "error", jerr)
-			}
+			unreadable[row.ID] = row.ZoneID
+			e.reportUnreadableSensor(ctx, row, err)
 			continue
 		}
 		set := newSensorsByZone[row.ZoneID]
@@ -154,14 +152,15 @@ func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitesto
 			newSensorsByZone[row.ZoneID] = set
 		}
 		if old, ok := a.sensors[row.ID]; ok {
-			old.row = *row
-			old.cfg = cfg
+			old.enroll(row, cfg)
 			set[row.ID] = old
 		} else {
-			set[row.ID] = &sensorState{row: *row, cfg: cfg, available: true}
+			set[row.ID] = newSensorState(row, cfg)
 		}
 		newIndex[row.ID] = row.ZoneID
 	}
+	e.sensorIndex = newIndex
+	e.unreadableSensors = unreadable
 	for id, a := range e.zones {
 		set := newSensorsByZone[id]
 		if set == nil {
@@ -191,21 +190,27 @@ func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitesto
 		// to arm on every surface until it happens to push. Reads come
 		// from the same cached channel model the live event path feeds.
 		e.refreshSensorValues(ctx, a)
-		e.persist(ctx, a)
+		if row, ok := resumed[id]; ok {
+			e.restoreZone(ctx, a, row)
+		} else {
+			e.persist(ctx, a)
+		}
 		e.refreshReadiness(a)
 	}
-	e.sensorIndex = newIndex
 }
 
-// disarmLocked is the internal disarm transition for engine-initiated
-// paths that already hold the lock.
+// disarmLocked is the disarm transition for callers that already hold
+// the lock. It ends every incident the zone shows. A hidden one stays: a
+// changed configuration gives no all-clear, and whether a person's disarm
+// does is decided by endHiddenByDisarm.
 func (e *Engine) disarmLocked(ctx context.Context, a *zone, by, source string) {
-	from := a.state
+	from := a.view()
 	a.cancelTimers()
 	a.cancelAutoRearm()
-	if a.incident != nil {
-		e.silenceIncident(ctx, a, by, source)
-		e.closeIncident(ctx, a, closeReasonDisarm)
+	if shown := a.shownTracks(); len(shown) > 0 {
+		e.silenceTracks(ctx, a, shown, by, source)
+		e.closeIncident(ctx, a, &a.track, closeReasonDisarm)
+		e.closeSide(ctx, a, &a.visible, closeReasonDisarm)
 	}
 	a.resetToDisarmed()
 	e.persist(ctx, a)

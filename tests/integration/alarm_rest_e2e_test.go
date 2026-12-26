@@ -236,13 +236,14 @@ func TestAlarmRestFullChainCreateArmTriggerSilence(t *testing.T) {
 	// 6. The incident is persisted silenced (the store-level assertion
 	// alarm_engine_e2e_test.go also makes after its engine-level
 	// silence call).
-	inc, ok, err := h.stores.Incidents.GetOpenByZone(ctx, zone.ID)
+	open, err := h.stores.Incidents.ListOpenByZone(ctx, zone.ID)
 	if err != nil {
-		t.Fatalf("get open incident: %v", err)
+		t.Fatalf("list open incidents: %v", err)
 	}
-	if !ok {
+	if len(open) == 0 {
 		t.Fatal("expected an open incident after silence (state stays triggered)")
 	}
+	inc := open[0]
 	if !inc.Silenced {
 		t.Fatal("incident row is not marked silenced after REST silence")
 	}

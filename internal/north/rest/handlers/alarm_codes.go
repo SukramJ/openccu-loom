@@ -389,10 +389,14 @@ func alarmCodeRowFromReq(id string, req hmapi.AlarmCodeRequest, existingHash str
 // S7 fail-visible): a pin code must carry a PIN on creation, and a
 // hardware binding must be well-formed JSON targeting only the fields
 // and edges the intent router (internal/alarm/intents.go) and codes
-// facade (internal/alarm/codes) consume. A rejected write never
-// reaches the store, so a typo'd or unsupported binding cannot be
-// saved and silently never fire.
+// facade (internal/alarm/codes) consume. The duress mark belongs to a pin
+// alone: a key press gives the person no choice of what to enter. A
+// rejected write never reaches the store, so a typo'd or unsupported
+// binding cannot be saved and silently never fire.
 func validateAlarmCodeWrite(req hmapi.AlarmCodeRequest, existingHash string) error {
+	if req.Duress && req.Kind != string(codes.KindPIN) {
+		return fmt.Errorf("duress applies to pin codes only: %w", ErrInvalidAlarmCode)
+	}
 	switch req.Kind {
 	case string(codes.KindPIN):
 		if existingHash == "" && req.PIN == "" {

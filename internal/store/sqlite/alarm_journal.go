@@ -18,6 +18,10 @@ import (
 // retention path (PurgeBefore). Hidden entries exist for duress events —
 // they stay out of user-visible surfaces until resolved but are fully
 // retained, so Query excludes them unless the caller explicitly opts in.
+// A hidden entry has a negative ID: the visible ids stay without gaps, so
+// a reader who sees only those cannot tell that entries are withheld.
+// Entries written before that rule keep their positive ID; the Hidden
+// flag, not the sign, decides.
 type AlarmJournalEntry struct {
 	ID          int64
 	TsMS        int64
@@ -57,9 +61,19 @@ func NewAlarmJournalStore(db *sql.DB) *AlarmJournalStore { return &AlarmJournalS
 // Append inserts e and returns the assigned row id. e.ID is ignored on
 // input — the row id is always assigned by the database.
 func (s *AlarmJournalStore) Append(ctx context.Context, e AlarmJournalEntry) (int64, error) {
-	const q = `
-INSERT INTO alarm_journal (ts_ms, zone_id, class, event, actor, source, incident_id, hidden, details_json)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	const (
+		columns = `ts_ms, zone_id, class, event, actor, source, incident_id, hidden, details_json`
+		values  = `?, ?, ?, ?, ?, ?, ?, ?, ?`
+		visible = `INSERT INTO alarm_journal (` + columns + `) VALUES (` + values + `)`
+		// The id is computed inside the insert, so two writers cannot pick
+		// the same one.
+		hidden = `INSERT INTO alarm_journal (id, ` + columns + `)
+VALUES ((SELECT MIN(COALESCE(MIN(id), 0), 0) - 1 FROM alarm_journal), ` + values + `)`
+	)
+	q := visible
+	if e.Hidden {
+		q = hidden
+	}
 	res, err := s.db.ExecContext(
 		ctx, q,
 		e.TsMS, e.ZoneID, string(e.Class), e.Event, e.Actor, e.Source, e.IncidentID,
@@ -71,8 +85,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	return res.LastInsertId()
 }
 
-// Query returns journal entries matching f, newest first (highest id
-// first). Hidden entries are excluded unless f.IncludeHidden is set — this
+// Query returns journal entries matching f, newest first: by id for the
+// visible feed, by time once hidden entries are included, because their
+// ids are not in one order with the visible ones. Hidden entries are excluded unless f.IncludeHidden is set — this
 // is the duress-privacy filter: a duress event must not surface on a
 // journal view that an intruder standing next to the operator could see.
 func (s *AlarmJournalStore) Query(ctx context.Context, f AlarmJournalFilter) ([]AlarmJournalEntry, error) {
@@ -112,7 +127,11 @@ FROM alarm_journal`
 		// bound parameter in args, never via concatenation.
 		q += " WHERE " + strings.Join(where, " AND ") //nolint:gosec // G202: static fragments; values are parameterized
 	}
-	q += " ORDER BY id DESC"
+	if f.IncludeHidden {
+		q += " ORDER BY ts_ms DESC, ABS(id) DESC"
+	} else {
+		q += " ORDER BY id DESC"
+	}
 	if f.Limit > 0 {
 		q += " LIMIT ?"
 		args = append(args, f.Limit)

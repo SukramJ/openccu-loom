@@ -236,3 +236,24 @@ func TestHealth_AllowOpenAfterArmingOnlyTriggersOnReactivation(t *testing.T) {
 		h.wantState("eg", hmenum.AlarmZoneStateTriggered)
 	})
 }
+
+// TestHealth_CentralLossReachesADisarmedZone loses the CCU while the zone is
+// disarmed, which is when somebody looks whether it can be armed.
+func TestHealth_CentralLossReachesADisarmedZone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedStandardZone()
+		h.start()
+		ready := func() bool { return h.mustSnapshot("eg").Readiness[hmenum.AlarmModeFull].Ready }
+		for _, connected := range []bool{false, true} {
+			before := len(h.journal.events())
+			h.eng.HandleCentralConnectivity(h.ctx, "ccu-test", connected)
+			if ready() != connected {
+				t.Errorf("connected = %v: ready to arm = %v", connected, ready())
+			}
+			if n := len(h.journal.events()); n != before {
+				t.Errorf("connected = %v: a disarmed zone journaled %v", connected, h.journal.events()[before:])
+			}
+		}
+	})
+}

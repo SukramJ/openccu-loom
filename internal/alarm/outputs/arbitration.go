@@ -3,7 +3,10 @@
 
 package outputs
 
-import "log/slog"
+import (
+	"log/slog"
+	"sync"
+)
 
 // Shared-channel arbitration: the same device channel may be enrolled
 // as an output in more than one zone. Every successful sustained fire
@@ -30,6 +33,24 @@ func demandChannelKey(centralName, channelAddress string) string {
 	return centralName + "|" + channelAddress
 }
 
+// holdChannel makes a write to a channel and the bookkeeping that goes with
+// it one step, and returns the function that ends it. The watchdog stops on
+// its own goroutine: without this, a stop decided just before an incident
+// fires can reach the device just after the fire and leave a running alarm
+// dark and silent. The caller must not hold m.mu.
+func (m *Manager) holdChannel(inst *instance) (release func()) {
+	key := demandChannelKey(inst.row.CentralName, inst.row.ChannelAddress)
+	m.mu.Lock()
+	l, ok := m.writes[key]
+	if !ok {
+		l = &sync.Mutex{}
+		m.writes[key] = l
+	}
+	m.mu.Unlock()
+	l.Lock()
+	return l.Unlock
+}
+
 // noteDemand records that the instance's row holds its channel. Called
 // after a successful sustained fire write. Idempotent per row id.
 func (m *Manager) noteDemand(inst *instance) {
@@ -38,17 +59,6 @@ func (m *Manager) noteDemand(inst *instance) {
 		channelKey: demandChannelKey(inst.row.CentralName, inst.row.ChannelAddress),
 		zoneID:     inst.row.ZoneID,
 	}
-	m.mu.Unlock()
-}
-
-// dropDemand releases the row's claim on its channel without asking
-// whether another zone still holds one. It is the failure counterpart
-// of noteDemand: a claim recorded before an activation write must be
-// given back when that write fails, or another zone's stop of the same
-// channel is silently skipped.
-func (m *Manager) dropDemand(rowID string) {
-	m.mu.Lock()
-	delete(m.demands, rowID)
 	m.mu.Unlock()
 }
 
@@ -70,14 +80,19 @@ func (m *Manager) releaseDemandForeignRemains(inst *instance) bool {
 	return false
 }
 
-// pruneDemands drops demands whose enrolled row no longer exists after
-// a Reload (output or zone deleted mid-alarm) so a stale claim can
-// never block another zone's stop forever.
+// pruneDemands drops demands and incident claims whose enrolled row no
+// longer exists after a Reload (output or zone deleted mid-alarm) so a
+// stale one can never block another zone's stop forever.
 func (m *Manager) pruneDemands(rowIDs map[string]struct{}) {
 	m.mu.Lock()
 	for id := range m.demands {
 		if _, ok := rowIDs[id]; !ok {
 			delete(m.demands, id)
+		}
+	}
+	for id := range m.claims {
+		if _, ok := rowIDs[id]; !ok {
+			delete(m.claims, id)
 		}
 	}
 	m.mu.Unlock()

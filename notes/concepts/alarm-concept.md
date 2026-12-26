@@ -317,7 +317,7 @@ with per-user ordering; geofencing as *reminders*, not silent auto-arm.
 | **Arm mode** | A named protection level of a zone. Built-in: `perimeter` (Hüllschutz), `full` (Vollschutz). Optional: `night`, `vacation`, `custom`. Each mode selects a sensor subset and its own delays/output policy. |
 | **Sensor** | A binary trigger source bound to a data point (`central_name` + `DataPointKey`), e.g. a window contact's `STATE`, a motion detector's `MOTION`, a sabotage flag. Carries a type, a mode matrix, and behaviour flags. |
 | **Output** | An alarm consequence: siren (acoustic/optical), light actuator, chirp emitter, notification target (MQTT/webhook/WS), CCU sysvar mirror. Grouped into *output policies* per mode (loud/silent/…). |
-| **Incident** | One trigger episode of a zone: cause, timestamps, output activations, silenced flag, re-trigger counter, acoustic-seconds ledger. The unit that silence/acknowledge act on. |
+| **Incident** | One trigger episode of a zone: cause, timestamps, output activations, silenced flag, re-trigger counter, acoustic-seconds ledger. A zone can have an intrusion incident and an always-on incident open at the same time, and a hidden silent panic beside both (§5). Silence and disarm act on every incident that is shown. |
 | **Journal** | The persistent, filterable event log of everything the alarm engine does or observes. |
 | **Master panel** | Optional synthetic panel aggregating all zones (mirrors Alarmo/HA semantics). |
 
@@ -403,9 +403,41 @@ Rules:
     machine. A genuinely *new* incident may sound again.
   - `disarm` — end the alarm, go to `disarmed` (implies silence).
   - `acknowledge` — mark the journal incident as seen (no state effect).
-- **Always-on sensors** (hazard class, §6) bypass the arm-state machine:
-  they trigger their own output policy 24/7, exactly like HmIP's
-  Gefahrenalarm — but their incidents obey the same silence/bounds rules.
+- **Always-on sensors** (hazard and panic class, §6) and panic keys bypass
+  the arm-state machine: they trigger their own output policy 24/7, exactly
+  like HmIP's Gefahrenalarm — but their incidents obey the same
+  silence/bounds rules (ADR 0099):
+  - The always-on incident runs **beside** the machine, with a trigger
+    window of its own. The machine keeps its state and its countdowns, so
+    an exit or entry delay goes on and an intrusion in that time opens a
+    second incident with a second alarm.
+  - The zone is **shown** as `triggered` while either incident is open. A
+    surface that names one incident names the intrusion; the id can
+    therefore change while the zone stays `triggered`. No countdown is
+    broadcast while an alarm is shown; the chirps of the delay go on.
+  - Hazard and panic share one incident: a detector or panic key that joins
+    is recorded with it, and its outputs join. A panic key also publishes a
+    trigger event of its own, once per key.
+  - When an incident ends, only outputs no other open incident still needs
+    are switched off. Silence and disarm act on the whole zone.
+  - After an always-on incident the zone is in the state the machine has
+    reached meanwhile; nothing is re-armed and no bypass is lost. A pending
+    auto-rearm waits for the end of the incident.
+- **Silent panic** opens a third, **hidden** incident unless
+  `alarm.duress_visibility` is `full`. It changes nothing a surface shows:
+  not the state, the readiness, the journal feed, the incident list or a
+  retained topic. Its events go to a separate bus read by the outbound
+  webhook and the Security & Safety domain only (§13.4). Its incident and
+  its journal rows have negative ids, so the visible numbers have no gap
+  that would give it away.
+- **Ending a hidden panic.** A disarm ends it when it comes with a personal
+  login (password, session, single sign-on, HA ingress, box-shell session)
+  or from an enrolled keypad slot or remote key, and carries no duress mark.
+  An API token is not enough: it is stored in a program or a wall panel and
+  works for whoever stands in front of it. Neither is a right code typed at
+  a panel: the person the panic was raised against can force somebody to
+  enter it. Otherwise the panic runs until its trigger window ends. The
+  caller gets the answer of a quiet zone either way.
 - Every transition is journaled, audited (with identity), and published as
   a bus event + WS broadcast + MQTT state/event message.
 
@@ -433,7 +465,7 @@ is therefore **derived, not hand-assigned**:
 | `motion` | MOTION_DETECTOR / PRESENCEDETECTOR channels | full, vacation | exit delay, entry delay |
 | `tamper` | SABOTAGE / ERROR_SABOTAGE flags of enrolled devices | all modes **+ disarmed (warn)** | — |
 | `hazard` | SMOKE_DETECTOR_ALARM_STATUS, WATERLEVEL/MOISTURE, gas/CO | always-on | always-on, own output policy |
-| `panic` | keypad/remote keys, wall buttons designated as panic | always-on | always-on, loud or silent per assignment |
+| `panic` | keypad/remote keys, wall buttons designated as panic | always-on | always-on, loud or silent per assignment (a silent one is always saved as always-on) |
 
 The proposal engine reuses the existing custom-data-point registry and the
 calculated intrusion/smoke sensors (`internal/model/calculated/
@@ -462,7 +494,9 @@ Each enrolled sensor carries:
     an activation (default: warn only).
   - `hold_time` — activation must persist for N seconds before it counts
     (debounce/hold; the long-open Alarmo request #1289/#1014, useful for
-    twitchy PIRs and doors that rattle in wind).
+    twitchy PIRs and doors that rattle in wind). Refused for a key that
+    reports presses: every press is one activation, and a press has no
+    duration to measure. A key held down counts as one press.
 - **Group membership** — optional cross-zoning group: a group fires only
   when ≥ N distinct members activate within T seconds (defaults N=2,
   T=60 s). Kills single-PIR false alarms.
@@ -501,7 +535,7 @@ configuration:
 | **Smoke-detector sounders** | smoke-siren CDP (`HmIP-SWSD`: `SMOKE_DETECTOR_COMMAND` = `INTRUSION_ALARM` / `INTRUSION_ALARM_OFF`) | HmIP "Rauchwarnmelder-Alarm" parity: enrolled smoke detectors double as intrusion sounders, assignable per mode — typically `full` only. The SWSD exposes no duration parameter, so the device-side bound S1 relies on is unverified (§18); until confirmed they are engine-watchdogged only (S2) and the UI states that plus the battery-life caveat. Feedback-loop safe: the derived smoke hazard sensor maps only `PRIMARY/SECONDARY_ALARM`, never the commanded `INTRUSION_ALARM`. |
 | **Optical siren** | ASIR optical channel | may run longer than acoustic (still bounded); useful after the 3-min acoustic cap. |
 | **Alarm light** | any switch/dimmer actuator | "Alarm-Licht": on at trigger, off at silence/disarm; optionally flashing. |
-| **Chirps & chimes** | ASIR confirmation tones (`EXTERNALLY_ARMED`, `DISARMED`, `EVENT`, …), MP3 player, actuator pulse | arm/disarm squawk (1×/2× DSC-style), exit-delay countdown ticks (accelerating), entry-delay warning tone, optional door chime while disarmed. Chirps yield first under duty-cycle pressure (S5). |
+| **Chirps & chimes** | ASIR confirmation tones (`EXTERNALLY_ARMED`, `DISARMED`, `EVENT`, …), MP3 player, actuator pulse | arm/disarm squawk (1×/2× DSC-style), exit-delay countdown ticks (accelerating), entry-delay warning tone, one tone when a pre-alarm starts, optional door chime while disarmed. Chirps yield first under duty-cycle pressure (S5). |
 | **Notifications** | MQTT event topic, webhook adapter, WS broadcast | shipped (0.43.1, APIVersion 2.26.0): each enrolled notification output fires a dedicated, one-shot `alarm_panel.notification` event at incident-fire time — for every mode it's enrolled in, including silent policies — never cancelled by silence; per-output `notify_mqtt`/`notify_webhook` toggles gate the MQTT and webhook planes independently (both default on). Push delivery to a phone is still delegated to HA companion / ntfy / user tooling; loom guarantees the event, not the phone. |
 | **Sysvar mirror** | CCU ALARM/value-list sysvars | optional interop with existing CCU programs (§13.5); targets either a managed value-list variable (created by loom) or an existing operator-owned ALARM-type variable (shipped 0.43.1). |
 
@@ -536,8 +570,14 @@ the HmIP app's separate blocks) so an outdoor ASIR-O can be excluded at
 night while indoor sirens still fire.
 
 Panic inputs choose their own policy: a *loud panic* (all sirens, no entry
-delay) and a *silent panic / duress* (notifications only — nothing audible
-locally) are distinct built-ins.
+delay) and a *silent panic / duress* are distinct built-ins. A silent panic
+fires the notification outputs and nothing else: no tone, no flash and no
+alarm light, whatever the policy says, also when it is resumed after a
+restart.
+
+Outputs belong to the incident that fired them. An output two incidents
+need stays on until the last of them ends, and each incident is charged its
+own acoustic time. "Silence" and "disarm" stop every output of the zone.
 
 Test mode: every output offers a **test fire** (short duration, reduced
 pattern — optical-only option for neighbours' sake) from the UI, mirroring
@@ -748,7 +788,10 @@ and the engine **never auto-escalates to `triggered` or auto-completes an
 arm off an untrusted clock**. Timer evaluation resumes once the clock is
 plausible.
 
-Restore policy on boot (given a plausible clock):
+Restore policy on boot (given a plausible clock). The rules for the machine
+and for the always-on incidents are applied independently: a zone comes back
+with its armed state **and** its smoke alarm, and with an entry delay that
+goes on under it.
 
 - `armed_*` → restore armed; immediately re-evaluate all member sensors
   against fresh values (an opened window during downtime becomes a trigger
@@ -768,6 +811,12 @@ Restore policy on boot (given a plausible clock):
   journal the missed window.
 - `triggered`, incident silenced → stay `triggered`, outputs stay silent
   (S3 persistence).
+- An always-on incident, shown or hidden, is found by its cause and resumed
+  inside its own trigger window; one whose window ended while the daemon was
+  down is closed. A hidden one stays hidden whatever the visibility setting
+  is by now. A triggered zone whose own incident is missing takes over the
+  newest one left open; any other leftover is closed and journaled and does
+  not disarm the zone.
 - **Restart-loop breaker**: after K restore-driven output re-fires of the
   same incident (default K=3), the incident degrades to optical +
   notifications only and raises a health incident — a crash-looping
@@ -800,11 +849,20 @@ Restore policy on boot (given a plausible clock):
   window (guest codes), enabled flag.
 - **Policy toggles** per zone: code required for arming (default off),
   code required for disarming (default on when codes exist), code required
-  for silence (default **off** — S3; configurable per surface, §16).
+  for silence (default **off** — S3; configurable per surface, §16). An arm
+  that changes the mode of a zone that is not disarmed can take protection
+  away, so it needs the code of a disarm on top of that of an arm, with both
+  permissions. Whether it is such a change is decided when the arm is carried
+  out, not when the code is checked: another surface may arm in between. The
+  arm schedule is exempt, because the operator set it up and nobody could
+  enter a code; the auto-rearm only starts from disarmed.
 - **Duress code** (optional, off by default): disarms normally in the UI
   but emits a silent `duress` event to notification targets. No local
   trace in the visible journal until resolved (attacker-visible screens
-  stay clean); full audit trail persists internally.
+  stay clean); full audit trail persists internally. The duress mark
+  belongs to PINs: the API refuses it for a keypad slot or remote key. A
+  stored one that still carries it disarms, reports a duress and does not
+  end a hidden panic.
 - **Keypad/remote identities**: WKP user slots (channel pairs, §3.3) and
   remote addresses map to named alarm users, so `changed_by` is populated
   for hardware interactions too. Whether WKP on-device PIN slots mirror
@@ -1018,7 +1076,8 @@ broadcasts: `alarm.state_changed`, `alarm.countdown` (tick),
   the i18n catalogues like every other discovery entity.
 - Event topic (JSON, Alarmo-compatible spirit): `TRIGGER`,
   `FAILED_TO_ARM` (+ blocking sensors), `INVALID_CODE`, `SILENCED`,
-  `DURESS`, with `zone`, `changed_by`, `open_sensors`, `delay` fields.
+  `DURESS`, with `zone`, `changed_by`, `open_sensors`, `delay` fields. A
+  silent panic publishes nothing here below `full`.
   `NOTIFICATION` (shipped 0.43.1, APIVersion 2.26.0) extends this
   vocabulary: one entry per enrolled notification output at fire time,
   carrying an `output` field (the output's name, or its id when
@@ -1038,6 +1097,15 @@ adapter — escalation chains, DECT-call bridges, ntfy etc. stay user-land.
 Notification-output firings (shipped 0.43.1) forward under event type
 `alarm_panel.notification`, carrying `output_id`/`output_name` in the
 detail payload, gated per output by its own `notify_webhook` toggle.
+
+A hidden silent panic is published on a bus of its own with two
+subscribers. The outbound webhook forwards it like any other alarm, at
+every level of `alarm.duress_visibility`. The Security & Safety domain
+turns it into one non-retained report under `notify_only` and into nothing
+under `hidden`. A new consumer has to subscribe to that bus on purpose;
+whatever reads the ordinary alarm bus never sees the panic. With the alarm
+engine switched off, Security & Safety watches the panic sensors itself and
+applies the same levels.
 
 ### 13.5 CCU sysvar mirror (optional)
 
@@ -1069,11 +1137,16 @@ PIN and the CCU's auth model is far weaker than loom's:
 - **Inbound (intents)** — applies only to the managed value-list
   variant (the existing-variable target takes no inbound intents at
   all, above); per-zone policy, default **arm-only**: a third-party
-  sysvar write may arm (escalate) but never disarm or
-  silence. Disarm-via-sysvar can only be enabled for zones whose
-  operator has explicitly disabled the disarm-code requirement *and*
-  acknowledged a warning that anything able to write a ReGa sysvar
-  (CCU WebUI, CCU programs, LAN XML-RPC clients) could then disarm the
+  sysvar write may arm a disarmed zone in any mode, but never disarm,
+  silence, or change the mode of a zone that is not disarmed (exit and
+  entry delay and triggered included): a change of mode can take
+  protection away as well. Writing the mode that already runs changes
+  nothing. A refused write is journaled and the variable is set back.
+  Disarm-via-sysvar allows the change of mode too, but a variable carries no
+  code, so neither works in a zone that needs one to disarm. It can only be
+  enabled for zones whose operator has explicitly disabled the disarm-code
+  requirement *and* acknowledged a warning that anything able to write a
+  ReGa sysvar (CCU WebUI, CCU programs, LAN XML-RPC clients) could then disarm the
   alarm. "A sysvar write cannot disarm a code-protected zone" is pinned
   by a contract test (§17).
 
@@ -1090,7 +1163,7 @@ internal/alarm/
 ├── outputs/       — output drivers (siren, light, chirp, sysvar, notify)
 ├── codes/         — domain facade: hashing, rate limiting, lockout
 ├── journal/       — domain facade: journal semantics, retention policy
-└── wiring.go      — bus subscriptions, registry iteration, health hooks
+└── service.go     — bus subscriptions, the ordinary and the covert bus
 ```
 
 - **Inputs**: `Bus.Subscribe` on `DataPointValueChangedEvent`,
@@ -1165,7 +1238,11 @@ internal/alarm/
 - Codes: argon2id-hashed, constant-time compare, rate-limited, never in
   logs/MQTT/journal payloads; REST DTOs mask them like `cfg:"secret"`.
 - Duress events are excluded from user-visible surfaces until resolved but
-  fully retained in the internal audit trail.
+  fully retained in the internal audit trail. The same holds for a silent
+  panic below `full`.
+- What the CCU reports stays visible: the data point of a panic sensor is an
+  ordinary channel value on REST, WebSocket and the raw MQTT tree. The
+  hidden incident hides the alarm, not the button.
 - Role model: configuration requires operator role; arm/disarm/silence sit
   behind authenticated surfaces (the narrower `alarm-control` token scope
   is a follow-up auth extension, §11).
@@ -1179,9 +1256,10 @@ internal/alarm/
   notification), and a per-surface silence policy — operators who treat
   MQTT as untrusted can require a code for MQTT-originated silence while
   keeping SPA/`hmcli` ungated.
-- Inbound sysvar intents are arm-only by default; disarm-via-sysvar
-  requires an explicit, warned opt-in (§13.5) — the CCU's weak auth model
-  never silently becomes a disarm surface.
+- Inbound sysvar intents are arm-only by default; disarm-via-sysvar and a
+  change of mode in an armed zone require an explicit, warned opt-in
+  (§13.5) — the CCU's weak auth model never silently becomes a disarm
+  surface.
 - All state-changing actions are audited with identity and source surface.
 - The journal is append-only from the engine's perspective; deletion is a
   privileged, audited retention operation.
@@ -1205,11 +1283,14 @@ internal/alarm/
   - silence/disarm command paths never require confirmation state (S3/S6);
   - alarm MQTT discovery payloads validate against the HA
     `alarm_control_panel` schema;
+  - a silent panic at each `alarm.duress_visibility` level, against every
+    surface: which one may move and which one must not;
   - WS/REST surface parity for arm/disarm/silence.
 - **Engine unit tests** in `testing/synctest` bubbles: full state-machine matrix
   (delays, force/bypass, cross-zoning, swinger, hold time), the complete
   restart-restore table from §10.2 (including elapsed-trigger-deadline,
-  silenced-incident, restart-loop-breaker, and implausible-clock rows),
+  silenced-incident, restart-loop-breaker, and implausible-clock rows), an
+  always-on incident beside every machine state,
   deterministic timer assertions.
 - **Integration** (`tests/integration/`, godevccu): end-to-end
   arm → window-open event → pending → triggered → siren putParamset

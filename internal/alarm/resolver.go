@@ -177,10 +177,11 @@ func (r *sensorReader) CurrentActive(_ context.Context, row sqlitestore.AlarmSen
 	// sensor reads active while running and inactive after a restart.
 	// Both resolve through [safety.ActiveFromRaw]; the row carries the
 	// config, so no service state is needed here.
-	cfg, err := engine.ParseSensorConfig(row.ConfigJSON)
+	cfg, err := engine.LoadSensorConfig(&row)
 	if err != nil {
 		// An unparsable config falls back to the default rule, the same
-		// way the routing index does.
+		// way the routing index does. The engine skips such a sensor when
+		// it loads the rows.
 		active, known, _ = safety.ActiveFromRaw(nil, raw, nil)
 		return active, known
 	}

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -29,6 +31,9 @@ var (
 	// state (e.g. arming a triggered zone). Disarm and silence never
 	// return it — they are never state-gated.
 	ErrInvalidState = errors.New("engine: action not allowed in current state")
+	// ErrNotDisarmed reports an arm with FromDisarmed of a zone that is not
+	// disarmed.
+	ErrNotDisarmed = errors.New("engine: zone is not disarmed")
 	// ErrNoIncident reports an acknowledge without an open incident.
 	ErrNoIncident = errors.New("engine: no open incident")
 	// ErrInvalidCode reports a verb refused because a required alarm
@@ -129,6 +134,11 @@ func IsPreAuthenticatedSource(source string) bool {
 // isPreAuthenticatedSource keeps the package-internal call sites terse.
 func isPreAuthenticatedSource(source string) bool { return IsPreAuthenticatedSource(source) }
 
+// CodeSourceSchedule is the source of an arm schedule of the zone. It carries
+// no login and no code, so the policy still applies to it, except for the
+// change of mode; see [changesModeWithoutCode].
+const CodeSourceSchedule = "schedule"
+
 // NotReadyError reports a refused arm together with the blocking
 // sensors, so surfaces can render the bypass sheet.
 // loom:reachable:reason="matched with errors.As in the REST arm handler so a refused arm renders its blockers; RTA scores call edges, so a type used only structurally is invisible to it"
@@ -176,6 +186,38 @@ type incidentCause struct {
 	InterfaceID    string `json:"interface_id,omitempty"`
 	ChannelAddress string `json:"channel_address,omitempty"`
 	Parameter      string `json:"parameter,omitempty"`
+	// Silent marks a silent panic, so that a restart in the middle of one
+	// does not make it loud.
+	Silent bool `json:"silent,omitempty"`
+	// Keys lists the panic keys that joined the incident after it opened.
+	// A key is no data point, so the source ledger cannot hold it.
+	Keys []panicKey `json:"panic_keys,omitempty"`
+}
+
+// panicKey is a panic raised by name instead of by a data point: a key of
+// a remote control, or the TRIGGER command over MQTT, which has no name.
+type panicKey struct {
+	Name   string `json:"name,omitempty"`
+	Silent bool   `json:"silent,omitempty"`
+}
+
+// panicKeys returns every panic key of the incident, the one that opened
+// it first.
+func (c *incidentCause) panicKeys() []panicKey {
+	if c.Kind != causeKindPanic || c.SensorID != "" {
+		return c.Keys
+	}
+	return append([]panicKey{{Name: c.SensorName, Silent: c.Silent}}, c.Keys...)
+}
+
+// panicKeyNames returns the names of those keys for an event.
+func (c *incidentCause) panicKeyNames() []string {
+	keys := c.panicKeys()
+	out := make([]string, 0, len(keys))
+	for i := range keys {
+		out = append(out, keys[i].Name)
+	}
+	return out
 }
 
 // pendingElapsedCause builds the cause of an expired entry delay from
@@ -259,6 +301,10 @@ type Deps struct {
 	// RestartLoopBreakerK caps restore-driven re-fires per incident
 	// before output degradation; 0 selects the default.
 	RestartLoopBreakerK int
+	// DuressVisibility decides whether a silent panic opens an incident
+	// the surfaces show. Anything but the full level keeps it hidden, an
+	// unset level included.
+	DuressVisibility hmenum.DuressVisibility
 }
 
 // Engine hosts one arm-state machine per alarm zone. All mutating
@@ -286,12 +332,20 @@ type Engine struct {
 	duress       DuressMatcher
 	log          *slog.Logger
 	loopBreakerK int
+	// hideSilent keeps the incidents of silent panics off every surface.
+	hideSilent bool
 
 	mu          sync.Mutex
 	started     bool
 	bootCount   int64
 	zones       map[string]*zone
 	sensorIndex map[string]string // sensor ID → zone ID
+	// unreadableSensors are the stored sensors the last load left out; see
+	// [Engine.UnreadableSensors].
+	unreadableSensors map[string]string // sensor ID → zone ID
+	// unreadableZones are the stored zones whose configuration the last
+	// load could not read; see [Engine.UnreadableZones].
+	unreadableZones map[string]UnreadableZone
 
 	// lifeCtx bounds timer-driven work. Timer fires outlive the
 	// request that scheduled them, so they deliberately detach from
@@ -350,6 +404,7 @@ func New(deps Deps) (*Engine, error) {
 		duress:       matcher,
 		log:          logger,
 		loopBreakerK: k,
+		hideSilent:   !deps.DuressVisibility.AllowsRetained(),
 		zones:        map[string]*zone{},
 		sensorIndex:  map[string]string{},
 		lifeCtx:      hmreqctx.Daemon(),
@@ -375,6 +430,8 @@ func (e *Engine) Stop(ctx context.Context) {
 		// zone nobody armed. The snapshot is already written, so the
 		// pending rearm still survives into the next Start.
 		a.cancelAutoRearm()
+		a.visible.cancelTimer()
+		a.hidden.cancelTimer()
 	}
 }
 
@@ -431,6 +488,9 @@ type ArmRequest struct {
 	Bypass []string
 	// SkipDelay arms without the exit delay.
 	SkipDelay bool
+	// FromDisarmed refuses to change the mode of a zone that is not
+	// disarmed, for a source that may arm but not take protection away.
+	FromDisarmed bool
 	// Code is the alarm code supplied with the arm, when the zone's
 	// CodePolicy requires one (or to surface a duress code). Empty when
 	// none was supplied.
@@ -448,13 +508,14 @@ type ArmResult struct {
 
 // Arm starts arming zoneID into req.Mode. It fails with
 // *NotReadyError when blockers remain and Force is not set; pending
-// and triggered zones must be disarmed first.
+// and triggered zones must be disarmed first. Another mode than the one the
+// zone is armed in, or is arming to, needs the code of a disarm too.
 func (e *Engine) Arm(ctx context.Context, zoneID string, req ArmRequest) (ArmResult, error) {
 	// The preconditions are checked first so their errors keep precedence
 	// over a code refusal, then the code is resolved without the lock,
 	// then the preconditions are re-checked: the state can move while the
 	// validator derives its hashes (see [Engine.resolveCode]).
-	policy, err := e.armPreflight(zoneID, req.Mode)
+	policy, err := e.armPreflight(zoneID, req)
 	if err != nil {
 		return ArmResult{}, err
 	}
@@ -462,27 +523,71 @@ func (e *Engine) Arm(ctx context.Context, zoneID string, req ArmRequest) (ArmRes
 	if cerr != nil {
 		return ArmResult{}, cerr
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	a, mcfg, err := e.armPreconditionsLocked(zoneID, req.Mode)
-	if err != nil {
-		return ArmResult{}, err
-	}
 	if identity != "" && req.By == "" {
 		req.By = identity
+	}
+	mayChangeMode := changesModeWithoutCode(req.Source)
+	res, policy, needed, err := e.armResolved(ctx, zoneID, req, duress, mayChangeMode)
+	if !needed {
+		return res, err
+	}
+	// The zone runs in another mode, and a change can take protection away
+	// as a disarm does. So the code has to be good for a disarm as well.
+	if _, _, cerr := e.resolveCode(ctx, zoneID, policy, CodeVerbDisarm, req.Code, req.Source); cerr != nil {
+		if duress {
+			// The code is known to be a duress code already. That it may
+			// not change the mode is no reason to keep the call for help
+			// back.
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			if a, ok := e.zones[zoneID]; ok {
+				e.fireDuress(ctx, a, CodeVerbArm, req.By, req.Source)
+			}
+		}
+		return ArmResult{}, cerr
+	}
+	res, _, _, err = e.armResolved(ctx, zoneID, req, duress, true)
+	return res, err
+}
+
+// changesModeWithoutCode reports whether source changes the mode of an armed
+// zone without the code of a disarm: every source that disarms without one,
+// and the arm schedule, which the operator has set up and nobody can enter a
+// code for.
+func changesModeWithoutCode(source string) bool {
+	return isPreAuthenticatedSource(source) || source == CodeSourceSchedule
+}
+
+// armResolved carries out an arm whose code is good for one. When it would
+// change the mode of a zone that is not disarmed and mayChangeMode is not
+// set, it does nothing and reports that a disarm code is needed, with the
+// policy that decides about it. The look at the state and the arm share one
+// hold of the lock, so a zone armed while the code was checked counts.
+func (e *Engine) armResolved(
+	ctx context.Context, zoneID string, req ArmRequest, duress, mayChangeMode bool,
+) (res ArmResult, policy CodePolicy, disarmCodeNeeded bool, err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	a, mcfg, err := e.armPreconditionsLocked(zoneID, req)
+	if err != nil {
+		return ArmResult{}, CodePolicy{}, false, err
+	}
+	if !mayChangeMode && a.state != hmenum.AlarmZoneStateDisarmed && a.mode != req.Mode {
+		return ArmResult{}, a.cfg.CodePolicy, true, nil
 	}
 	if duress {
 		e.fireDuress(ctx, a, CodeVerbArm, req.By, req.Source)
 	}
-	return e.beginArm(ctx, a, req, mcfg)
+	res, err = e.beginArm(ctx, a, req, mcfg)
+	return res, CodePolicy{}, false, err
 }
 
 // armPreflight runs the arm preconditions and returns the zone's code
 // policy, so the code can be resolved outside the lock.
-func (e *Engine) armPreflight(zoneID string, mode hmenum.AlarmMode) (CodePolicy, error) {
+func (e *Engine) armPreflight(zoneID string, req ArmRequest) (CodePolicy, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	a, _, err := e.armPreconditionsLocked(zoneID, mode)
+	a, _, err := e.armPreconditionsLocked(zoneID, req)
 	if err != nil {
 		return CodePolicy{}, err
 	}
@@ -493,7 +598,7 @@ func (e *Engine) armPreflight(zoneID string, mode hmenum.AlarmMode) (CodePolicy,
 // arm needs, applying the state gates. Arm is refused on an engine that
 // is not running; silence and disarm stay deliberately ungated (S3/S6).
 // The caller holds the lock.
-func (e *Engine) armPreconditionsLocked(zoneID string, mode hmenum.AlarmMode) (*zone, ModeConfig, error) {
+func (e *Engine) armPreconditionsLocked(zoneID string, req ArmRequest) (*zone, ModeConfig, error) {
 	if !e.started {
 		return nil, ModeConfig{}, ErrInvalidState
 	}
@@ -501,14 +606,18 @@ func (e *Engine) armPreconditionsLocked(zoneID string, mode hmenum.AlarmMode) (*
 	if !ok {
 		return nil, ModeConfig{}, ErrUnknownZone
 	}
-	if !mode.Armed() {
+	if !req.Mode.Armed() {
 		return nil, ModeConfig{}, ErrUnknownMode
 	}
-	mcfg, ok := a.cfg.Modes[mode]
+	mcfg, ok := a.cfg.Modes[req.Mode]
 	if !ok {
 		return nil, ModeConfig{}, ErrUnknownMode
 	}
-	if a.state == hmenum.AlarmZoneStatePending || a.state == hmenum.AlarmZoneStateTriggered {
+	st := a.view().state
+	if req.FromDisarmed && st != hmenum.AlarmZoneStateDisarmed {
+		return nil, ModeConfig{}, ErrNotDisarmed
+	}
+	if st == hmenum.AlarmZoneStatePending || st == hmenum.AlarmZoneStateTriggered {
 		return nil, ModeConfig{}, ErrInvalidState
 	}
 	return a, mcfg, nil
@@ -519,9 +628,6 @@ func (e *Engine) armPreconditionsLocked(zoneID string, mode hmenum.AlarmMode) (*
 // any code. It is shared by the public Arm verb and the auto-rearm
 // timer, and honors Force / Bypass exactly as Arm documents.
 func (e *Engine) beginArm(ctx context.Context, a *zone, req ArmRequest, mcfg ModeConfig) (ArmResult, error) {
-	// A fresh arm supersedes any pending auto-rearm.
-	a.cancelAutoRearm()
-
 	// A walk-test session is arm-less by definition (§12.4): an
 	// operator forgetting to stop it before an arm — human or
 	// AutoArm-scheduled — must never leave it consuming every future
@@ -580,7 +686,12 @@ func (e *Engine) beginArm(ctx context.Context, a *zone, req ArmRequest, mcfg Mod
 		bypass[id] = true
 	}
 
-	from := a.state
+	// The arm goes ahead, so it supersedes a pending auto-rearm. A refused
+	// one must not: it arms nothing, and without the rearm the zone would
+	// stay off.
+	a.cancelAutoRearm()
+
+	from := a.view()
 	a.cancelTimers()
 	a.bypassed = bypass
 	a.mode = req.Mode
@@ -624,7 +735,7 @@ func (e *Engine) beginArm(ctx context.Context, a *zone, req ArmRequest, mcfg Mod
 
 // completeArm finishes the transition into armed: it captures the
 // open-at-arm baseline and persists. The caller holds the lock.
-func (e *Engine) completeArm(ctx context.Context, a *zone, from hmenum.AlarmZoneState, by, source string) {
+func (e *Engine) completeArm(ctx context.Context, a *zone, from zoneView, by, source string) {
 	a.cancelTimers()
 	a.state = hmenum.AlarmZoneStateArmed
 	e.recaptureOpenBaseline(a)
@@ -660,12 +771,12 @@ func (e *Engine) recaptureOpenBaseline(a *zone) {
 // detection on a supplied code.
 //
 // The caller must NOT hold the engine lock. A validator that stores
-// argon2id hashes derives one key per enabled code, hundreds of
-// milliseconds each, and this mutex serialises every mutating entry
+// argon2id hashes derives one deliberately expensive key per enabled
+// code, and this mutex serialises every mutating entry
 // point — sensor activations, the entry/exit countdowns, every other
-// zone's verbs. Verifying under it froze the whole alarm system for
-// seconds on a single mistyped PIN, at exactly the moment somebody was
-// standing in the doorway with the entry delay running.
+// zone's verbs. Verifying under it would hold all of them up for the
+// length of a whole code sweep, at exactly the moment somebody
+// stands in the doorway with the entry delay running.
 //
 // Resolving before the lock lets the zone move underneath the answer, so
 // every caller re-checks its preconditions after taking the lock instead
@@ -713,7 +824,9 @@ func (e *Engine) probeDuress(ctx context.Context, zoneID, verb, code, source str
 }
 
 // zoneCodeContext snapshots what resolving a code needs: the zone's code
-// policy and the state that decides which resolution applies.
+// policy and the displayed state, which decides which resolution applies:
+// ending an always-on alarm needs the same code as ending an intrusion,
+// also while the machine underneath is disarmed.
 func (e *Engine) zoneCodeContext(zoneID string) (policy CodePolicy, state hmenum.AlarmZoneState, ok bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -721,7 +834,7 @@ func (e *Engine) zoneCodeContext(zoneID string) (policy CodePolicy, state hmenum
 	if !exists {
 		return CodePolicy{}, "", false
 	}
-	return a.cfg.CodePolicy, a.state, true
+	return a.cfg.CodePolicy, a.view().state, true
 }
 
 // fireDuress emits the silent duress fan-out: a Hidden journal entry
@@ -735,22 +848,25 @@ func (e *Engine) zoneCodeContext(zoneID string) (policy CodePolicy, state hmenum
 // the alarm plane as an ordinary disarm, which is what the covert design
 // intends for a screen an attacker can see, but also means that at
 // visibility `hidden` an installation without a webhook is told nothing
-// at all. Stated here because the surrounding code once claimed MQTT as
-// a consumer and no test disagreed.
+// at all.
 func (e *Engine) fireDuress(ctx context.Context, a *zone, verb, by, source string) {
-	incID := int64(0)
-	if a.incident != nil {
-		incID = a.incident.ID
-	}
-	e.journalEntry(ctx, a, JournalEntry{
-		Class: duressJournalClass(verb), Event: "duress",
-		Actor: by, Source: source, IncidentID: incID, Hidden: true,
-	})
-	e.sink.Publish(hmevent.AlarmDuressEvent{
-		Base:   hmevent.NewBaseAt(time.Now()),
+	e.reportDuress(ctx, hmevent.AlarmDuressEvent{
 		ZoneID: a.id, ZoneName: a.name,
-		Verb: verb, By: by, Source: source, IncidentID: incID,
+		Verb: verb, By: by, Source: source, IncidentID: a.shownIncidentID(),
 	})
+}
+
+// reportDuress journals and publishes one duress report. The caller holds
+// the lock.
+func (e *Engine) reportDuress(ctx context.Context, ev hmevent.AlarmDuressEvent) {
+	if _, err := e.journal.Append(ctx, JournalEntry{
+		ZoneID: ev.ZoneID, Class: duressJournalClass(ev.Verb), Event: "duress",
+		Actor: ev.By, Source: ev.Source, IncidentID: ev.IncidentID, Hidden: true,
+	}); err != nil {
+		e.log.Debug("alarm journal append failed", "zone", ev.ZoneID, "event", "duress", "error", err)
+	}
+	ev.Base = hmevent.NewBaseAt(time.Now())
+	e.sink.Publish(ev)
 }
 
 // duressJournalClass buckets a duress entry under the verb it
@@ -774,6 +890,23 @@ func (e *Engine) Disarm(ctx context.Context, zoneID, by, source string) error {
 	return e.DisarmWithCode(ctx, zoneID, by, source, "")
 }
 
+// DisarmByKey disarms for an enrolled keypad slot or remote key, which the
+// caller has already matched to its owner by; no code is asked for. With
+// duress it carries out the same disarm and reports it as forced, as a
+// duress code does.
+func (e *Engine) DisarmByKey(ctx context.Context, zoneID, by, source string, duress bool) error {
+	return e.disarmResolved(ctx, zoneID, by, source, "", duress, true)
+}
+
+// DisarmByOperator is DisarmWithCode for a surface whose callers log in.
+// Personal says that a person did so just for this, and only such a disarm
+// ends a hidden panic: a token stored in a wall panel identifies the panel,
+// not whoever stands in front of it. Nothing else depends on it, so the
+// caller can not tell whether a panic was left running.
+func (e *Engine) DisarmByOperator(ctx context.Context, zoneID, by, source, code string, personal bool) error {
+	return e.disarm(ctx, zoneID, by, source, code, personal)
+}
+
 // DisarmWithCode is Disarm with an alarm code, honoring the zone's
 // CodePolicy (notes/concepts/alarm-concept.md §11). Disarming an
 // already-disarmed zone is an idempotent no-op: it never refuses, so a
@@ -788,17 +921,29 @@ func (e *Engine) Disarm(ctx context.Context, zoneID, by, source string) error {
 // decides nothing, a wrong code must cost nothing either — no
 // rate-limit budget, no fault row. The fan-out is silent and the
 // verb's own outcome stays unchanged.
+//
+// It never ends a hidden panic; see [Engine.DisarmByOperator] and
+// [Engine.DisarmByKey].
 func (e *Engine) DisarmWithCode(ctx context.Context, zoneID, by, source, code string) error {
+	return e.disarm(ctx, zoneID, by, source, code, false)
+}
+
+// disarm resolves the code and disarms. With personal it ends a hidden
+// panic too, unless the code is a duress code.
+func (e *Engine) disarm(ctx context.Context, zoneID, by, source, code string, personal bool) error {
 	// Which resolution applies depends on the state, and the resolution
 	// itself runs without the lock (see [Engine.resolveCode]), so the
 	// state is read first and re-read afterwards.
 	_, state, ok := e.zoneCodeContext(zoneID)
 	if !ok {
+		if e.probeLeftOut(ctx, zoneID, CodeVerbDisarm, by, source, code) {
+			return e.disarm(ctx, zoneID, by, source, code, personal)
+		}
 		return ErrUnknownZone
 	}
 	if state == hmenum.AlarmZoneStateDisarmed {
 		identity, duress := e.probeDuress(ctx, zoneID, CodeVerbDisarm, code, source)
-		if applied, err := e.disarmIdle(ctx, zoneID, by, source, identity, duress); applied {
+		if applied, err := e.disarmIdle(ctx, zoneID, by, source, identity, duress, personal); applied {
 			return err
 		}
 		// The zone was armed while the probe ran. A duress probe
@@ -813,7 +958,7 @@ func (e *Engine) DisarmWithCode(ctx context.Context, zoneID, by, source, code st
 	if cerr != nil {
 		return cerr
 	}
-	return e.disarmResolved(ctx, zoneID, by, source, identity, duress)
+	return e.disarmResolved(ctx, zoneID, by, source, identity, duress, personal)
 }
 
 // disarmIdle applies the no-op branch of a disarm to an already-disarmed
@@ -824,14 +969,14 @@ func (e *Engine) DisarmWithCode(ctx context.Context, zoneID, by, source, code st
 // It reports applied=false — without touching anything — when the zone
 // left the disarmed state while the code was being resolved, so the
 // caller can resolve the code properly instead of disarming on a probe.
-func (e *Engine) disarmIdle(ctx context.Context, zoneID, by, source, identity string, duress bool) (applied bool, err error) {
+func (e *Engine) disarmIdle(ctx context.Context, zoneID, by, source, identity string, duress, personal bool) (applied bool, err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	a, ok := e.zones[zoneID]
 	if !ok {
 		return true, ErrUnknownZone
 	}
-	if a.state != hmenum.AlarmZoneStateDisarmed {
+	if a.view().state != hmenum.AlarmZoneStateDisarmed {
 		return false, nil
 	}
 	if duress {
@@ -840,8 +985,24 @@ func (e *Engine) disarmIdle(ctx context.Context, zoneID, by, source, identity st
 		}
 		e.fireDuress(ctx, a, CodeVerbDisarm, by, source)
 	}
+	e.endHiddenByDisarm(ctx, a, by, source, duress, personal)
 	e.cancelPendingAutoRearmLocked(ctx, a, by, source)
 	return true, nil
+}
+
+// endHiddenByDisarm ends a hidden panic when the disarm is personal, which
+// is a person's own login or an enrolled key, and no duress mark went with
+// it. A right code is not enough: the person the panic was raised against
+// can force somebody at the panel to enter it. Otherwise the panic runs to
+// its bound, and the caller gets the answer a quiet zone gives. The source
+// is a label for the journal and decides nothing here. This is the only
+// place that ends a panic on request, so every disarm has to come through
+// here. The caller holds e.mu.
+func (e *Engine) endHiddenByDisarm(ctx context.Context, a *zone, by, source string, duress, personal bool) {
+	if duress || !personal {
+		return
+	}
+	e.endHidden(ctx, a, closeReasonDisarm, "disarmed", by, source)
 }
 
 // cancelPendingAutoRearmLocked cancels a pending auto-rearm on a,
@@ -863,11 +1024,14 @@ func (e *Engine) cancelPendingAutoRearmLocked(ctx context.Context, a *zone, by, 
 // A zone that returned to disarmed while the code was being verified
 // takes the idempotent no-op branch, with the duress fan-out the resolved
 // code carries.
-func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identity string, duress bool) error {
+func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identity string, duress, personal bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	a, ok := e.zones[zoneID]
 	if !ok {
+		if duress && e.leftOut(zoneID) {
+			e.duressLeftOut(ctx, zoneID, CodeVerbDisarm, by, source)
+		}
 		return ErrUnknownZone
 	}
 	if identity != "" && by == "" {
@@ -876,12 +1040,14 @@ func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identit
 	if duress {
 		e.fireDuress(ctx, a, CodeVerbDisarm, by, source)
 	}
-	if a.state == hmenum.AlarmZoneStateDisarmed {
+	if a.view().state == hmenum.AlarmZoneStateDisarmed {
+		e.endHiddenByDisarm(ctx, a, by, source, duress, personal)
 		e.cancelPendingAutoRearmLocked(ctx, a, by, source)
 		return nil
 	}
 	prevPolicy := a.cfg.Modes[a.mode].Outputs
 	e.disarmLocked(ctx, a, by, source)
+	e.endHiddenByDisarm(ctx, a, by, source, duress, personal)
 	e.refreshReadiness(a)
 	if prevPolicy.ArmDisarmChirps {
 		e.chirp(ctx, a, ChirpRequest{Kind: ChirpDisarmSquawk})
@@ -889,9 +1055,9 @@ func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identit
 	return nil
 }
 
-// Silence stops all sounding outputs of the zone's current incident
+// Silence stops all sounding outputs of the zone's open incidents
 // and persists the silenced flag so no engine path — including a
-// restore — re-fires acoustic outputs for it (S3). State is
+// restore — re-fires acoustic outputs for them (S3). State is
 // unaffected; notification outputs are never cancelled. Silence never
 // fails on state and is deliberately not gated. It is a code-free
 // wrapper over SilenceWithCode.
@@ -905,7 +1071,16 @@ func (e *Engine) Silence(ctx context.Context, zoneID, by, source string) error {
 func (e *Engine) SilenceWithCode(ctx context.Context, zoneID, by, source, code string) error {
 	policy, _, ok := e.zoneCodeContext(zoneID)
 	if !ok {
-		return ErrUnknownZone
+		if e.probeLeftOut(ctx, zoneID, CodeVerbSilence, by, source, code) {
+			return e.SilenceWithCode(ctx, zoneID, by, source, code)
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if !e.leftOut(zoneID) {
+			return ErrUnknownZone
+		}
+		e.silenceLeftOut(ctx, zoneID, by, source)
+		return nil
 	}
 	identity, duress, cerr := e.resolveCode(ctx, zoneID, policy, CodeVerbSilence, code, source)
 	if cerr != nil {
@@ -934,21 +1109,28 @@ func (e *Engine) SilenceAll(ctx context.Context, by, source string) {
 	for _, id := range e.sortedZoneIDs() {
 		e.silenceLocked(ctx, e.zones[id], by, source)
 	}
+	for _, id := range slices.Sorted(maps.Keys(e.unreadableZones)) {
+		if e.leftOut(id) {
+			e.silenceLeftOut(ctx, id, by, source)
+		}
+	}
 }
 
 // silenceLocked applies the silence verb to one zone. Even without an
 // open incident it issues a StopAll — stopping more than necessary is
 // always the safe direction. The caller holds the lock.
 func (e *Engine) silenceLocked(ctx context.Context, a *zone, by, source string) {
-	if a.incident != nil {
-		e.silenceIncident(ctx, a, by, source)
-		// The state row carries the redundant silence marker, so this
+	if shown := a.shownTracks(); len(shown) > 0 {
+		e.silenceTracks(ctx, a, shown, by, source)
+		// The state row carries the redundant silence markers, so this
 		// persist is the second durability path for S3.
 		e.persist(ctx, a)
-		e.journalEntry(ctx, a, JournalEntry{
-			Class: hmenum.AlarmJournalClassSilence, Event: "silenced",
-			Actor: by, Source: source, IncidentID: a.incident.ID,
-		})
+		for _, t := range shown {
+			e.journalEntry(ctx, a, JournalEntry{
+				Class: hmenum.AlarmJournalClassSilence, Event: "silenced",
+				Actor: by, Source: source, IncidentID: t.incident.ID,
+			})
+		}
 		return
 	}
 	if err := e.outputs.StopAll(ctx, a.id, 0); err != nil {
@@ -960,43 +1142,46 @@ func (e *Engine) silenceLocked(ctx context.Context, a *zone, by, source string) 
 	})
 }
 
-// silenceIncident marks the open incident silenced (in memory first —
-// that can never be lost to an I/O failure), persists the flag, and
-// stops outputs. The caller holds the lock.
-func (e *Engine) silenceIncident(ctx context.Context, a *zone, by, source string) {
-	inc := a.incident
-	if inc == nil || inc.Silenced {
-		if inc != nil {
-			// Repeat silences still counter-stop outputs.
-			if err := e.outputs.StopAll(ctx, a.id, inc.ID); err != nil {
-				e.journalFault(ctx, a, "output_stop_failed", err, inc.ID)
-			}
-		}
-		return
-	}
+// silenceTracks marks the given open incidents silenced (in memory first —
+// that can never be lost to an I/O failure), persists the flags, and
+// stops every output of the zone. A repeated silence still counter-stops
+// the outputs. The caller holds the lock.
+func (e *Engine) silenceTracks(ctx context.Context, a *zone, tracks []*track, by, source string) {
 	nowMS := unixMS(time.Now())
-	inc.Silenced = true
-	inc.SilencedAtMS = nowMS
-	inc.SilencedBy = by
-	if source != "" && by == "" {
-		inc.SilencedBy = source
+	if by == "" {
+		by = source
 	}
-	a.silencedIncidentID = inc.ID
-	if inc.ID != 0 {
-		if err := e.incidents.MarkSilenced(ctx, inc.ID, nowMS, inc.SilencedBy); err != nil {
+	var fresh []*track
+	for _, t := range tracks {
+		if t.incident.Silenced {
+			continue
+		}
+		t.incident.Silenced = true
+		t.incident.SilencedAtMS = nowMS
+		t.incident.SilencedBy = by
+		t.silencedIncidentID = t.incident.ID
+		fresh = append(fresh, t)
+	}
+	for _, t := range fresh {
+		if t.incident.ID == 0 {
+			continue
+		}
+		if err := e.incidents.MarkSilenced(ctx, t.incident.ID, nowMS, by); err != nil {
 			// Not fatal for S3: the state-row marker
 			// (silencedIncidentID) is persisted independently and a
 			// restore honors either record.
-			e.journalFault(ctx, a, "silence_persist_failed", err, inc.ID)
+			e.journalFault(ctx, a, "silence_persist_failed", err, t.incident.ID)
 		}
 	}
-	if err := e.outputs.StopAll(ctx, a.id, inc.ID); err != nil {
-		e.journalFault(ctx, a, "output_stop_failed", err, inc.ID)
+	incID := tracks[0].incident.ID
+	if err := e.outputs.StopAll(ctx, a.id, incID); err != nil {
+		e.journalFault(ctx, a, "output_stop_failed", err, incID)
 	}
 }
 
-// Acknowledge marks the zone's open incident as seen. Journal-only —
-// no state effect.
+// Acknowledge marks the incident the zone shows as seen: the intrusion
+// when one is open, else the always-on incident. Journal-only — no
+// state effect.
 func (e *Engine) Acknowledge(ctx context.Context, zoneID, by, source string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -1004,12 +1189,13 @@ func (e *Engine) Acknowledge(ctx context.Context, zoneID, by, source string) err
 	if !ok {
 		return ErrUnknownZone
 	}
-	if a.incident == nil {
+	shown := a.shownTracks()
+	if len(shown) == 0 {
 		return ErrNoIncident
 	}
 	e.journalEntry(ctx, a, JournalEntry{
 		Class: hmenum.AlarmJournalClassSilence, Event: "acknowledged",
-		Actor: by, Source: source, IncidentID: a.incident.ID,
+		Actor: by, Source: source, IncidentID: shown[0].incident.ID,
 	})
 	return nil
 }
@@ -1027,13 +1213,22 @@ func (e *Engine) HandleSensorEvent(ctx context.Context, sensorID string, active 
 	if a == nil {
 		return
 	}
+	if s.momentary && (!active || e.trackOf(a, s).sourceContributed(s)) {
+		// Only a press counts, never its end. A held button repeats the
+		// press for as long as it is held; inside the incident the first
+		// one is part of, a repeat adds nothing, and acting on it would
+		// restart the siren every time.
+		return
+	}
 	wasActive := s.activeKnown && s.active
-	s.active = active
-	s.activeKnown = true
+	if !s.momentary {
+		s.active = active
+		s.activeKnown = true
+	}
 	defer e.refreshReadiness(a)
 
 	if s.row.SensorType == hmenum.AlarmSensorTypeTamper && active &&
-		a.state == hmenum.AlarmZoneStateDisarmed {
+		a.view().state == hmenum.AlarmZoneStateDisarmed {
 		e.journalFault(ctx, a, "tamper_while_disarmed", nil, 0)
 	}
 
@@ -1047,7 +1242,7 @@ func (e *Engine) HandleSensorEvent(ctx context.Context, sensorID string, active 
 	}
 
 	// A running walk test consumes activations of the disarmed zone.
-	if e.walkTestObserve(ctx, a, sensorID, active) && a.state == hmenum.AlarmZoneStateDisarmed {
+	if e.walkTestObserve(ctx, a, sensorID, active) {
 		return
 	}
 
@@ -1076,7 +1271,7 @@ func (e *Engine) HandleSensorEvent(ctx context.Context, sensorID string, active 
 		if a.autoRearmCancel != nil && s.cfg.InMode(a.autoRearmMode) {
 			e.deferAutoRearm(ctx, a, sensorID)
 		}
-		if s.cfg.Chime {
+		if s.cfg.Chime && a.visible.incident == nil {
 			e.chirp(ctx, a, ChirpRequest{Kind: ChirpChime})
 		}
 	}
@@ -1127,8 +1322,8 @@ func (e *Engine) dispatchSensorActivation(ctx context.Context, a *zone, s *senso
 		// The zone stays triggered and the state machine starts no new
 		// output cycle, but the contribution is recorded: "the kitchen
 		// detector also went off" is exactly what attribution needs.
-		if e.recordSource(ctx, a, incID, causeFromSensor(causeKindSensor, s.row)) {
-			e.publishSourcesChanged(a, incID)
+		if e.recordSource(ctx, a, &a.track, causeFromSensor(causeKindSensor, s.row)) {
+			e.publishSourcesChanged(a, &a.track, causeKindSensor)
 		}
 	case hmenum.AlarmZoneStateDisarmed:
 	}
@@ -1140,7 +1335,7 @@ func (e *Engine) routeActivation(ctx context.Context, a *zone, s *sensorState, c
 	mcfg := a.cfg.Modes[a.mode]
 	if s.cfg.UseEntryDelay {
 		if d := mcfg.entryDelay(s.cfg); d > 0 {
-			from := a.state
+			from := a.view()
 			a.state = hmenum.AlarmZoneStatePending
 			a.pendingCause = cause.SensorID
 			e.scheduleStateTimer(a, TimerKindEntry, d)
@@ -1223,24 +1418,25 @@ func (e *Engine) HandleCentralConnectivity(ctx context.Context, centralName stri
 	}
 	for _, id := range e.sortedZoneIDs() {
 		a := e.zones[id]
-		affected := false
-		var firstAffected *sensorState
+		enrolled, affected := false, false
 		for _, s := range a.sensors {
 			if s.row.CentralName != centralName {
 				continue
 			}
+			enrolled = true
 			s.available = connected
 			if s.cfg.InMode(a.mode) && !a.bypassed[s.row.ID] {
 				affected = true
-				if firstAffected == nil {
-					firstAffected = s
-				}
 			}
+		}
+		// The readiness is about every mode the zone can be armed in, not
+		// only the running one: a disarmed zone has to show it as well.
+		if enrolled {
+			e.refreshReadiness(a)
 		}
 		if !affected {
 			continue
 		}
-		e.refreshReadiness(a)
 		if connected {
 			e.journalEntry(ctx, a, JournalEntry{
 				Class: hmenum.AlarmJournalClassFault, Event: "central_restored",
@@ -1269,7 +1465,7 @@ func (e *Engine) trigger(ctx context.Context, a *zone, cause incidentCause, opts
 	if a.state == hmenum.AlarmZoneStateTriggered {
 		return
 	}
-	from := a.state
+	from := a.view()
 	mcfg := a.cfg.Modes[a.mode]
 	opts.Policy = mcfg.Outputs
 	now := time.Now()
@@ -1277,7 +1473,7 @@ func (e *Engine) trigger(ctx context.Context, a *zone, cause incidentCause, opts
 
 	newIncident := a.incident == nil
 	if newIncident {
-		e.openIncident(ctx, a, cause, now, dur)
+		e.openIncident(ctx, a, &a.track, cause, now, dur)
 	}
 
 	// Two-phase pre-alarm (notes/concepts/alarm-concept.md §15 row 21): a fresh,
@@ -1299,9 +1495,9 @@ func (e *Engine) trigger(ctx context.Context, a *zone, cause incidentCause, opts
 		e.scheduleStateTimer(a, TimerKindTrigger, dur)
 	}
 	e.persist(ctx, a)
-	e.recordSource(ctx, a, a.incident.ID, cause)
+	e.recordSource(ctx, a, &a.track, cause)
 
-	e.fireCycle(ctx, a, *a.incident, opts)
+	e.fireCycle(ctx, a, &a.track, opts)
 	event := "triggered"
 	if preAlarm {
 		event = "pre_alarm_started"
@@ -1350,7 +1546,7 @@ func (e *Engine) onPreAlarmElapsed(ctx context.Context, a *zone) {
 	e.scheduleStateTimer(a, TimerKindTrigger, dur)
 	e.persist(ctx, a)
 	if inc != nil {
-		e.fireCycle(ctx, a, *inc, FireOptions{Policy: mcfg.Outputs})
+		e.fireCycle(ctx, a, &a.track, FireOptions{Policy: mcfg.Outputs})
 	}
 	incID := int64(0)
 	if inc != nil {
@@ -1366,12 +1562,6 @@ func (e *Engine) onPreAlarmElapsed(ctx context.Context, a *zone) {
 // an accounting failure skips the cycle — the safe direction), or the
 // post-trigger policy executes. The caller holds the lock.
 func (e *Engine) onTriggerElapsed(ctx context.Context, a *zone) {
-	// Always-on (hazard/panic) incidents do not re-trigger; they return
-	// to the state they interrupted.
-	if a.preTriggerState != "" {
-		e.finishAlwaysOn(ctx, a, "always_on_elapsed", "engine")
-		return
-	}
 	inc := a.incident
 	mcfg := a.cfg.Modes[a.mode]
 	if inc != nil && !inc.Silenced && inc.RetriggerCycles < mcfg.MaxRetriggerCycles {
@@ -1394,7 +1584,7 @@ func (e *Engine) onTriggerElapsed(ctx context.Context, a *zone) {
 			}
 			e.scheduleStateTimer(a, TimerKindTrigger, dur)
 			e.persist(ctx, a)
-			e.fireCycle(ctx, a, *inc, FireOptions{Cycle: inc.RetriggerCycles, Policy: mcfg.Outputs})
+			e.fireCycle(ctx, a, &a.track, FireOptions{Cycle: inc.RetriggerCycles, Policy: mcfg.Outputs})
 			e.journalEntry(ctx, a, JournalEntry{
 				Class: hmenum.AlarmJournalClassTrigger, Event: "retrigger_cycle",
 				IncidentID: inc.ID, Details: map[string]any{"cycle": inc.RetriggerCycles},
@@ -1409,15 +1599,10 @@ func (e *Engine) onTriggerElapsed(ctx context.Context, a *zone) {
 // policy. Outputs are stopped (the alarm-light lifecycle ends with
 // the episode) and the incident closes. The caller holds the lock.
 func (e *Engine) finishTriggered(ctx context.Context, a *zone, journalEvent string) {
-	from := a.state
-	incID := int64(0)
-	if a.incident != nil {
-		incID = a.incident.ID
-	}
-	if err := e.outputs.StopAll(ctx, a.id, incID); err != nil {
-		e.journalFault(ctx, a, "output_stop_failed", err, incID)
-	}
-	e.closeIncident(ctx, a, closeReasonPostTrigger)
+	from := a.view()
+	incID := a.incidentID()
+	e.stopIncidentOutputs(ctx, a, incID)
+	e.closeIncident(ctx, a, &a.track, closeReasonPostTrigger)
 	e.journalEntry(ctx, a, JournalEntry{
 		Class: hmenum.AlarmJournalClassTrigger, Event: journalEvent, IncidentID: incID,
 	})
@@ -1440,7 +1625,7 @@ func (e *Engine) finishTriggered(ctx context.Context, a *zone, journalEvent stri
 // the same zone state, journal and timer set as the live elapse would;
 // by is the actor recorded on the published transition. The caller holds
 // the lock.
-func (e *Engine) disarmAfterTrigger(ctx context.Context, a *zone, from hmenum.AlarmZoneState, by string) {
+func (e *Engine) disarmAfterTrigger(ctx context.Context, a *zone, from zoneView, by string) {
 	rearmMode := a.mode
 	a.cancelTimers()
 	a.resetToDisarmed()
@@ -1454,7 +1639,7 @@ func (e *Engine) disarmAfterTrigger(ctx context.Context, a *zone, from hmenum.Al
 	e.publishState(a, from, by, "engine")
 }
 
-// openIncident opens the zone's incident and attaches it: the cause is
+// openIncident opens an incident of the zone and attaches it to t: the cause is
 // marshalled into the persisted document and the trigger deadline is
 // derived as now + the bounded trigger duration the caller resolved from
 // the mode. Every entry path (intrusion trigger, adopted sounding siren,
@@ -1465,7 +1650,7 @@ func (e *Engine) disarmAfterTrigger(ctx context.Context, a *zone, from hmenum.Al
 // A failed Create is journalled and the incident is still attached with
 // ID 0: the episode runs, but nothing persists it. The caller holds the
 // lock.
-func (e *Engine) openIncident(ctx context.Context, a *zone, cause incidentCause, now time.Time, dur time.Duration) {
+func (e *Engine) openIncident(ctx context.Context, a *zone, t *track, cause incidentCause, now time.Time, dur time.Duration) {
 	causeJSON, err := json.Marshal(cause)
 	if err != nil {
 		causeJSON = []byte("{}")
@@ -1476,32 +1661,45 @@ func (e *Engine) openIncident(ctx context.Context, a *zone, cause incidentCause,
 		CauseJSON:         string(causeJSON),
 		StartedAtMS:       unixMS(now),
 		TriggerDeadlineMS: unixMS(now.Add(dur)),
+		Hidden:            t.covert,
 	}
 	id, err := e.incidents.Create(ctx, inc)
+	inc.ID = id
+	t.incident = &inc
 	if err != nil {
-		e.journalFault(ctx, a, "incident_persist_failed", err, 0)
-	} else {
-		inc.ID = id
+		inc.ID = 0
+		e.trackFault(ctx, a, t, "incident_persist_failed", err)
 	}
-	a.incident = &inc
 }
 
-// closeIncident closes the open incident (idempotent) and detaches it
-// from the zone, including the redundant silence marker. The caller
+// closeIncident closes the open incident of t (idempotent) and detaches
+// it, including the redundant silence marker. The caller
 // holds the lock.
-func (e *Engine) closeIncident(ctx context.Context, a *zone, reason string) {
-	inc := a.incident
+func (e *Engine) closeIncident(ctx context.Context, a *zone, t *track, reason string) {
+	inc := t.incident
 	if inc == nil {
 		return
 	}
 	if inc.ID != 0 {
 		if err := e.incidents.Close(ctx, inc.ID, unixMS(time.Now()), reason); err != nil {
-			e.journalFault(ctx, a, "incident_persist_failed", err, inc.ID)
+			e.trackFault(ctx, a, t, "incident_persist_failed", err)
 		}
 	}
-	a.incident = nil
-	a.silencedIncidentID = 0
-	a.resetSources()
+	if !t.covert {
+		a.ended = append(a.ended, t.ending())
+	}
+	t.incident = nil
+	t.silencedIncidentID = 0
+	t.resetSources()
+}
+
+// ending describes the open incident of t for the event of its end.
+func (t *track) ending() hmevent.AlarmIncidentEnd {
+	cause := decodeCause(t.incident.CauseJSON)
+	return hmevent.AlarmIncidentEnd{
+		IncidentID: t.incident.ID, Cause: cause.Kind, SensorName: cause.SensorName,
+		Sources: t.sourcesCopy(), PanicKeys: cause.panicKeyNames(),
+	}
 }
 
 // scheduleStateTimer replaces the zone's state timer. The caller
@@ -1541,7 +1739,7 @@ func (e *Engine) onStateTimerFired(zoneID string, seq uint64) {
 	switch kind {
 	case TimerKindExit:
 		if a.state == hmenum.AlarmZoneStateArming {
-			e.completeArm(ctx, a, a.state, "engine", "engine")
+			e.completeArm(ctx, a, a.view(), "engine", "engine")
 		}
 	case TimerKindEntry:
 		if a.state == hmenum.AlarmZoneStatePending {
@@ -1585,7 +1783,7 @@ func (e *Engine) scheduleArmCloseDebounce(a *zone, sensorID string) {
 			Class: hmenum.AlarmJournalClassArm, Event: "armed_after_closing",
 			Details: map[string]any{"sensor_id": sensorID},
 		})
-		e.completeArm(e.lifeCtx, aa, aa.state, "engine", "engine")
+		e.completeArm(e.lifeCtx, aa, aa.view(), "engine", "engine")
 	})
 }
 
@@ -1626,11 +1824,15 @@ func (e *Engine) startTicks(a *zone, timerKind string) {
 			if remaining <= 0 {
 				return
 			}
-			e.sink.Publish(hmevent.AlarmCountdownEvent{
-				Base:   hmevent.NewBaseAt(time.Now()),
-				ZoneID: zoneID, Kind: timerKind,
-				RemainingMS: remaining.Milliseconds(), TotalMS: total.Milliseconds(),
-			})
+			// A panel that shows an always-on alarm shows no countdown;
+			// the warning tones go on, because the delay does too.
+			if aa.visible.incident == nil {
+				e.sink.Publish(hmevent.AlarmCountdownEvent{
+					Base:   hmevent.NewBaseAt(time.Now()),
+					ZoneID: zoneID, Kind: timerKind,
+					RemainingMS: remaining.Milliseconds(), TotalMS: total.Milliseconds(),
+				})
+			}
 			if aa.cfg.Modes[aa.mode].Outputs.CountdownTicks {
 				kind := ChirpCountdownTick
 				if timerKind == TimerKindEntry {
@@ -1657,18 +1859,16 @@ func (e *Engine) AdoptSounding(ctx context.Context, zoneID string, outputIDs []s
 	if !ok {
 		return false, ErrUnknownZone
 	}
-	if a.state == hmenum.AlarmZoneStateTriggered && a.incident != nil {
-		// Already alarming: the sounding outputs belong to the open
+	if len(a.shownTracks()) > 0 {
+		// Already alarming: the sounding outputs belong to an open
 		// incident; nothing to adopt (and nothing to re-account).
 		return false, nil
 	}
-	from := a.state
+	from := a.view()
 	mcfg := a.cfg.Modes[a.mode]
 	now := time.Now()
 	dur := mcfg.triggerDuration()
-	if a.incident == nil {
-		e.openIncident(ctx, a, incidentCause{Kind: causeKindAdopted}, now, dur)
-	}
+	e.openIncident(ctx, a, &a.track, incidentCause{Kind: causeKindAdopted}, now, dur)
 	a.state = hmenum.AlarmZoneStateTriggered
 	e.scheduleStateTimer(a, TimerKindTrigger, dur)
 	e.persist(ctx, a)
@@ -1709,155 +1909,6 @@ func (e *Engine) ReevaluateSensors(ctx context.Context) {
 	}
 }
 
-// PanicTrigger fires a panic incident on zoneID independent of its arm
-// state (notes/concepts/alarm-concept.md §7). silent suppresses acoustic outputs
-// (silent panic / duress panic). by/source attribute the trigger. It is
-// the verb behind keypad/remote panic keys and the MQTT TRIGGER payload.
-func (e *Engine) PanicTrigger(ctx context.Context, zoneID string, silent bool, by, source string) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if !e.started {
-		return ErrInvalidState
-	}
-	a, ok := e.zones[zoneID]
-	if !ok {
-		return ErrUnknownZone
-	}
-	policy := a.cfg.PanicOutputs
-	if silent {
-		policy.Silent = true
-	}
-	e.alwaysOnFire(ctx, a, causeKindPanic, policy, incidentCause{Kind: causeKindPanic, SensorName: by}, by, source)
-	e.refreshReadiness(a)
-	return nil
-}
-
-// alwaysOnFromSensor routes an always-on hazard/panic sensor activation
-// to the class output policy. The caller holds the lock.
-func (e *Engine) alwaysOnFromSensor(ctx context.Context, a *zone, s *sensorState) {
-	causeKind := causeKindHazard
-	policy := a.cfg.HazardOutputs
-	if s.row.SensorType == hmenum.AlarmSensorTypePanic {
-		causeKind = causeKindPanic
-		policy = a.cfg.PanicOutputs
-		if s.cfg.PanicSilent {
-			policy.Silent = true
-		}
-	}
-	cause := causeFromSensor(causeKind, s.row)
-	e.alwaysOnFire(ctx, a, causeKind, policy, cause, s.row.Name, "engine")
-}
-
-// alwaysOnFire drives an always-on (hazard/panic) incident. It bypasses
-// the arm-state machine but still drives the panel to triggered so the
-// alarm is visible everywhere; the state it interrupts is recorded in
-// preTriggerState and restored on post-trigger. When the zone is already
-// triggered it only layers the class output cycle onto the running
-// incident, leaving that incident's state/timer/return untouched. The
-// caller holds the lock.
-func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, causeKind string, policy OutputPolicy, cause incidentCause, by, source string) {
-	now := time.Now()
-	if a.state == hmenum.AlarmZoneStateTriggered {
-		// An incident is already running: add the class outputs (unless
-		// silenced) and journal, but do not disturb the running incident.
-		if a.incident != nil && !a.incident.Silenced {
-			e.fireCycle(ctx, a, *a.incident, FireOptions{Policy: policy})
-		}
-		incID := int64(0)
-		if a.incident != nil {
-			incID = a.incident.ID
-		}
-		e.journalEntry(ctx, a, JournalEntry{
-			Class: hmenum.AlarmJournalClassTrigger, Event: "always_on_activation",
-			Actor: by, Source: source, IncidentID: incID,
-			Details: map[string]any{"cause": causeKind, "sensor_id": cause.SensorID},
-		})
-		// A hazard detector joining a running intrusion incident is the
-		// sharpest case for the ledger: the escalation class changes
-		// even though the zone state does not.
-		if e.recordSource(ctx, a, incID, cause) {
-			e.publishSourcesChanged(a, incID)
-		}
-		return
-	}
-
-	from := a.state
-	a.preTriggerState = a.state
-	a.preTriggerMode = a.mode
-	dur := a.cfg.Modes[a.mode].triggerDuration()
-
-	if a.incident == nil {
-		e.openIncident(ctx, a, cause, now, dur)
-	}
-
-	a.state = hmenum.AlarmZoneStateTriggered
-	e.scheduleStateTimer(a, TimerKindTrigger, dur)
-	e.persist(ctx, a)
-	e.recordSource(ctx, a, a.incident.ID, cause)
-	e.fireCycle(ctx, a, *a.incident, FireOptions{Policy: policy})
-	e.journalEntry(ctx, a, JournalEntry{
-		Class: hmenum.AlarmJournalClassTrigger, Event: "triggered",
-		Actor: by, Source: source, IncidentID: a.incident.ID,
-		Details: map[string]any{"cause": causeKind, "sensor_id": cause.SensorID, "mode": string(a.mode)},
-	})
-	e.sink.Publish(hmevent.AlarmTriggeredEvent{
-		Base:   hmevent.NewBaseAt(now),
-		ZoneID: a.id, ZoneName: a.name,
-		IncidentID: a.incident.ID,
-		SensorID:   cause.SensorID, SensorName: cause.SensorName,
-		Cause: causeKind, Mode: a.mode,
-		Sources: a.sourcesCopy(),
-	})
-	e.publishState(a, from, by, source)
-}
-
-// finishAlwaysOn ends an always-on incident and returns the zone to the
-// state it interrupted (armed if it was armed-side, disarmed otherwise —
-// so a hazard during a disarmed period drops back to disarmed, and one
-// while armed resumes protection). The caller holds the lock.
-func (e *Engine) finishAlwaysOn(ctx context.Context, a *zone, journalEvent, actor string) {
-	from := a.state
-	target := a.preTriggerMode
-	incID := int64(0)
-	if a.incident != nil {
-		incID = a.incident.ID
-	}
-	if err := e.outputs.StopAll(ctx, a.id, incID); err != nil {
-		e.journalFault(ctx, a, "output_stop_failed", err, incID)
-	}
-	e.closeIncident(ctx, a, closeReasonPostTrigger)
-	a.cancelTimers()
-	a.preTriggerState = ""
-	a.preTriggerMode = ""
-	e.journalEntry(ctx, a, JournalEntry{
-		Class: hmenum.AlarmJournalClassTrigger, Event: journalEvent, IncidentID: incID,
-	})
-	if target.Armed() {
-		a.state = hmenum.AlarmZoneStateArmed
-		a.mode = target
-		e.recaptureOpenBaseline(a)
-	} else {
-		a.resetToDisarmed()
-	}
-	e.persist(ctx, a)
-	e.publishState(a, from, actor, "engine")
-}
-
-// alwaysOnPolicyForIncident recovers the class output policy of a
-// persisted always-on incident from its cause kind (its per-activation
-// silent override is not persisted, so a restored panic uses the
-// configured PanicOutputs policy).
-func alwaysOnPolicyForIncident(a *zone, inc *sqlitestore.AlarmIncident) OutputPolicy {
-	var c incidentCause
-	if inc != nil {
-		_ = json.Unmarshal([]byte(inc.CauseJSON), &c)
-	}
-	if c.Kind == causeKindPanic {
-		return a.cfg.PanicOutputs
-	}
-	return a.cfg.HazardOutputs
-}
-
 // scheduleAutoRearmIfConfigured arms the auto-rearm timer when the zone
 // configures it and the pre-incident mode is armable. It sets the timer
 // fields (so a following persist captures the tuple) and journals. The
@@ -1894,10 +1945,13 @@ func (e *Engine) scheduleAutoRearm(a *zone, mode hmenum.AlarmMode, d time.Durati
 }
 
 // deferAutoRearm restarts the auto-rearm quiet period after member
-// activity. The caller holds the lock.
+// activity, or when it ran out during an always-on alarm. The caller
+// holds the lock.
 func (e *Engine) deferAutoRearm(ctx context.Context, a *zone, sensorID string) {
 	mode := a.autoRearmMode
-	e.scheduleAutoRearm(a, mode, time.Duration(a.cfg.AutoRearmSeconds)*time.Second)
+	// A reload may have taken the quiet period away; the floor keeps the
+	// timer from firing in a tight loop then.
+	e.scheduleAutoRearm(a, mode, flooredRemaining(time.Duration(a.cfg.AutoRearmSeconds)*time.Second))
 	e.persist(ctx, a)
 	e.journalEntry(ctx, a, JournalEntry{
 		Class: hmenum.AlarmJournalClassArm, Event: "auto_rearm_deferred",
@@ -1933,6 +1987,12 @@ func (e *Engine) onAutoRearmFired(zoneID string, seq uint64) {
 // failed-to-arm fault and leaves the zone disarmed (notes/concepts/alarm-concept.md
 // §15 row 22). The caller holds the lock.
 func (e *Engine) onAutoRearmElapsed(ctx context.Context, a *zone) {
+	if a.visible.incident != nil {
+		// Arming is refused while the zone shows an alarm, and a zone
+		// that was to re-arm must not stay off because of one.
+		e.deferAutoRearm(ctx, a, decodeCause(a.visible.incident.CauseJSON).SensorID)
+		return
+	}
 	mode := a.autoRearmMode
 	a.autoRearmMode = ""
 	if a.state != hmenum.AlarmZoneStateDisarmed || !mode.Armed() {
@@ -1970,64 +2030,77 @@ func (e *Engine) onAutoRearmElapsed(ctx context.Context, a *zone) {
 // transition — the machine keeps operating from memory (S7).
 // The caller holds the lock.
 func (e *Engine) persist(ctx context.Context, a *zone) {
+	if err := e.writeState(ctx, a); err != nil {
+		e.log.Error("alarm state persist failed", "zone", a.id, "error", err)
+		e.journalFault(ctx, a, "state_persist_failed", err, 0)
+	}
+}
+
+// persistTrack is persist for a change of t alone. When t is hidden, so is
+// the failure: it would tell when the hidden incident began or ended. The
+// next change of the zone itself reports a store that keeps failing.
+func (e *Engine) persistTrack(ctx context.Context, a *zone, t *track) {
+	if !t.covert {
+		e.persist(ctx, a)
+		return
+	}
+	if err := e.writeState(ctx, a); err != nil {
+		e.log.Log(ctx, t.failureLevel(), "alarm state persist failed", "zone", a.id, "error", err)
+		e.trackFault(ctx, a, t, "state_persist_failed", err)
+	}
+}
+
+func (e *Engine) writeState(ctx context.Context, a *zone) error {
 	now := time.Now()
 	var timers []persistedTimer
-	if a.timerCancel != nil {
-		remaining := max(a.timerDeadline.Sub(now), 0)
+	addTimer := func(running bool, kind string, deadline time.Time) {
+		if !running {
+			return
+		}
 		timers = append(timers, persistedTimer{
-			Kind:          a.timerKind,
-			DeadlineMS:    unixMS(a.timerDeadline),
-			RemainingMS:   remaining.Milliseconds(),
+			Kind:          kind,
+			DeadlineMS:    unixMS(deadline),
+			RemainingMS:   max(deadline.Sub(now), 0).Milliseconds(),
 			PersistedAtMS: unixMS(now),
 			BootCount:     e.bootCount,
 		})
 	}
-	if a.autoRearmCancel != nil {
-		remaining := max(a.autoRearmDeadline.Sub(now), 0)
-		timers = append(timers, persistedTimer{
-			Kind:          TimerKindAutoRearm,
-			DeadlineMS:    unixMS(a.autoRearmDeadline),
-			RemainingMS:   remaining.Milliseconds(),
-			PersistedAtMS: unixMS(now),
-			BootCount:     e.bootCount,
-		})
-	}
-	incID := int64(0)
-	if a.incident != nil {
-		incID = a.incident.ID
+	addTimer(a.timerCancel != nil, a.timerKind, a.timerDeadline)
+	addTimer(a.autoRearmCancel != nil, TimerKindAutoRearm, a.autoRearmDeadline)
+	for _, s := range []*sideSlot{&a.visible, &a.hidden} {
+		addTimer(s.timerCancel != nil, s.timerKind, s.timerDeadline)
 	}
 	row := sqlitestore.AlarmStateRow{
 		ZoneID:      a.id,
 		State:       a.state,
 		Mode:        a.mode,
 		BypassJSON:  a.encodeBypass(),
-		IncidentID:  incID,
+		IncidentID:  a.incidentID(),
 		TimersJSON:  encodeTimers(timers),
 		ContextJSON: a.encodeContext(),
 		UpdatedAtMS: unixMS(now),
 	}
-	if err := e.stateStore.Upsert(ctx, row); err != nil {
-		e.log.Error("alarm state persist failed", "zone", a.id, "error", err)
-		e.journalEntry(ctx, a, JournalEntry{
-			Class: hmenum.AlarmJournalClassFault, Event: "state_persist_failed",
-			Details: map[string]any{"error": err.Error()},
-		})
-	}
+	return e.stateStore.Upsert(ctx, row)
 }
 
-// publishState emits the state-changed event. The caller holds the
-// lock and has already updated a.state.
-func (e *Engine) publishState(a *zone, from hmenum.AlarmZoneState, by, source string) {
-	incID := int64(0)
-	if a.incident != nil {
-		incID = a.incident.ID
+// publishState emits the state-changed event for a transition away from
+// the view from. While the zone shows triggered, a machine transition
+// underneath changes nothing a surface could show, so it is journalled by
+// its caller but not published. The caller holds the lock and has already
+// made the transition.
+func (e *Engine) publishState(a *zone, from zoneView, by, source string) {
+	to := a.view()
+	if to == from && to.state == hmenum.AlarmZoneStateTriggered {
+		return
 	}
 	e.sink.Publish(hmevent.AlarmStateChangedEvent{
 		Base:   hmevent.NewBaseAt(time.Now()),
 		ZoneID: a.id, ZoneName: a.name,
-		From: from, To: a.state, Mode: a.mode,
-		ChangedBy: by, Source: source, IncidentID: incID,
+		From: from.state, To: to.state, Mode: to.mode,
+		ChangedBy: by, Source: source, IncidentID: a.shownIncidentID(),
+		Ended: a.ended,
 	})
+	a.ended = nil
 }
 
 // journalEntry appends to the journal; failures are logged only — a
@@ -2035,8 +2108,30 @@ func (e *Engine) publishState(a *zone, from hmenum.AlarmZoneState, by, source st
 func (e *Engine) journalEntry(ctx context.Context, a *zone, entry JournalEntry) {
 	entry.ZoneID = a.id
 	if _, err := e.journal.Append(ctx, entry); err != nil {
-		e.log.Error("alarm journal append failed", "zone", a.id, "event", entry.Event, "error", err)
+		level := slog.LevelError
+		if entry.Hidden {
+			level = slog.LevelDebug
+		}
+		e.log.Log(ctx, level, "alarm journal append failed", "zone", a.id, "event", entry.Event, "error", err)
 	}
+}
+
+// trackEntry journals something about the open incident of t.
+func (e *Engine) trackEntry(ctx context.Context, a *zone, t *track, entry JournalEntry) {
+	entry.IncidentID = t.incidentID()
+	entry.Hidden = t.covert
+	e.journalEntry(ctx, a, entry)
+}
+
+// trackFault is journalFault for the open incident of t.
+func (e *Engine) trackFault(ctx context.Context, a *zone, t *track, event string, cause error) {
+	details := map[string]any{}
+	if cause != nil {
+		details["error"] = cause.Error()
+	}
+	e.trackEntry(ctx, a, t, JournalEntry{
+		Class: hmenum.AlarmJournalClassFault, Event: event, Details: details,
+	})
 }
 
 // journalFault appends a fault-class entry (fail-visible, S7).
@@ -2101,6 +2196,8 @@ func (noopOutputs) FireCycle(context.Context, string, sqlitestore.AlarmIncident,
 	return nil
 }
 func (noopOutputs) StopAll(context.Context, string, int64) error { return nil }
+
+func (noopOutputs) StopIncident(context.Context, string, int64) error { return nil }
 
 func (noopOutputs) Chirp(context.Context, string, ChirpRequest) error { return nil }
 

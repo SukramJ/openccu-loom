@@ -9,7 +9,7 @@ import (
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
-// Stores bundles the eight alarm access types over the shared daemon
+// Stores bundles the alarm access types over the shared daemon
 // database handle.
 type Stores struct {
 	Zones     *sqlitestore.AlarmZoneStore

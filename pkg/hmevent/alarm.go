@@ -59,6 +59,9 @@ type AlarmNotificationEvent struct {
 	// without it a downstream messenger can only report that *some*
 	// alarm fired in some zone.
 	Sources []SecuritySourceRef
+	// Covert marks the event of an incident no ordinary surface may show;
+	// see [AlarmTriggeredEvent.Covert].
+	Covert bool
 }
 
 // Type implements Event.
@@ -229,6 +232,33 @@ type AlarmStateChangedEvent struct {
 	Source string
 	// IncidentID references the active incident, 0 when none.
 	IncidentID int64
+	// Covert marks the start or end of an incident no ordinary surface
+	// may show; the zone's displayed state does not change with it. From
+	// is triggered at the end and never at the start, so an end during a
+	// running intrusion alarm goes from triggered to triggered. See
+	// [AlarmTriggeredEvent.Covert].
+	Covert bool
+	// Ended lists the incidents that closed since the zone's previous
+	// state event. A zone can hold an intrusion and a hazard or panic
+	// incident side by side, and the states alone do not say which of them
+	// is over. The field stays inside the daemon like Covert.
+	Ended []AlarmIncidentEnd
+}
+
+// AlarmIncidentEnd names one incident that closed.
+type AlarmIncidentEnd struct {
+	// IncidentID references the incident, 0 when it could not be stored.
+	IncidentID int64
+	// Cause is the token of the trigger that opened it, as in
+	// [AlarmTriggeredEvent.Cause].
+	Cause string
+	// SensorName is what the opening trigger was called.
+	SensorName string
+	// Sources lists the data points that contributed, oldest first.
+	Sources []SecuritySourceRef
+	// PanicKeys names the panic keys that contributed, as in
+	// [AlarmTriggeredEvent.PanicKeys].
+	PanicKeys []string
 }
 
 // Type implements Event.
@@ -263,6 +293,17 @@ type AlarmTriggeredEvent struct {
 	// while the siren already sounds appends here, which is what makes
 	// "which detectors fired?" answerable at all.
 	Sources []SecuritySourceRef
+	// PanicKeys names the panic keys that contributed, the opening one
+	// first. A key of a remote control or the TRIGGER command over MQTT is
+	// no data point and therefore never among Sources; the command has the
+	// empty name.
+	PanicKeys []string
+	// Covert marks the event of an incident no ordinary surface may show,
+	// a silent panic the visibility setting hides. The alarm service
+	// publishes such an event on a bus of its own, so a consumer meets it
+	// only by asking for that bus. The field stays inside the daemon: no
+	// payload carries it, and its IncidentID is negative.
+	Covert bool
 }
 
 // Type implements Event.
