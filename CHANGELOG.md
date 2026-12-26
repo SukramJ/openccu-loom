@@ -279,6 +279,17 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **The audit log records logins, failed logins and logouts.** A failed login
+  names the account only if it exists and never contains what was typed.
+  Failures are gathered per hour, so nobody can flood the log from outside.
+- **The audit log records every change that lasts**, also over WebSocket and
+  MCP. New are: backups (create, download, restore), deleted, accepted,
+  released and renamed devices, device firmware, system variables, the active
+  flag of programs, acknowledged and disabled messages, button events of the
+  CCU, the switches of a schedule, the first setup, the pairing window and the
+  resets of the Matter bridge, silenced warnings, ignored systems, diagnostic
+  reports, calibration runs and taken-over edit sessions. What is recorded and
+  what is not is described under "Audit log" in the authentication guide.
 - **Before upgrading, make sure you know an admin password that is stored in
   the database.** Users and API tokens in the config file
   (`north.rest.auth.users`, `north.rest.auth.tokens`) used to work next to

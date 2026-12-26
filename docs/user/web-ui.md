@@ -51,7 +51,7 @@ The app is organised into views. The main ones, and the everyday tasks they cove
 | **Programs / System variables** | Browse CCU programs and system variables. |
 | **Groups** | HmIP groups on the CCU and their member devices. |
 | **Schedules** | Every device that has a week schedule, with a link to its schedule editor. |
-| **Audit log** | Review what changes were made and by whom. |
+| **Audit log** | Review what changes were made and by whom, and who logged in or failed to. [What is recorded](../admin/auth.md#audit-log). |
 | **Log viewer** | Follow the daemon's live log stream (see [Installation & First Steps](../user-guide.md#log-viewer-logs)). |
 | **Settings** | Adjust daemon and UI settings, including the interface theme (light / dark / system — the same preference the sidebar toggle cycles), users and API tokens, and the hidden parameters to reveal. |
 | **About** | Version, build, add-on stamp and licence information. |

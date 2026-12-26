@@ -387,9 +387,63 @@ This is an admin-level bypass gated on the add-on's `config.yaml`
 carrying `panel_admin: true` (only HA admins can open the Ingress
 panel). `enabled` defaults to the supervised build stamp — **on** in
 the HA add-on, **off** everywhere else — and an explicit `true`/`false`
-overrides it. Passthrough sessions are recorded in the audit log with
-`subject: "ha-ingress"` and `scheme: "ingress"` so they are
-distinguishable from local logins.
+overrides it. A visit through the panel is recorded in the
+[audit log](#audit-log) as a login of `ha-ingress` with
+`method=ingress`, so it can be told apart from a local login.
+
+## Audit log
+
+The daemon keeps a log of who changed what. Read it under **Audit log** in
+the Config UI, with `GET /api/v1/audit` or with the MCP tool `list_audit`.
+Entries are kept for 90 days.
+
+**Recorded** is every change that lasts, whichever way it was made (Config
+UI, REST, WebSocket, MCP, and MQTT for the switches of a schedule):
+
+- devices, rooms and functions, heating groups, links, configuration
+  parameters, week profiles and calibration runs;
+- programs and system variables, also when a person sets the value of a
+  variable; acknowledged and disabled messages;
+- backups: created, imported, downloaded, restored, deleted;
+- alarm: arming, disarming, silencing, zones and codes;
+- daemon configuration, CCUs, users, tokens, the first setup, updates and
+  restarts, diagnostic reports, silenced warnings;
+- the Matter bridge: exposed devices, the pairing window, controllers that
+  were added or removed, and both resets.
+
+**Logins** are recorded too: `login`, `login_failed` and `logout`. The
+entry names the way in: `method=form`, `basic`, `oidc`, `ingress` or
+`occulite`. HTTP Basic, the Home Assistant ingress and the box shell of an
+openccu-lite system have no session here and show the login with every
+request. For them one visit is one login: the next one is recorded after an
+hour without a request.
+
+A failed login names the account only if it exists on this daemon.
+Otherwise the entry says `unknown account` and leaves out what was typed,
+because people type their password into the wrong field. A login checked by
+the CCU counts as unknown when it fails, since the CCU does not say whether
+the account exists. Attempts that the login throttle turns away are not
+checked and not recorded.
+
+Failed logins are gathered, so that nobody can flood the log from outside.
+Within one hour the first failure of an account is written at once. The
+others are counted and written as one entry (`repeated=12`) at the account's
+next login, or at the next login attempt of anybody after the hour is over.
+All unknown accounts share one such count.
+
+Operating a device (light, cover, thermostat, lock) from the Config UI
+leaves an entry `data_point_write` that names the operation, not the value.
+
+**Not recorded** is what leaves nothing behind or is no decision of a
+person: a single data-point value written over REST, the webhook or MQTT, own
+preferences, heartbeats, reads that ask the CCU again, a reconnect, a reset
+of the value cache, and a pairing attempt before it is approved. API tokens
+do not leave a login entry; creating and revoking them does. Values that
+arrive for a system variable over MQTT are not recorded either: the broker
+does not say who sent them. Alarm operations from a keypad, a remote key or
+MQTT are in the alarm journal instead.
+
+An entry never contains a password, a token, an alarm code or a session id.
 
 ## CSRF for browser vs API clients
 
