@@ -62,6 +62,13 @@ var nodeTopics = map[string]nodeTopic{
 	fabricui.EventDiagnosticReport: {nodeTopicDiagnosticReport, auth.RoleAdmin},
 }
 
+// nodeAuditActions are the node's own transitions the audit ledger keeps:
+// a controller that joined the bridge and one that left it, whichever way.
+var nodeAuditActions = map[string]audit.Action{
+	fabricui.EventFabricAdded:   audit.ActionMatterCommissioning,
+	fabricui.EventFabricRemoved: audit.ActionMatterFabricRevoke,
+}
+
 // nodeAuditActor is the audit principal of a change the node reports
 // without a request behind it: a controller removed through the node
 // routes (whose principal the handler does not hand on) or over the wire
@@ -69,7 +76,7 @@ var nodeTopics = map[string]nodeTopic{
 const nodeAuditActor = "node"
 
 // wireMatterNodeEvents bridges the node page family's events onto the
-// WebSocket hub, one topic per event type, and records a removed fabric
+// WebSocket hub, one topic per event type, and records an added or removed fabric
 // in the audit ledger. It returns the unsubscribe function.
 //
 // The events arrive on three paths. The endpoint changes are published
@@ -131,7 +138,7 @@ func (e exposureEvents) Apply(ctx context.Context, updates []fabricui.Update) (i
 }
 
 // matterNodeEventSink publishes one node event under its hub topic and
-// records a removed fabric in the audit ledger.
+// records an added or removed fabric in the audit ledger.
 func matterNodeEventSink(hub *ws.Hub, rec audit.Recorder) func(context.Context, fabricui.Event) {
 	return func(ctx context.Context, ev fabricui.Event) {
 		nt, known := nodeTopics[ev.Type]
@@ -144,15 +151,15 @@ func matterNodeEventSink(hub *ws.Hub, rec audit.Recorder) func(context.Context, 
 				Audience: nt.audience,
 			})
 		}
-		if rec != nil && ev.Type == fabricui.EventFabricRemoved {
-			note := "fabric removed"
+		if action, ok := nodeAuditActions[ev.Type]; ok && rec != nil {
+			note := ""
 			if f, ok := ev.Data.(fabricui.FabricEvent); ok {
 				note = fmt.Sprintf("fabric_index=%d", f.FabricIndex)
 			}
 			// The event's context carries the values of the change behind
 			// it (go-fabric v0.44.0, issue 811); the user stays
 			// nodeAuditActor.
-			audit.RecordFrom(ctx, rec, audit.Entry{User: nodeAuditActor, Action: audit.ActionMatterFabricRevoke, Note: note})
+			audit.RecordFrom(ctx, rec, audit.Entry{User: nodeAuditActor, Action: action, Note: note})
 		}
 	}
 }

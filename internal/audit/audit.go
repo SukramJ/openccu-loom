@@ -231,6 +231,30 @@ const (
 	// off for good, or on again.
 	ActionMessageSuppress Action = "message_suppress"
 
+	// ActionSetupComplete records the first setup: the first admin account,
+	// and the CCU and broker that came with it.
+	ActionSetupComplete Action = "setup_complete"
+
+	// ActionWarningSilence records a standing warning silenced for one user,
+	// or shown to them again.
+	ActionWarningSilence Action = "warning_silence"
+
+	// ActionEditSessionTakeOver records somebody taking the edit lock away
+	// from another session, whose unsaved work is lost with it.
+	ActionEditSessionTakeOver Action = "edit_session_take_over"
+
+	// ActionDiscoveryIgnore records a discovered CCU hidden from the list of
+	// new ones, or shown there again.
+	ActionDiscoveryIgnore Action = "discovery_ignore"
+
+	// ActionDiagnosticReport records a diagnostic report somebody asked for;
+	// keeping it can push the oldest one out.
+	ActionDiagnosticReport Action = "diagnostic_report"
+
+	// ActionParameterDetermine records a device told to work out one of its
+	// configuration parameters itself (a calibration run).
+	ActionParameterDetermine Action = "parameter_determine"
+
 	// ActionProgramDelete records deletion of a CCU program. The Note
 	// carries the program name and id.
 	ActionProgramDelete Action = "program_delete"
@@ -250,21 +274,24 @@ const (
 	ActionTLSCertUpload Action = "tls_cert_upload"
 
 	// Matter bridge mutations (per notes/concepts/matter-ui-concept.md §6).
-	// The daemon writes the bulk, fabric-revoke and force-sync actions.
-	// Nothing writes the single exposure update, factory reset,
-	// commissioning or share action; the constants name those values for
-	// rows a log already holds.
-	ActionMatterExposureUpdate Action = "matter_exposure_update"
-	ActionMatterExposureBulk   Action = "matter_exposure_bulk"
-	ActionMatterFabricRevoke   Action = "matter_fabric_revoke"
+	ActionMatterExposureBulk Action = "matter_exposure_bulk"
+	ActionMatterFabricRevoke Action = "matter_fabric_revoke"
 	// ActionMatterForceSync records a re-assembly of the exposed
 	// topology. Not destructive, but it changes what controllers see.
 	ActionMatterForceSync Action = "matter_force_sync"
-	// ActionMatterFactoryReset names the removal of every fabric: each
-	// paired controller loses the bridge and there is no undo.
-	ActionMatterFactoryReset  Action = "matter_factory_reset"
+	// ActionMatterFactoryReset records the removal of every fabric: each
+	// paired controller loses the bridge and there is no undo. It is written
+	// also when there was no fabric to remove.
+	ActionMatterFactoryReset Action = "matter_factory_reset"
+	// ActionMatterErase records the bridge's whole Matter storage erased and
+	// the node started anew.
+	ActionMatterErase Action = "matter_erase"
+	// ActionMatterCommissioning records a controller that joined the bridge.
+	// The node reports it, so the entry names no person.
 	ActionMatterCommissioning Action = "matter_commissioning"
-	ActionMatterShare         Action = "matter_share"
+	// ActionMatterShare records the pairing window opened or closed by an
+	// operator. The window the node opens for itself leaves no entry.
+	ActionMatterShare Action = "matter_share"
 
 	// Visibility surface mutations (notes/concepts/ui/unignore-concept.md).
 	ActionUnIgnoreUpdate Action = "un_ignore_update"

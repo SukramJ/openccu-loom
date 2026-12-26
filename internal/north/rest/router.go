@@ -899,8 +899,8 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// Operator warnings + per-user silences. Mounts regardless;
 			// a nil service degrades as the field's doc comment says.
 			pr.Get("/warnings", handlers.ListWarnings(d.Warnings))
-			pr.Put("/warnings/{id}/silence", handlers.SilenceWarning(d.Warnings))
-			pr.Delete("/warnings/{id}/silence", handlers.UnsilenceWarning(d.Warnings))
+			pr.Put("/warnings/{id}/silence", handlers.SilenceWarning(d.Warnings, d.AuditRecorder))
+			pr.Delete("/warnings/{id}/silence", handlers.UnsilenceWarning(d.Warnings, d.AuditRecorder))
 			// Device-type icon proxy. The artwork itself is not sensitive,
 			// but the route answers differently for a known and an unknown
 			// address, so serving it pre-auth turned it into an
@@ -1505,7 +1505,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			if d.EditSessions != nil {
 				pr.With(op).Post("/sessions/edit", handlers.OpenEditSession(d.EditSessions))
 				pr.With(op).Post("/sessions/edit/heartbeat", handlers.HeartbeatEditSession(d.EditSessions))
-				pr.With(op).Post("/sessions/edit/take-over", handlers.ForceCloseEditSession(d.EditSessions))
+				pr.With(op).Post("/sessions/edit/take-over", handlers.ForceCloseEditSession(d.EditSessions, d.AuditRecorder))
 				pr.With(op).Delete("/sessions/edit", handlers.CloseEditSession(d.EditSessions))
 			}
 			if d.WSHandler != nil {
@@ -1677,7 +1677,7 @@ func nodeUIHandler(d Deps) http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	return forwardedHost(h)
+	return forwardedHost(auditNodeWrites(d.AuditRecorder, h))
 }
 
 // forwardedHost hands go-fabric-ui the host the browser addressed when a

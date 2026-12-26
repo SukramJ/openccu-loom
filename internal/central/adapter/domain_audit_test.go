@@ -243,3 +243,35 @@ func TestBackupActionsAreRecorded(t *testing.T) {
 		wantOneEntry(t, buf, audit.Entry{Action: audit.ActionBackupRestore, Central: "c1", User: "anna", Note: archive + " source=rest"})
 	})
 }
+
+// determiningOps answers a calibration run, or refuses it with err.
+type determiningOps struct {
+	paramsetFakeOps
+	err error
+}
+
+func (o *determiningOps) DetermineParameter(context.Context, string, hmenum.ParamsetKey, string) (any, error) {
+	return 7, o.err
+}
+
+func TestParameterDetermineIsRecorded(t *testing.T) {
+	t.Parallel()
+	reg := newRegistryForBackupTest(t)
+	reg.List()[0].ModelRegistry.Put(device.New(device.Config{Address: "DEV", Interface: hmenum.InterfaceBidCosRF, InterfaceID: "BidCos-RF"}))
+	ops := &determiningOps{err: errors.New("refused")}
+	w := client.NewValueWriter()
+	w.Register("c1", "BidCos-RF", ops)
+	buf := audit.NewBuffer(4)
+	d := NewParameterDeterminerAdapter(reg, w).SetAuditRecorder(buf)
+	ctx := auditContext(hmenum.SurfaceREST)
+	if _, err := d.DetermineParameter(ctx, "", "DEV:1", "CALIB"); err == nil || buf.Len() != 0 {
+		t.Fatalf("err = %v with %d entries, want a refusal and none", err, buf.Len())
+	}
+	ops.err = nil
+	if _, err := d.DetermineParameter(ctx, "", "DEV:1", "CALIB"); err != nil {
+		t.Fatal(err)
+	}
+	wantOneEntry(t, buf, audit.Entry{
+		Action: audit.ActionParameterDetermine, Central: "c1", DeviceAddress: "DEV:1", Parameter: "CALIB", User: "anna", Note: "source=rest",
+	})
+}

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -38,11 +39,19 @@ var ErrNoDetermineBackend = errors.New("parameter_determiner: no backend for dev
 type ParameterDeterminerAdapter struct {
 	registry *central.Registry
 	writer   *client.ValueWriter
+	audit    audit.Recorder
 }
 
 // NewParameterDeterminerAdapter wires the adapter.
 func NewParameterDeterminerAdapter(r *central.Registry, w *client.ValueWriter) *ParameterDeterminerAdapter {
 	return &ParameterDeterminerAdapter{registry: r, writer: w}
+}
+
+// SetAuditRecorder wires the audit sink. A started calibration records here,
+// so REST and WebSocket callers leave the same entry. Returns the receiver.
+func (a *ParameterDeterminerAdapter) SetAuditRecorder(rec audit.Recorder) *ParameterDeterminerAdapter {
+	a.audit = rec
+	return a
 }
 
 // DetermineParameter implements ws.ParameterDeterminer.
@@ -81,6 +90,10 @@ func (a *ParameterDeterminerAdapter) DetermineParameter(
 		if err != nil {
 			return nil, fmt.Errorf("parameter_determiner: %w", err)
 		}
+		audit.RecordFrom(ctx, a.audit, audit.Entry{
+			Action: audit.ActionParameterDetermine, Central: u.Name(), DeviceAddress: channelAddress,
+			Paramset: string(hmenum.ParamsetKeyMaster), Parameter: parameterID, Note: audit.SourceNote(ctx, ""),
+		})
 		return value, nil
 	}
 	return nil, fmt.Errorf("%w: device %s", ErrNoDetermineBackend, devAddr)

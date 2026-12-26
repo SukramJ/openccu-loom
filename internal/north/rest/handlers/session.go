@@ -11,6 +11,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
 
@@ -236,7 +237,7 @@ func HeartbeatEditSession(s *EditSessions) http.HandlerFunc {
 // ForceCloseEditSession serves `POST /api/v1/sessions/edit/take-over`.
 // Drops the lock at `key` regardless of who owns it — intended for
 // the SPA's recovery flow when a foreign session is stale.
-func ForceCloseEditSession(s *EditSessions) http.HandlerFunc {
+func ForceCloseEditSession(s *EditSessions, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -251,7 +252,13 @@ func ForceCloseEditSession(s *EditSessions) http.HandlerFunc {
 				problem.New(problem.TypeBadRequest, r, "Invalid JSON", err.Error()))
 			return
 		}
-		s.ForceClose(req.Key)
+		// The key names what was being edited; a key nobody held took nothing
+		// from anybody.
+		if s.ForceClose(req.Key) {
+			audit.RecordFrom(r.Context(), rec, audit.Entry{
+				User: identityFromCtx(r.Context()), Action: audit.ActionEditSessionTakeOver, Note: "key=" + req.Key,
+			})
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

@@ -433,6 +433,7 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 			Required:        d.noUsers,
 			FirstRunAllowed: cfg.Bootstrap.FirstRunSetupAllowed,
 			Onboarding:      onboarding,
+			Audit:           d.auditRec,
 		},
 		Onboarding:      onboarding,
 		LoginRateLimit:  loginLimiter,

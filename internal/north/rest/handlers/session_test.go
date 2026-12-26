@@ -178,7 +178,7 @@ func TestForceCloseEditSession_HappyPath(t *testing.T) {
 	body := strings.NewReader(`{"key":"channel:DEV001:3:MASTER"}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	ForceCloseEditSession(s).ServeHTTP(w, req)
+	ForceCloseEditSession(s, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d body=%s", w.Code, w.Body.String())
@@ -230,7 +230,7 @@ func TestForceCloseEditSession_NilStore_Returns503(t *testing.T) {
 	t.Parallel()
 	req := httptest.NewRequest(http.MethodPost, "/sessions/takeover", strings.NewReader(`{"key":"k"}`))
 	w := httptest.NewRecorder()
-	ForceCloseEditSession(nil).ServeHTTP(w, req)
+	ForceCloseEditSession(nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d", w.Code)
@@ -242,7 +242,7 @@ func TestForceCloseEditSession_BadBody_Returns400(t *testing.T) {
 	s := NewEditSessions()
 	req := httptest.NewRequest(http.MethodPost, "/sessions/takeover", strings.NewReader("bad"))
 	w := httptest.NewRecorder()
-	ForceCloseEditSession(s).ServeHTTP(w, req)
+	ForceCloseEditSession(s, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", w.Code)
@@ -264,7 +264,7 @@ func TestForceCloseEditSession_HappyPath_Returns204(t *testing.T) {
 	closeBody := strings.NewReader(`{"key":"channel:DEV001:1:MASTER"}`)
 	req2 := httptest.NewRequest(http.MethodPost, "/sessions/takeover", closeBody)
 	w2 := httptest.NewRecorder()
-	ForceCloseEditSession(s).ServeHTTP(w2, req2)
+	ForceCloseEditSession(s, nil).ServeHTTP(w2, req2)
 
 	if w2.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d body=%s", w2.Code, w2.Body.String())

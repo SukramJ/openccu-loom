@@ -51,7 +51,7 @@ func TestMatterCompositionReportCarriesTheCCUSection(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	db := openTestLoomDB(t)
 	logger := slog.New(slog.DiscardHandler)
-	ccuReports := wireDiagnosticReports(ctx, db, &reportEnv{cfg: cfg, reg: reg}, logger)
+	ccuReports := wireDiagnosticReports(ctx, db, &reportEnv{cfg: cfg, reg: reg}, nil, logger)
 	if ccuReports == nil {
 		t.Fatal("the daemon's report service did not start")
 	}

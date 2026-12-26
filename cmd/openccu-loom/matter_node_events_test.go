@@ -116,8 +116,8 @@ func (n *observedNode) Window() node.WindowSnapshot { return n.window }
 // does not route through the event source, the endpoint and exposure changes from
 // the event source (the daemon reports an operator's exposure change through
 // the same sink from the selection itself, pinned by
-// TestOperatorSelectionChangeReachesTheWebSocketHub) — and only a removed
-// fabric lands in the audit ledger.
+// TestOperatorSelectionChangeReachesTheWebSocketHub) — and only an
+// added and a removed fabric land in the audit ledger.
 // The negative control is the unsubscribe: after it, the hub sees nothing.
 func TestWireMatterNodeEventsPublishesEveryEventTypeUnderTheNodeTopic(t *testing.T) {
 	t.Parallel()
@@ -188,8 +188,14 @@ func TestWireMatterNodeEventsPublishesEveryEventTypeUnderTheNodeTopic(t *testing
 			t.Errorf("%s payload = %s, want the stream's %s", want, gotPayload, wantPayload)
 		}
 	}
-	if len(rec.entries) != 1 || rec.entries[0].Action != audit.ActionMatterFabricRevoke || rec.entries[0].User != nodeAuditActor || rec.entries[0].Note != "fabric_index=2" {
-		t.Errorf("audit = %+v, want one matter_fabric_revoke by %q for fabric 2", rec.entries, nodeAuditActor)
+	want := []audit.Action{audit.ActionMatterCommissioning, audit.ActionMatterFabricRevoke}
+	if len(rec.entries) != len(want) {
+		t.Fatalf("audit = %+v, want %v", rec.entries, want)
+	}
+	for i, e := range rec.entries {
+		if e.Action != want[i] || e.User != nodeAuditActor || e.Note != "fabric_index=2" {
+			t.Errorf("audit[%d] = %+v, want %s by %q for fabric 2", i, e, want[i], nodeAuditActor)
+		}
 	}
 
 	unsub()

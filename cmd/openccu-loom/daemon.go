@@ -156,7 +156,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// Assemble the discovery REST deps. Fields are set only when their backing
 	// component exists so a disabled scanner / absent DB leaves a true-nil
 	// interface (not a non-nil interface wrapping a nil pointer).
-	discoveryDeps := &handlers.DiscoveryDeps{}
+	discoveryDeps := &handlers.DiscoveryDeps{Audit: auditRec}
 	if ssdpDiscoverer != nil {
 		discoveryDeps.Discoverer = ssdpDiscoverer
 	}
@@ -186,7 +186,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// Close runs after the teardown below, so the centrals' last cuts are
 	// kept.
 	reportsEnv := &reportEnv{cfg: cfg}
-	reports := wireDiagnosticReports(ctx, auditDB, reportsEnv, logger)
+	reports := wireDiagnosticReports(ctx, auditDB, reportsEnv, auditRec, logger)
 	defer reports.Close()
 	bootstrap := &central.Bootstrap{Logger: logger, Manifest: wiringManifest, Reports: reportSink(reports)}
 	reg, teardown, err := bootstrap.Build(ctx, cfg)
@@ -946,7 +946,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 		paramsetApplyDomain:    paramsetApplyDomain,
 		configRepairDomain:     configRepairDomain,
 		rssiMatrixDomain:       rssiMatrixDomain,
-		parameterDeterminer:    adapter.NewParameterDeterminerAdapter(reg, valueWriter),
+		parameterDeterminer:    adapter.NewParameterDeterminerAdapter(reg, valueWriter).SetAuditRecorder(auditRec),
 		hubAdapter:             hubAdapter,
 		ifaceAdapter:           ifaceAdapter,
 		incidents:              incidentsReader,

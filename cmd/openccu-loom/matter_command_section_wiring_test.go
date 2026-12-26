@@ -14,6 +14,7 @@ import (
 
 	"thingfabric.dev/go-fabric/datatype"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/health"
@@ -57,7 +58,8 @@ func TestMatterCommandReportCarriesTheCCUSection(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	db := openTestLoomDB(t)
 	logger := slog.New(slog.DiscardHandler)
-	ccuReports := wireDiagnosticReports(ctx, db, &reportEnv{cfg: cfg, reg: reg}, logger)
+	ledger := audit.NewBuffer(4)
+	ccuReports := wireDiagnosticReports(ctx, db, &reportEnv{cfg: cfg, reg: reg}, ledger, logger)
 	if ccuReports == nil {
 		t.Fatal("the daemon's report service did not start")
 	}
@@ -128,6 +130,18 @@ func TestMatterCommandReportCarriesTheCCUSection(t *testing.T) {
 	}
 	if kept.Kind != diagnosis.KindCommand || kept.Trigger != hmapi.ReportTriggerMatter || len(kept.Commands) != 1 {
 		t.Errorf("kept report = kind %s trigger %s with %d writes, want command / matter / 1", kept.Kind, kept.Trigger, len(kept.Commands))
+	}
+
+	// The command section above was cut by the bridge, not by a person: it
+	// leaves no entry, and a report somebody asks for leaves one.
+	if rows := ledger.List(4); len(rows) != 0 {
+		t.Errorf("a report nobody asked for was recorded: %+v", rows)
+	}
+	if _, err := ccuReports.CutNow(ctx, &hmapi.DiagnosticReportCutRequest{Central: centralName}); err != nil {
+		t.Fatalf("CutNow: %v", err)
+	}
+	if rows := ledger.List(4); len(rows) != 1 || rows[0].Action != audit.ActionDiagnosticReport || rows[0].Central != centralName {
+		t.Errorf("entries = %+v, want one diagnostic_report of %s", rows, centralName)
 	}
 }
 

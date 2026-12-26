@@ -111,7 +111,7 @@ func TestOversizedBodyAnswers413(t *testing.T) {
 		contentType string
 		body        string
 	}{
-		"silence":       {SilenceWarning(silenceOK{}), "application/json", pad + `{"days":1}`},
+		"silence":       {SilenceWarning(silenceOK{}, nil), "application/json", pad + `{"days":1}`},
 		"certificate":   {UploadTLSCertificate(&fakeTLSCertService{}, nil), mw.FormDataContentType(), form.String()},
 		"config import": {ImportChannelConfig(&stubConfigExportService{}, nil), "application/json", pad + `{}`},
 		"system update": {PostSystemUpdateInstall(&testHubIndex{h: hub.NewHub("home")}, nil, nil), "application/json", pad + `{}`},
