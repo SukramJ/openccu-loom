@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
@@ -169,15 +168,14 @@ func TestGetDeviceReplaceCandidates_ServiceError_Returns502(t *testing.T) {
 
 // --- PostDeviceReplace ---
 
-func TestPostDeviceReplace_HappyPath_Returns202AndRecordsAudit(t *testing.T) {
+func TestPostDeviceReplace_HappyPath_Returns202(t *testing.T) {
 	t.Parallel()
 	svc := &stubDeviceReplacer{}
-	rec := &captureRecorder{}
 	body := strings.NewReader(`{"old_address":"OLD001","central":"ccu-01"}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "NEW001"}))
 	w := httptest.NewRecorder()
-	PostDeviceReplace(svc, rec).ServeHTTP(w, req)
+	PostDeviceReplace(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -198,19 +196,6 @@ func TestPostDeviceReplace_HappyPath_Returns202AndRecordsAudit(t *testing.T) {
 	if respBody.Status != "replacing" || respBody.OldAddress != "OLD001" || respBody.NewAddress != "NEW001" || respBody.Central != "ccu-01" {
 		t.Fatalf("response body=%+v", respBody)
 	}
-	if len(rec.entries) != 1 {
-		t.Fatalf("expected exactly 1 audit entry, got %d: %+v", len(rec.entries), rec.entries)
-	}
-	e := rec.entries[0]
-	if e.Action != audit.ActionDeviceReplace {
-		t.Errorf("expected action=%q, got %q", audit.ActionDeviceReplace, e.Action)
-	}
-	if e.DeviceAddress != "OLD001" {
-		t.Errorf("expected device_address=%q, got %q", "OLD001", e.DeviceAddress)
-	}
-	if !strings.Contains(e.Note, "NEW001") {
-		t.Errorf("expected note to mention the new address NEW001, got %q", e.Note)
-	}
 }
 
 func TestPostDeviceReplace_MissingOldAddress_Returns422(t *testing.T) {
@@ -220,7 +205,7 @@ func TestPostDeviceReplace_MissingOldAddress_Returns422(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "NEW001"}))
 	w := httptest.NewRecorder()
-	PostDeviceReplace(svc, nil).ServeHTTP(w, req)
+	PostDeviceReplace(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d body=%s", w.Code, w.Body.String())
@@ -237,7 +222,7 @@ func TestPostDeviceReplace_BadJSON_Returns400(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "NEW001"}))
 	w := httptest.NewRecorder()
-	PostDeviceReplace(svc, nil).ServeHTTP(w, req)
+	PostDeviceReplace(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", w.Code, w.Body.String())
@@ -250,7 +235,7 @@ func TestPostDeviceReplace_NilService_Returns503(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "NEW001"}))
 	w := httptest.NewRecorder()
-	PostDeviceReplace(nil, nil).ServeHTTP(w, req)
+	PostDeviceReplace(nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d body=%s", w.Code, w.Body.String())
@@ -264,7 +249,7 @@ func TestPostDeviceReplace_Unsupported_Returns422(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "NEW001"}))
 	w := httptest.NewRecorder()
-	PostDeviceReplace(svc, nil).ServeHTTP(w, req)
+	PostDeviceReplace(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d body=%s", w.Code, w.Body.String())
@@ -278,7 +263,7 @@ func TestPostDeviceReplace_UnknownCentral_Returns404(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "NEW001"}))
 	w := httptest.NewRecorder()
-	PostDeviceReplace(svc, nil).ServeHTTP(w, req)
+	PostDeviceReplace(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d body=%s", w.Code, w.Body.String())
@@ -292,7 +277,7 @@ func TestPostDeviceReplace_MissingAddr_Returns400(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": ""}))
 	w := httptest.NewRecorder()
-	PostDeviceReplace(svc, nil).ServeHTTP(w, req)
+	PostDeviceReplace(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", w.Code, w.Body.String())
@@ -312,7 +297,7 @@ func TestPostDeviceReplace_BodyCentralMustAgreeWithTheBinding(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 		ctx := hmreqctx.WithCentralScope(chiContext(req, map[string]string{"addr": "NEW001"}), "ccu-b")
 		w := httptest.NewRecorder()
-		PostDeviceReplace(svc, nil).ServeHTTP(w, req.WithContext(ctx))
+		PostDeviceReplace(svc).ServeHTTP(w, req.WithContext(ctx))
 		return svc, w
 	}
 

@@ -172,14 +172,14 @@ func wireWSCommands(wsHub *ws.Hub, w wsCommandWiring) {
 		// Taxonomy / TaxonomyAdmin: wired — the same registry-backed source
 		// and node admin the REST /taxonomy surface serves.
 		Taxonomy:      registryTaxonomy{reg: w.registry},
-		TaxonomyAdmin: adapter.NewTaxonomyAdmin(w.registry),
+		TaxonomyAdmin: adapter.NewTaxonomyAdmin(w.registry).SetAuditRecorder(w.auditRec),
 		// SessionRecorder: wired — routes recording.start/stop/status through
 		// the same shared RPC recorder domain method the REST route uses, so a
 		// WS start arms the auto-stop timer and persists the marker.
 		SessionRecorder: wsSessionRecorderFrom(w.registry, w.rpcRecorder),
-		// RecordingAudit: wired — records the recording lifecycle so WS and
+		// Audit: wired — records the recording lifecycle so WS and
 		// REST leave one audit trail.
-		RecordingAudit: w.auditRec,
+		Audit: w.auditRec,
 		// FirmwareRefresher: wired — re-pulls device descriptions (incl.
 		// firmware versions) across every central + interface. Backs
 		// firmware.refresh (mirrors the Python ws_refresh_firmware_data).
@@ -230,7 +230,7 @@ func wireWSCommands(wsHub *ws.Hub, w wsCommandWiring) {
 		EditLocks: w.editSessions,
 
 		// paramset.determine — ParameterDeterminerAdapter resolves via registry.
-		ParameterDeterminer: adapter.NewParameterDeterminerAdapter(w.registry, w.valueWriter),
+		ParameterDeterminer: adapter.NewParameterDeterminerAdapter(w.registry, w.valueWriter).SetAuditRecorder(w.auditRec),
 	})
 
 	// alarm_panel.* — the daemon-level alarm engine + journal. Registered
@@ -243,6 +243,7 @@ func wireWSCommands(wsHub *ws.Hub, w wsCommandWiring) {
 		ws.RegisterAlarmPanelCommands(router, ws.AlarmPanelCommandsConfig{
 			Panel: w.alarm,
 			Codes: wsAlarmCodeAdminFrom(w.alarm),
+			Audit: w.auditRec,
 		})
 	}
 }

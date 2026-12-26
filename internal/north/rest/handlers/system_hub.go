@@ -10,7 +10,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -298,7 +297,7 @@ func GetInstallModeInterfaces(idx HubIndex) http.HandlerFunc {
 // whitelist).
 //
 //nolint:gocognit // sequential validation matrix + dispatch; splitting obscures the flow
-func PostInstallModeInterface(idx HubIndex, rec audit.Recorder) http.HandlerFunc {
+func PostInstallModeInterface(idx HubIndex) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if idx == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -344,7 +343,6 @@ func PostInstallModeInterface(idx HubIndex, rec audit.Recorder) http.HandlerFunc
 					writeInstallModeError(w, r, err)
 					return
 				}
-				recordInstallMode(r, rec, nh.Central, req)
 				w.WriteHeader(http.StatusAccepted)
 				return
 			}
@@ -390,29 +388,4 @@ func writeInstallModeError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Install mode write failed", err)
-}
-
-// recordInstallMode appends the audit entry for a successful interface
-// install-mode write. The device key is credential material and never
-// recorded; a LOCAL teach-in notes the SGTIN via DeviceAddress instead.
-func recordInstallMode(r *http.Request, rec audit.Recorder, central string, req InstallModeInterfaceRequest) {
-	if rec == nil {
-		return
-	}
-	entry := audit.Entry{
-		User:   identityFromCtx(r.Context()),
-		Action: audit.ActionInstallMode,
-	}
-	switch {
-	case req.SGTIN != "":
-		entry.Action = audit.ActionInstallModeLocal
-		entry.DeviceAddress = req.SGTIN
-		entry.Note = fmt.Sprintf("local teach-in (SGTIN whitelist) central=%s interface=%s", central, req.Interface)
-	case req.Active:
-		entry.DeviceAddress = req.DeviceAddress
-		entry.Note = fmt.Sprintf("enable central=%s interface=%s seconds=%d", central, req.Interface, req.Seconds)
-	default:
-		entry.Note = fmt.Sprintf("disable central=%s interface=%s", central, req.Interface)
-	}
-	audit.RecordFrom(r.Context(), rec, entry)
 }

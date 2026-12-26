@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/auth/ccuauth"
@@ -17,6 +18,9 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/configstore"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
+
+// accountLookupTimeout bounds the lookup of an account for the change log.
+const accountLookupTimeout = 2 * time.Second
 
 // ccuAuthEnabled resolves the tri-state enable flag: an explicit value
 // wins; unset defaults to the deployment (on in the add-on on a CCU or
@@ -93,6 +97,34 @@ func (c configFileUsers) AuthenticateBasic(ctx context.Context, username, passwo
 		return auth.Identity{}, auth.ErrUnauthenticated
 	}
 	return c.file.AuthenticateBasic(ctx, username, password)
+}
+
+// accountLookup returns how the login log asks whether an account exists: in
+// the database, or among the config file's users. A CCU account cannot be
+// asked for without its password, so a failed login of one counts as unknown,
+// as it does when the database cannot be read.
+//
+// It runs for a refused login whose client may already be gone, so it does not
+// end with the request. Otherwise hanging up early would turn every attempt on
+// an existing account into one on an unknown account.
+func accountLookup(database *sqlitestore.UserStore, file *auth.MemoryUserStore, logger *slog.Logger) func(context.Context, string) (string, bool) {
+	return func(ctx context.Context, name string) (string, bool) {
+		if database != nil {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), accountLookupTimeout)
+			defer cancel()
+			account, ok, err := database.Has(ctx, name)
+			if err != nil {
+				logger.Warn("audit.login.account_lookup", slog.String("err", err.Error()))
+			}
+			if ok {
+				return account, true
+			}
+		}
+		if file == nil {
+			return "", false
+		}
+		return file.Has(name)
+	}
 }
 
 // loginChainWithCCU builds the login chain (ADR 0043). When primary is

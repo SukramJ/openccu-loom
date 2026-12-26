@@ -8,11 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
@@ -147,7 +145,7 @@ func registerRepairDeviceConfig(s *mcpsdk.Server, d Deps) {
 
 // registerClearDeviceConfigCache exposes the BidCos configuration-cache
 // clear. Its REST twin is admin-only, so the tool re-checks the caller's
-// role, and it records the same change-log row the REST handler does.
+// role. The domain behind d.ConfigCache records the change.
 func registerClearDeviceConfigCache(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name: "clear_device_config_cache",
@@ -167,15 +165,6 @@ func registerClearDeviceConfigCache(s *mcpsdk.Server, d Deps) {
 		}
 		if err := d.ConfigCache.ClearConfigCache(ctx, address); err != nil {
 			return nil, clearDeviceConfigCacheOut{}, fmt.Errorf("clear config cache: %w", err)
-		}
-		if d.Audit != nil {
-			audit.RecordFrom(ctx, d.Audit, audit.Entry{
-				Timestamp:     time.Now().UTC(),
-				User:          callerSubject(ctx),
-				Action:        audit.ActionDeviceConfigCacheClear,
-				DeviceAddress: address,
-				Note:          "via mcp",
-			})
 		}
 		return nil, clearDeviceConfigCacheOut{OK: true}, nil
 	})

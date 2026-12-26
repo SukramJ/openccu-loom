@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
@@ -57,7 +58,7 @@ func awaitTrue(t *testing.T, what string, cond func() bool) {
 // daemon's own subscriber builder and hub publisher: the topic the button
 // declares is pressed, the wired interface is searched once however often the
 // button is pressed meanwhile, and the device it found arrives on the retained
-// inbox topic.
+// inbox topic and leaves one entry in the change log.
 func TestSearchButtonPressReachesTheInbox(t *testing.T) {
 	t.Parallel()
 	const (
@@ -101,7 +102,8 @@ func TestSearchButtonPressReachesTheInbox(t *testing.T) {
 	unit.MarkSouthboundReady()
 	publisher.Start(ctx)
 	t.Cleanup(publisher.Stop)
-	teardown, err := makeMQTTSubscriberBuilder(ctx, reg, writer, nil, nil, nil, nil, nil, supervisorLogger())(ctx, broker, bridge)
+	changes := audit.NewBuffer(10)
+	teardown, err := makeMQTTSubscriberBuilder(ctx, reg, writer, nil, nil, nil, nil, nil, changes, supervisorLogger())(ctx, broker, bridge)
 	if err != nil {
 		t.Fatalf("subscriber builder: %v", err)
 	}
@@ -147,4 +149,10 @@ func TestSearchButtonPressReachesTheInbox(t *testing.T) {
 		publisher.Flush()
 		return strings.Contains(last(inboxTopic), "HMW0000001")
 	})
+	// Whoever reads the change log sees that the search came over MQTT.
+	entries := changes.List(10)
+	if len(entries) != 1 || entries[0].Action != audit.ActionDeviceSearch || entries[0].Central != centralName ||
+		!strings.Contains(strings.ToLower(entries[0].Note), "mqtt") {
+		t.Errorf("change log = %+v, want one %s entry of %s that names MQTT", entries, audit.ActionDeviceSearch, centralName)
+	}
 }

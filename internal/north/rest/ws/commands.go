@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
@@ -114,6 +117,7 @@ var writeCommandRoles = map[string]auth.Role{
 	"links.remove":                        auth.RoleOperator,
 	"links.set_info":                      auth.RoleOperator,
 	"paramset.copy":                       auth.RoleOperator,
+	"paramset.determine":                  auth.RoleOperator, // starts a calibration run on the device
 	"paramset.put":                        auth.RoleOperator,
 	"programs.execute":                    auth.RoleOperator,
 	"schedules.active_profile.set":        auth.RoleOperator,
@@ -205,7 +209,6 @@ var readOnlyCommands = map[string]struct{}{
 	"links.list":                  {},
 	"links.list_all":              {},
 	"paramset.description":        {},
-	"paramset.determine":          {},
 	"paramset.form_schema":        {},
 	"paramset.get":                {},
 	"programs.list":               {},
@@ -440,6 +443,15 @@ func (r *Router) Commands() []string {
 	return out
 }
 
+// WriteCommands returns the names of the role-gated commands. The change-log
+// guard under tests/contract walks them, so a new one cannot be added without
+// deciding what the change log keeps of it.
+//
+// loom:reachable:reason="walked by the change-log guard in tests/contract"
+func WriteCommands() []string {
+	return slices.Sorted(maps.Keys(writeCommandRoles))
+}
+
 // Dispatch invokes the handler bound to command and packages the
 // result into a [Result]. Unknown commands surface as a CommandError
 // with code [CommandErrorUnknownCommand].
@@ -539,8 +551,11 @@ func (r *Router) Dispatch(ctx context.Context, command string, args json.RawMess
 }
 
 // enrichContext returns ctx with a [hmreqctx.RequestContext] installed
-// under the WS-boundary tag. The request id is taken over from a
-// caller-supplied RequestContext and stays empty without one.
+// under the WS-boundary tag and the connection's subject as the change
+// log's actor ([audit.WithActor]): a command runs on a detached context the
+// REST middleware never saw, so a change a domain records for it would carry
+// no user. The request id is taken over from a caller-supplied
+// RequestContext and stays empty without one.
 func (r *Router) enrichContext(ctx context.Context, command string, start time.Time) context.Context {
 	rid := hmreqctx.RequestIDFromContext(ctx)
 	rc := hmreqctx.RequestContext{
@@ -549,6 +564,11 @@ func (r *Router) enrichContext(ctx context.Context, command string, start time.T
 		Surface:     hmenum.SurfaceWebSocket,
 		StartedAt:   start,
 		CentralName: r.centralName,
+	}
+	if id, ok := auth.IdentityFrom(ctx); ok && id.Subject != "" {
+		if _, set := audit.ActorFrom(ctx); !set {
+			ctx = audit.WithActor(ctx, audit.Actor{User: id.Subject})
+		}
 	}
 	return hmreqctx.WithRequestContext(ctx, rc)
 }

@@ -7,9 +7,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 	"github.com/SukramJ/openccu-loom/internal/warnings"
@@ -20,7 +22,8 @@ import (
 type WarningsPort interface {
 	ForUser(ctx context.Context, username string) ([]warnings.Warning, error)
 	SilenceWarning(ctx context.Context, username, warningID string, days int) error
-	UnsilenceWarning(ctx context.Context, username, warningID string) error
+	// UnsilenceWarning reports whether there was a silence to remove.
+	UnsilenceWarning(ctx context.Context, username, warningID string) (removed bool, err error)
 }
 
 // ListWarnings serves GET /warnings: the active operator warnings,
@@ -58,7 +61,7 @@ type silenceRequest struct {
 }
 
 // SilenceWarning serves PUT /warnings/{id}/silence for the calling user.
-func SilenceWarning(svc WarningsPort) http.HandlerFunc {
+func SilenceWarning(svc WarningsPort, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		username, ok := requireSubject(w, r)
 		if !ok {
@@ -84,13 +87,14 @@ func SilenceWarning(svc WarningsPort) http.HandlerFunc {
 		case err != nil:
 			problem.WriteFromError(w, r, err)
 		default:
+			recordWarningSilence(r, rec, username, "id="+chi.URLParam(r, "id")+" days="+strconv.Itoa(req.Days))
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}
 }
 
 // UnsilenceWarning serves DELETE /warnings/{id}/silence.
-func UnsilenceWarning(svc WarningsPort) http.HandlerFunc {
+func UnsilenceWarning(svc WarningsPort, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		username, ok := requireSubject(w, r)
 		if !ok {
@@ -101,12 +105,23 @@ func UnsilenceWarning(svc WarningsPort) http.HandlerFunc {
 				problem.New(problem.TypeServiceUnready, r, "Warnings unavailable", "no warnings service wired"))
 			return
 		}
-		if err := svc.UnsilenceWarning(r.Context(), username, chi.URLParam(r, "id")); err != nil {
+		removed, err := svc.UnsilenceWarning(r.Context(), username, chi.URLParam(r, "id"))
+		if err != nil {
 			problem.WriteFromError(w, r, err)
 			return
 		}
+		// Without a silence nothing changed, and the id is any text the caller sent.
+		if removed {
+			recordWarningSilence(r, rec, username, "id="+chi.URLParam(r, "id")+" lifted")
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// recordWarningSilence writes the entry of a warning silenced for one user,
+// or shown to them again.
+func recordWarningSilence(r *http.Request, rec audit.Recorder, username, note string) {
+	audit.RecordFrom(r.Context(), rec, audit.Entry{User: username, Action: audit.ActionWarningSilence, Note: note})
 }
 
 // requireSubject resolves the authenticated username. The auth middleware

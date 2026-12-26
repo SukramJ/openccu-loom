@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/north/discovery/ssdp"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
@@ -49,6 +50,8 @@ type DiscoveryDeps struct {
 	// should configure (localhost for a co-located CCU, a stable docker
 	// hostname for an HA add-on). Nil → the raw host is suggested unchanged.
 	SuggestHost func(ctx context.Context, rawHost string) string
+	// Audit records an ignored box and one shown again. Nil records nothing.
+	Audit audit.Recorder
 }
 
 // discoveredCCU is the wire shape of one discovered central.
@@ -136,6 +139,9 @@ func IgnoreDiscoveredCCU(d *DiscoveryDeps) http.HandlerFunc {
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Ignore failed", err)
 			return
 		}
+		audit.RecordFrom(r.Context(), d.Audit, audit.Entry{
+			User: identityFromCtx(r.Context()), Action: audit.ActionDiscoveryIgnore, Note: "serial=" + serial + " ignored",
+		})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -164,6 +170,9 @@ func UnignoreDiscoveredCCU(d *DiscoveryDeps) http.HandlerFunc {
 				problem.New(problem.TypeNotFound, r, "Not ignored", "no ignore entry for that serial"))
 			return
 		}
+		audit.RecordFrom(r.Context(), d.Audit, audit.Entry{
+			User: identityFromCtx(r.Context()), Action: audit.ActionDiscoveryIgnore, Note: "serial=" + serial + " no longer ignored",
+		})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

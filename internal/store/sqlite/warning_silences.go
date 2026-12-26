@@ -57,14 +57,19 @@ ON CONFLICT(username, warning_id) DO UPDATE SET until = excluded.until`
 	return nil
 }
 
-// Delete removes a single (username, warningID) silence. Removing a
-// silence that does not exist is not an error.
-func (s *WarningSilenceStore) Delete(ctx context.Context, username, warningID string) error {
-	if _, err := s.db.ExecContext(ctx,
-		`DELETE FROM warning_silences WHERE username = ? AND warning_id = ?`, username, warningID); err != nil {
-		return fmt.Errorf("sqlite: unsilence warning: %w", err)
+// Delete removes a single (username, warningID) silence and reports whether
+// there was one. Removing a silence that does not exist is not an error.
+func (s *WarningSilenceStore) Delete(ctx context.Context, username, warningID string) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM warning_silences WHERE username = ? AND warning_id = ?`, username, warningID)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: unsilence warning: %w", err)
 	}
-	return nil
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("sqlite: unsilence warning: %w", err)
+	}
+	return n > 0, nil
 }
 
 // DeleteExpired removes every silence (across all users) whose until is at

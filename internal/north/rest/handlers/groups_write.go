@@ -6,14 +6,12 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
@@ -88,7 +86,7 @@ type SuitableMembersResponse struct {
 // CreateGroup serves POST /api/v1/groups (admin-gated). `?central=` selects
 // the target CCU (optional when only one is configured). Returns 201 with the
 // created group.
-func CreateGroup(svc GroupsWriter, rec audit.Recorder) http.HandlerFunc {
+func CreateGroup(svc GroupsWriter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -110,13 +108,12 @@ func CreateGroup(svc GroupsWriter, rec audit.Recorder) http.HandlerFunc {
 			writeGroupWriteError(w, r, err)
 			return
 		}
-		heatingGroupAudit(rec, r, "create", central, g.Name)
 		JSON(w, http.StatusCreated, g)
 	}
 }
 
 // UpdateGroup serves PUT /api/v1/groups/{id} (admin-gated). Returns 204.
-func UpdateGroup(svc GroupsWriter, rec audit.Recorder) http.HandlerFunc {
+func UpdateGroup(svc GroupsWriter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -141,13 +138,12 @@ func UpdateGroup(svc GroupsWriter, rec audit.Recorder) http.HandlerFunc {
 			writeGroupWriteError(w, r, err)
 			return
 		}
-		heatingGroupAudit(rec, r, "update", central, fmt.Sprintf("%s (id %d)", req.Name, id))
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 // DeleteGroup serves DELETE /api/v1/groups/{id} (admin-gated). Returns 204.
-func DeleteGroup(svc GroupsWriter, rec audit.Recorder) http.HandlerFunc {
+func DeleteGroup(svc GroupsWriter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -163,7 +159,6 @@ func DeleteGroup(svc GroupsWriter, rec audit.Recorder) http.HandlerFunc {
 			writeGroupWriteError(w, r, err)
 			return
 		}
-		heatingGroupAudit(rec, r, "delete", central, fmt.Sprintf("id %d", id))
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -267,19 +262,4 @@ func writeGroupWriteError(w http.ResponseWriter, r *http.Request, err error) {
 		writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable,
 			"Group operation failed", err)
 	}
-}
-
-func heatingGroupAudit(rec audit.Recorder, r *http.Request, op, central, target string) {
-	if rec == nil {
-		return
-	}
-	note := op + " " + target
-	if central != "" {
-		note = central + ": " + note
-	}
-	audit.RecordFrom(r.Context(), rec, audit.Entry{
-		User:   identityFromCtx(r.Context()),
-		Action: audit.ActionGroupAdmin,
-		Note:   note,
-	})
 }

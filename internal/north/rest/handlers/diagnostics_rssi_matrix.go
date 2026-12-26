@@ -12,7 +12,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -174,7 +173,7 @@ type rfInterfaceAssignRequest struct {
 // BidCos-RF daemon re-assign it by signal strength. The call completes
 // synchronously, so success answers 204. Devices on any other interface
 // answer 422.
-func AssignRFInterface(svc DeviceRFInterfacePort, rec audit.Recorder) http.HandlerFunc {
+func AssignRFInterface(svc DeviceRFInterfacePort) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -210,14 +209,6 @@ func AssignRFInterface(svc DeviceRFInterfacePort, rec audit.Recorder) http.Handl
 			}
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "RF interface assignment failed", err)
 			return
-		}
-		if rec != nil {
-			audit.RecordFrom(r.Context(), rec, audit.Entry{
-				User:          identityFromCtx(r.Context()),
-				Action:        audit.ActionDeviceRFInterfaceAssign,
-				DeviceAddress: addr,
-				Note:          "interface " + req.InterfaceAddress + ", roaming " + strconv.FormatBool(*req.Roaming),
-			})
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}

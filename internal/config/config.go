@@ -3119,6 +3119,50 @@ func BrokerURLParseError(raw string, err error) error {
 	return fmt.Errorf("config: mqtt.broker_url: not a valid URL: %w", err)
 }
 
+const (
+	redactedUserInfo    = "***@"
+	unparsableBrokerURL = "<unparsable broker_url>"
+)
+
+// RedactBrokerURL returns a broker URL without its user name and password,
+// for a log line and for every answer that shows the configuration.
+//
+// The userinfo is split off as [url.Parse] splits it, at the LAST `@` before
+// the host, so a password with an `@` in it (`user:p@ss@broker`) is masked
+// whole rather than cut at its own `@`. A URL without a scheme
+// (`user:pass@host:1883`) parses with the user name as its scheme and the
+// rest as an opaque part; everything up to its last `@` is masked. A URL
+// with an `@` that does not parse is replaced whole: there is no telling
+// which part of it is the secret.
+func RedactBrokerURL(rawURL string) string {
+	if !strings.Contains(rawURL, "@") || BrokerURLIsRedacted(rawURL) {
+		return rawURL
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return unparsableBrokerURL
+	}
+	if u.User == nil {
+		if u.Host == "" {
+			return redactedUserInfo + rawURL[strings.LastIndex(rawURL, "@")+1:]
+		}
+		return rawURL // the `@` stands behind the host
+	}
+	u.User = nil
+	scheme, rest, _ := strings.Cut(u.String(), "//")
+	return scheme + "//" + redactedUserInfo + rest
+}
+
+// BrokerURLIsRedacted reports whether rawURL came out of [RedactBrokerURL]
+// with something withheld. Such a value names no broker and is not stored.
+func BrokerURLIsRedacted(rawURL string) bool {
+	if rawURL == unparsableBrokerURL {
+		return true
+	}
+	before, _, found := strings.Cut(rawURL, redactedUserInfo)
+	return found && strings.Count(rawURL, "@") == 1 && (before == "" || strings.HasSuffix(before, "//"))
+}
+
 // ErrMQTTBrokerURLCredentials is returned by [NorthMQTT.ValidateForSave] for
 // a broker_url with user information.
 var ErrMQTTBrokerURLCredentials = errors.New("config: mqtt.broker_url: must not carry a user name or password " +
@@ -3128,9 +3172,13 @@ var ErrMQTTBrokerURLCredentials = errors.New("config: mqtt.broker_url: must not 
 // information (`user:password@host`), which the MQTT client refuses at
 // connect. A URL without a scheme (`user:pass@host:1883`) parses with the
 // user name as its scheme and no userinfo, so an `@` in the opaque part
-// counts as credentials too. A URL that does not parse reports false;
-// [Config.Validate] refuses it on its own.
+// counts as credentials too, and so does the mask [RedactBrokerURL] leaves in
+// their place. A URL that does not parse reports false; [Config.Validate]
+// refuses it on its own.
 func (m NorthMQTT) BrokerURLHasCredentials() bool {
+	if BrokerURLIsRedacted(m.BrokerURL) {
+		return true
+	}
 	u, err := url.Parse(m.BrokerURL)
 	if err != nil {
 		return false

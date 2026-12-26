@@ -3360,12 +3360,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Read one parameter's live value from the device
-         * @description Reads ("determines") the current value of a single parameter straight
-         *     from the device via the CCU's determineParameter operation — the MASTER
-         *     editor's "Determine" button. This is a read (no edit-lock token
-         *     required), but it triggers a device round-trip, so the parameter is
-         *     named in the request body. The {key} path segment scopes the request to
+         * Have the device establish one parameter itself
+         * @description Has the device establish ("determine") a single parameter itself via
+         *     the CCU's determineParameter operation — the MASTER editor's
+         *     "Determine" button, for example the load calibration of a dimmer. This
+         *     starts a run on the device, so it needs the operator role, like a
+         *     paramset write. It sends no value, so no edit-lock token is required.
+         *     The {key} path segment scopes the request to
          *     the paramset being edited; the CCU auto-selects the paramset on the
          *     wire. Shares the backend path with the WS `paramset.determine` command.
          */
@@ -13601,7 +13602,7 @@ export interface components {
             /**
              * @description The determined value. Type follows the parameter's
              *     declared TYPE (bool / number / string); null when the
-             *     backend does not support the operation (e.g. CUxD).
+             *     CCU answered without a value; read the paramset again then.
              */
             value: unknown;
         };
@@ -19740,7 +19741,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The value the device reported for the parameter. */
+            /**
+             * @description The run was started. The body carries the value the CCU answered
+             *     with, if any.
+             */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -72,7 +72,7 @@ func buildMaintenancePlaneStartedAt(t *testing.T, supervised bool, started time.
 			Shutdown:    func() { rec.restarts.Add(1) },
 		},
 	}, noop)
-	build := makeMQTTSubscriberBuilder(ctx, reg, clientpkg.NewValueWriter(), nil, nil, nil, nil, nil, supervisorLogger())
+	build := makeMQTTSubscriberBuilder(ctx, reg, clientpkg.NewValueWriter(), nil, nil, nil, nil, nil, nil, supervisorLogger())
 	teardown, err := build(ctx, noop, bridge)
 	if err != nil {
 		t.Fatalf("subscriber builder: %v", err)

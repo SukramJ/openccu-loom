@@ -921,6 +921,20 @@ func TestPlaintextSecretsAllowedWithoutSectionStore(t *testing.T) {
 // Secret redaction round-trip
 // ---------------------------------------------------------------------------
 
+// TestRedactSectionSecretsMasksTheBrokerLogin exports a broker_url an older
+// daemon stored with a login in it.
+func TestRedactSectionSecretsMasksTheBrokerLogin(t *testing.T) {
+	t.Parallel()
+	got := string(RedactSectionSecrets(SectionMQTT, []byte(`{"broker_url":"tcp://anna:br0ker-pass@broker:1883"}`)))
+	if want := `{"broker_url":"tcp://***@broker:1883"}`; got != want {
+		t.Errorf("exported section = %s, want %s", got, want)
+	}
+	clean := `{"broker_url": "tcp://broker:1883"}`
+	if got := string(RedactSectionSecrets(SectionMQTT, []byte(clean))); got != clean {
+		t.Errorf("a URL without a login was changed: %s", got)
+	}
+}
+
 // TestRestoreRedactedSecretsRoundTrip pins the export → import round-trip:
 // [RedactSectionSecrets] nulls the secret leaf, and RestoreRedactedSecrets puts
 // the stored value back so importing a redacted document cannot destroy the

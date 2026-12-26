@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 )
@@ -100,23 +99,16 @@ func TestGetDeviceTeamCandidates_BadChannel400(t *testing.T) {
 	}
 }
 
-func TestSetDeviceChannelTeam_HappyPathRecordsAudit(t *testing.T) {
+func TestSetDeviceChannelTeam_HappyPath(t *testing.T) {
 	t.Parallel()
 	svc := &stubDeviceTeam{}
-	rec := &captureRecorder{}
 	w := httptest.NewRecorder()
-	SetDeviceChannelTeam(svc, rec).ServeHTTP(w, teamReq(http.MethodPut, map[string]string{"addr": "SD001", "no": "1"}, `{"team":"TEAM:2"}`))
+	SetDeviceChannelTeam(svc).ServeHTTP(w, teamReq(http.MethodPut, map[string]string{"addr": "SD001", "no": "1"}, `{"team":"TEAM:2"}`))
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
 	}
 	if svc.lastTeam != "TEAM:2" {
 		t.Errorf("team not threaded: %q", svc.lastTeam)
-	}
-	if len(rec.entries) != 1 || rec.entries[0].Action != audit.ActionDeviceTeamSet {
-		t.Fatalf("expected one device_team_set audit entry, got %+v", rec.entries)
-	}
-	if rec.entries[0].DeviceAddress != "SD001:1" {
-		t.Errorf("audit device_address = %q, want SD001:1", rec.entries[0].DeviceAddress)
 	}
 }
 
@@ -124,7 +116,7 @@ func TestSetDeviceChannelTeam_ResetWithNullTeam(t *testing.T) {
 	t.Parallel()
 	svc := &stubDeviceTeam{}
 	w := httptest.NewRecorder()
-	SetDeviceChannelTeam(svc, &captureRecorder{}).ServeHTTP(w, teamReq(http.MethodPut, map[string]string{"addr": "SD001", "no": "1"}, `{"team":null}`))
+	SetDeviceChannelTeam(svc).ServeHTTP(w, teamReq(http.MethodPut, map[string]string{"addr": "SD001", "no": "1"}, `{"team":null}`))
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d", w.Code)
 	}
@@ -137,7 +129,7 @@ func TestSetDeviceChannelTeam_Unsupported422(t *testing.T) {
 	t.Parallel()
 	svc := &stubDeviceTeam{setErr: backends.ErrUnsupported}
 	w := httptest.NewRecorder()
-	SetDeviceChannelTeam(svc, &captureRecorder{}).ServeHTTP(w, teamReq(http.MethodPut, map[string]string{"addr": "SD001", "no": "1"}, `{"team":"TEAM:2"}`))
+	SetDeviceChannelTeam(svc).ServeHTTP(w, teamReq(http.MethodPut, map[string]string{"addr": "SD001", "no": "1"}, `{"team":"TEAM:2"}`))
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d", w.Code)
 	}
@@ -147,7 +139,7 @@ func TestSetDeviceChannelTeam_UpstreamError502(t *testing.T) {
 	t.Parallel()
 	svc := &stubDeviceTeam{setErr: errors.New("ccu offline")}
 	w := httptest.NewRecorder()
-	SetDeviceChannelTeam(svc, &captureRecorder{}).ServeHTTP(w, teamReq(http.MethodPut, map[string]string{"addr": "SD001", "no": "1"}, `{"team":"TEAM:2"}`))
+	SetDeviceChannelTeam(svc).ServeHTTP(w, teamReq(http.MethodPut, map[string]string{"addr": "SD001", "no": "1"}, `{"team":"TEAM:2"}`))
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d", w.Code)
 	}
@@ -156,7 +148,7 @@ func TestSetDeviceChannelTeam_UpstreamError502(t *testing.T) {
 func TestSetDeviceChannelTeam_NilServed503(t *testing.T) {
 	t.Parallel()
 	w := httptest.NewRecorder()
-	SetDeviceChannelTeam(nil, nil).ServeHTTP(w, teamReq(http.MethodPut, map[string]string{"addr": "SD001", "no": "1"}, `{"team":"TEAM:2"}`))
+	SetDeviceChannelTeam(nil).ServeHTTP(w, teamReq(http.MethodPut, map[string]string{"addr": "SD001", "no": "1"}, `{"team":"TEAM:2"}`))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d", w.Code)
 	}

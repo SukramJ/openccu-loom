@@ -90,7 +90,7 @@ func TestInstallModeInterfaces(t *testing.T) {
 
 	// POST without interface → 422.
 	rr = httptest.NewRecorder()
-	PostInstallModeInterface(idx, nil)(rr, httptest.NewRequest(http.MethodPost, "/install-mode/interfaces",
+	PostInstallModeInterface(idx)(rr, httptest.NewRequest(http.MethodPost, "/install-mode/interfaces",
 		strings.NewReader(`{"active":true}`)))
 	if rr.Code != 422 {
 		t.Fatalf("missing interface: status = %d, want 422", rr.Code)
@@ -101,7 +101,7 @@ func TestInstallModeInterfaces(t *testing.T) {
 		`{"interface":"BidCos-Wired","active":true}`, `{"interface":"BidCos-Wired","active":false}`,
 	} {
 		rr = httptest.NewRecorder()
-		PostInstallModeInterface(idx, nil)(rr, httptest.NewRequest(http.MethodPost, "/install-mode/interfaces",
+		PostInstallModeInterface(idx)(rr, httptest.NewRequest(http.MethodPost, "/install-mode/interfaces",
 			strings.NewReader(body)))
 		if rr.Code != 422 || !strings.Contains(rr.Body.String(), "bus search") {
 			t.Fatalf("%s: status = %d, body %s; want 422 naming the bus search", body, rr.Code, rr.Body)
@@ -110,7 +110,7 @@ func TestInstallModeInterfaces(t *testing.T) {
 
 	// POST for an unknown interface → 404.
 	rr = httptest.NewRecorder()
-	PostInstallModeInterface(idx, nil)(rr, httptest.NewRequest(http.MethodPost, "/install-mode/interfaces",
+	PostInstallModeInterface(idx)(rr, httptest.NewRequest(http.MethodPost, "/install-mode/interfaces",
 		strings.NewReader(`{"interface":"BidCos-RF","active":true}`)))
 	if rr.Code != 404 {
 		t.Fatalf("unknown interface: status = %d, want 404", rr.Code)
@@ -162,9 +162,9 @@ func (f *fakeLocalInstallWriter) SetInstallModeLocal(_ context.Context, _ string
 
 // postInstallMode is a small helper that dispatches PostInstallModeInterface
 // with the given body and returns the recorder.
-func postInstallMode(idx HubIndex, rec audit.Recorder, body string) *httptest.ResponseRecorder {
+func postInstallMode(idx HubIndex, body string) *httptest.ResponseRecorder {
 	rr := httptest.NewRecorder()
-	PostInstallModeInterface(idx, rec)(rr, httptest.NewRequest(http.MethodPost, "/install-mode/interfaces", strings.NewReader(body)))
+	PostInstallModeInterface(idx)(rr, httptest.NewRequest(http.MethodPost, "/install-mode/interfaces", strings.NewReader(body)))
 	return rr
 }
 
@@ -195,7 +195,7 @@ func TestPostInstallModeInterface_ValidationMatrix(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rr := postInstallMode(idx, nil, tc.body)
+			rr := postInstallMode(idx, tc.body)
 			if rr.Code != http.StatusUnprocessableEntity {
 				t.Fatalf("status = %d, want 422, body=%s", rr.Code, rr.Body.String())
 			}
@@ -223,7 +223,7 @@ func TestPostInstallModeInterface_CentralFilterSelectsNamedHub(t *testing.T) {
 		{Central: "ccu-b", Hub: hB},
 	}}
 
-	rr := postInstallMode(idx, nil, `{"interface":"HmIP-RF","active":true,"seconds":60,"central":"ccu-b"}`)
+	rr := postInstallMode(idx, `{"interface":"HmIP-RF","active":true,"seconds":60,"central":"ccu-b"}`)
 	if rr.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202, body=%s", rr.Code, rr.Body.String())
 	}
@@ -237,7 +237,7 @@ func TestPostInstallModeInterface_CentralFilterSelectsNamedHub(t *testing.T) {
 
 // TestPostInstallModeInterface_LocalTeachInRecordsAudit verifies the happy
 // LOCAL path: the audit entry carries ActionInstallModeLocal, DeviceAddress
-// equal to the submitted SGTIN, and a Note that never contains the device
+// equal to the normalised SGTIN, and a Note that never contains the device
 // key — the key is credential material and must never be logged.
 func TestPostInstallModeInterface_LocalTeachInRecordsAudit(t *testing.T) {
 	t.Parallel()
@@ -246,12 +246,13 @@ func TestPostInstallModeInterface_LocalTeachInRecordsAudit(t *testing.T) {
 	h.PutInstallMode(hub.NewInstallMode("HmIP-RF", writer))
 	idx := &testHubIndex{h: h}
 	rec := &captureRecorder{}
+	h.SetAuditRecorder(rec)
 
 	const (
 		sgtin = "3014-F711-A061-A7D5-6989-2A67"
 		key   = "0110C8531D0952D8D73E1194E95B5F19"
 	)
-	rr := postInstallMode(idx, rec, `{"interface":"HmIP-RF","active":true,"seconds":300,"sgtin":"`+sgtin+`","key":"`+key+`"}`)
+	rr := postInstallMode(idx, `{"interface":"HmIP-RF","active":true,"seconds":300,"sgtin":"`+sgtin+`","key":"`+key+`"}`)
 	if rr.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202, body=%s", rr.Code, rr.Body.String())
 	}
@@ -265,8 +266,8 @@ func TestPostInstallModeInterface_LocalTeachInRecordsAudit(t *testing.T) {
 	if entry.Action != audit.ActionInstallModeLocal {
 		t.Fatalf("Action = %q, want %q", entry.Action, audit.ActionInstallModeLocal)
 	}
-	if entry.DeviceAddress != sgtin {
-		t.Fatalf("DeviceAddress = %q, want the submitted SGTIN %q", entry.DeviceAddress, sgtin)
+	if entry.DeviceAddress != writer.gotSGTIN {
+		t.Fatalf("DeviceAddress = %q, want the SGTIN %q", entry.DeviceAddress, writer.gotSGTIN)
 	}
 	if strings.Contains(entry.Note, key) {
 		t.Fatalf("audit Note must never contain the device key, got %q", entry.Note)
@@ -286,8 +287,9 @@ func TestPostInstallModeInterface_PlainEnableRecordsAudit(t *testing.T) {
 	h.PutInstallMode(hub.NewInstallMode("HmIP-RF", writer))
 	idx := &testHubIndex{h: h}
 	rec := &captureRecorder{}
+	h.SetAuditRecorder(rec)
 
-	rr := postInstallMode(idx, rec, `{"interface":"HmIP-RF","active":true,"seconds":60}`)
+	rr := postInstallMode(idx, `{"interface":"HmIP-RF","active":true,"seconds":60}`)
 	if rr.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202, body=%s", rr.Code, rr.Body.String())
 	}
@@ -311,7 +313,7 @@ func TestPostInstallModeInterface_DeviceAddressBodyDecodes(t *testing.T) {
 	h.PutInstallMode(hub.NewInstallMode("HmIP-RF", writer))
 	idx := &testHubIndex{h: h}
 
-	rr := postInstallMode(idx, nil, `{"interface":"HmIP-RF","active":true,"seconds":60,"device_address":"AABBCCDD:1"}`)
+	rr := postInstallMode(idx, `{"interface":"HmIP-RF","active":true,"seconds":60,"device_address":"AABBCCDD:1"}`)
 	if rr.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202 (device_address must decode, not 400), body=%s", rr.Code, rr.Body.String())
 	}
@@ -332,7 +334,7 @@ func TestPostInstallModeInterface_LocalUnsupportedIs422(t *testing.T) {
 	h.PutInstallMode(hub.NewInstallMode("HmIP-RF", writer))
 	idx := &testHubIndex{h: h}
 
-	rr := postInstallMode(idx, nil, `{"interface":"HmIP-RF","active":true,"seconds":60,"sgtin":"3014F711A061A7D569892A67","key":"0110C8531D0952D8D73E1194E95B5F19"}`)
+	rr := postInstallMode(idx, `{"interface":"HmIP-RF","active":true,"seconds":60,"sgtin":"3014F711A061A7D569892A67","key":"0110C8531D0952D8D73E1194E95B5F19"}`)
 	if rr.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422, body=%s", rr.Code, rr.Body.String())
 	}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -27,11 +28,21 @@ import (
 type CentralLinksDomain struct {
 	registry *central.Registry
 	writer   *client.ValueWriter
+	audit    audit.Recorder
 }
 
 // NewCentralLinksDomain wires the adapter.
 func NewCentralLinksDomain(r *central.Registry, w *client.ValueWriter) *CentralLinksDomain {
 	return &CentralLinksDomain{registry: r, writer: w}
+}
+
+// SetAuditRecorder wires the audit sink. Switching the click events of a
+// device on or off records here, so REST and WebSocket callers leave the same
+// entry.
+// Returns the receiver so call sites can chain.
+func (c *CentralLinksDomain) SetAuditRecorder(rec audit.Recorder) *CentralLinksDomain {
+	c.audit = rec
+	return c
 }
 
 // ErrNoCentralLinkBackend bubbles when the CCU backend cannot be
@@ -232,12 +243,37 @@ func (c *CentralLinksDomain) runReport(ctx context.Context, deviceAddress, chann
 			}
 			report.Touched++
 		}
+		c.record(ctx, u.Name(), deviceAddress, channelAddress, refCounter, report)
 		if firstErr != nil {
 			return report, fmt.Errorf("central-links: %w", firstErr)
 		}
 		return report, nil
 	}
 	return hmapi.CentralLinksReport{}, fmt.Errorf("%w: device %s", ErrNoCentralLinkBackend, deviceAddress)
+}
+
+// record writes the entry of a run that changed at least one channel. A run
+// that failed on some of them changed the others, so the note counts both.
+func (c *CentralLinksDomain) record(
+	ctx context.Context, centralName, deviceAddress, channelAddress string, refCounter int, report hmapi.CentralLinksReport,
+) {
+	if report.Touched == 0 {
+		return
+	}
+	action, address := audit.ActionCentralLinkAdd, deviceAddress
+	if refCounter == 0 {
+		action = audit.ActionCentralLinkRemove
+	}
+	if channelAddress != "" {
+		address = channelAddress
+	}
+	note := fmt.Sprintf("channels=%d", report.Touched)
+	if report.Failed > 0 {
+		note += fmt.Sprintf(" failed=%d", report.Failed)
+	}
+	audit.RecordFrom(ctx, c.audit, audit.Entry{
+		Action: action, Central: centralName, DeviceAddress: address, Note: audit.SourceNote(ctx, note),
+	})
 }
 
 // findChannelByAddress returns the channel whose address matches, or nil.

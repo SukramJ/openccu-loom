@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
@@ -125,6 +126,7 @@ func (a *DeviceAdminDomain) ReplaceDevice(ctx context.Context, centralName, oldA
 				slog.String("err", rerr.Error()))
 		}
 	}
+	a.record(ctx, unit.Name(), audit.ActionDeviceReplace, oldAddress, "replaced by "+newAddress)
 	return nil
 }
 

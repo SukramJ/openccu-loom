@@ -10,6 +10,8 @@ import (
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/SukramJ/openccu-loom/internal/audit"
 )
 
 // MatterDiagnostics is the narrow facade the Matter diagnostic-report
@@ -188,6 +190,9 @@ func registerTriggerMatterDiagnosis(s *mcpsdk.Server, d Deps) {
 		if err != nil {
 			return nil, triggerMatterDiagnosisOut{}, err
 		}
+		audit.RecordFrom(ctx, d.Audit, audit.Entry{
+			User: callerSubject(ctx), Action: audit.ActionDiagnosticReport, Note: audit.SourceNote(ctx, "matter kind="+req.Kind),
+		})
 		return nil, triggerMatterDiagnosisOut{Report: head, Markdown: markdown}, nil
 	})
 }

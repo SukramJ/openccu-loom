@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
@@ -50,7 +49,7 @@ type DeviceCommunicationTestPort interface {
 // device answered within the poll window. Interfaces without a radio
 // (VirtualDevices, CUxD) answer 422. The call blocks until the test
 // completes or the window elapses, then returns the result.
-func TestDeviceCommunication(svc DeviceCommunicationTestPort, rec audit.Recorder) http.HandlerFunc {
+func TestDeviceCommunication(svc DeviceCommunicationTestPort) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -89,14 +88,6 @@ func TestDeviceCommunication(svc DeviceCommunicationTestPort, rec audit.Recorder
 		default:
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Communication test failed", err)
 			return
-		}
-		if rec != nil {
-			audit.RecordFrom(r.Context(), rec, audit.Entry{
-				User:          identityFromCtx(r.Context()),
-				Action:        audit.ActionDeviceCommunicationTest,
-				DeviceAddress: addr,
-				Note:          "communication test",
-			})
 		}
 		JSON(w, http.StatusOK, result)
 	}

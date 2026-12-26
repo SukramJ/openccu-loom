@@ -62,6 +62,7 @@
     pickBrightnessReading,
   } from "$lib/channel/brightness-helper";
   import { toastStore } from "$lib/stores/toast.svelte";
+  import { authStore } from "$lib/stores/auth.svelte";
   import { confirmStore } from "$lib/stores/confirm.svelte";
   import { notifyWakeupPending } from "$lib/links/wakeup-hint";
   import { onResync, subscribe } from "$lib/stores/events.svelte";
@@ -872,8 +873,8 @@
     untrack(() => onDirtyChange?.(count));
   });
 
-  // Determine one parameter's live value from the device and stage it
-  // into the working copy through onParamChange, so dirty tracking + undo
+  // Have the device determine one parameter itself (it may start a
+  // calibration run) and stage the value the CCU answers with into the working copy through onParamChange, so dirty tracking + undo
   // apply exactly as for a manual edit. Errors surface as a toast; the
   // ParameterField owns the button spinner (it awaits this promise). Only
   // wired for MASTER — the CCU's determineParameter auto-selects the
@@ -895,11 +896,12 @@
     }
   }
 
-  // MASTER-only: the "Determine" button reads the current configuration
-  // value from the device. Passed as undefined for VALUES/LINK so the
-  // button never renders there.
+  // MASTER-only, and not for a viewer: the daemon asks for the operator
+  // role. Passed as undefined otherwise so the button never renders.
   const determineHandler = $derived(
-    paramset === "MASTER" ? determineParam : undefined,
+    paramset === "MASTER" && authStore.identity?.role !== "viewer"
+      ? determineParam
+      : undefined,
   );
 
   async function runAction(name: string) {

@@ -6,6 +6,7 @@ package adapter
 import (
 	"context"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/model/group"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
@@ -22,11 +23,20 @@ type CentralGroups struct {
 // API), resolving the target central from the registry.
 type GroupsDomain struct {
 	registry *central.Registry
+	audit    audit.Recorder
 }
 
 // NewGroupsDomain wires the live adapter.
 func NewGroupsDomain(r *central.Registry) *GroupsDomain {
 	return &GroupsDomain{registry: r}
+}
+
+// SetAuditRecorder wires the audit sink. Create, Update and Delete record
+// here, so REST and WebSocket callers leave the same entry.
+// Returns the receiver so call sites can chain.
+func (a *GroupsDomain) SetAuditRecorder(rec audit.Recorder) *GroupsDomain {
+	a.audit = rec
+	return a
 }
 
 // List returns heating groups grouped per central. When centralName is

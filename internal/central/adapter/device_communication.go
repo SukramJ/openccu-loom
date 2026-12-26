@@ -5,8 +5,10 @@ package adapter
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
@@ -47,7 +49,13 @@ func (a *DeviceAdminDomain) TestDeviceCommunication(ctx context.Context, address
 			return hmapi.CommunicationTestResult{}, fmt.Errorf("communication test: %w", backends.ErrUnsupported)
 		}
 		// Defaults (30s window, 2s poll) are applied by the backend.
-		return tester.TestDevice(ctx, address, 0, 0)
+		result, err := tester.TestDevice(ctx, address, 0, 0)
+		// An elapsed poll budget means the test ran and the device did not
+		// answer in time, so it is recorded like one that came back.
+		if err == nil || errors.Is(err, context.DeadlineExceeded) {
+			a.record(ctx, u.Name(), audit.ActionDeviceCommunicationTest, address, "communication test")
+		}
+		return result, err
 	}
 	return hmapi.CommunicationTestResult{}, fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, address)
 }

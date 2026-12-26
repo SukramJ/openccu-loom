@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
@@ -35,14 +34,13 @@ func (s *stubDeviceSearcher) SearchWiredDevices(_ context.Context, central, inte
 	return s.found, nil
 }
 
-func TestPostInstallModeSearch_HappyPath_Returns200AndRecordsAudit(t *testing.T) {
+func TestPostInstallModeSearch_HappyPath_Returns200(t *testing.T) {
 	t.Parallel()
 	svc := &stubDeviceSearcher{found: 2}
-	rec := &captureRecorder{}
 	body := strings.NewReader(`{"interface":"BidCos-Wired","central":"ccu-01"}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	PostInstallModeSearch(svc, rec).ServeHTTP(w, req)
+	PostInstallModeSearch(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
@@ -61,16 +59,6 @@ func TestPostInstallModeSearch_HappyPath_Returns200AndRecordsAudit(t *testing.T)
 	if respBody.Central != "ccu-01" || respBody.Interface != "BidCos-Wired" || respBody.Found != 2 {
 		t.Fatalf("response body=%+v", respBody)
 	}
-	if len(rec.entries) != 1 {
-		t.Fatalf("expected exactly 1 audit entry, got %d: %+v", len(rec.entries), rec.entries)
-	}
-	e := rec.entries[0]
-	if e.Action != audit.ActionDeviceSearch {
-		t.Errorf("expected action=%q, got %q", audit.ActionDeviceSearch, e.Action)
-	}
-	if !strings.Contains(e.Note, "BidCos-Wired") {
-		t.Errorf("expected note to mention the interface BidCos-Wired, got %q", e.Note)
-	}
 }
 
 func TestPostInstallModeSearch_NilService_Returns503(t *testing.T) {
@@ -78,7 +66,7 @@ func TestPostInstallModeSearch_NilService_Returns503(t *testing.T) {
 	body := strings.NewReader(`{"interface":"BidCos-Wired"}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	PostInstallModeSearch(nil, nil).ServeHTTP(w, req)
+	PostInstallModeSearch(nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d body=%s", w.Code, w.Body.String())
@@ -91,7 +79,7 @@ func TestPostInstallModeSearch_BadJSON_Returns400(t *testing.T) {
 	body := strings.NewReader(`{"interface":`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	PostInstallModeSearch(svc, nil).ServeHTTP(w, req)
+	PostInstallModeSearch(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", w.Code, w.Body.String())
@@ -104,7 +92,7 @@ func TestPostInstallModeSearch_MissingInterface_Returns422(t *testing.T) {
 	body := strings.NewReader(`{}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	PostInstallModeSearch(svc, nil).ServeHTTP(w, req)
+	PostInstallModeSearch(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d body=%s", w.Code, w.Body.String())
@@ -120,7 +108,7 @@ func TestPostInstallModeSearch_Unsupported_Returns422(t *testing.T) {
 	body := strings.NewReader(`{"interface":"HmIP-RF"}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	PostInstallModeSearch(svc, nil).ServeHTTP(w, req)
+	PostInstallModeSearch(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d body=%s", w.Code, w.Body.String())
@@ -139,7 +127,7 @@ func TestPostInstallModeSearch_ServiceError_Returns502(t *testing.T) {
 	body := strings.NewReader(`{"interface":"BidCos-Wired","central":"nope"}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	PostInstallModeSearch(svc, nil).ServeHTTP(w, req)
+	PostInstallModeSearch(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())
@@ -152,7 +140,7 @@ func TestPostInstallModeSearch_GenericBackendError_Returns502(t *testing.T) {
 	body := strings.NewReader(`{"interface":"BidCos-Wired"}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	PostInstallModeSearch(svc, nil).ServeHTTP(w, req)
+	PostInstallModeSearch(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())

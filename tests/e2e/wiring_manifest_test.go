@@ -30,6 +30,7 @@ import (
 // composition root, and the reason it survived is that "is X wired" was
 // only ever answerable by reading.
 var expectedWiringSeams = []string{
+	"audit.hub_changes",
 	"audit.incident_recorder",
 	"client.value_writer_hooks",
 	"config.assembler",

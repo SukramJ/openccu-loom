@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
@@ -70,7 +69,7 @@ func GetDeviceTeamCandidates(svc DeviceTeamPort) http.HandlerFunc {
 // `PUT /devices/{addr}/channels/{no}/team`: assign the channel to a team
 // (or reset to default when team is null/empty). Operator-gated,
 // audit-logged.
-func SetDeviceChannelTeam(svc DeviceTeamPort, rec audit.Recorder) http.HandlerFunc {
+func SetDeviceChannelTeam(svc DeviceTeamPort) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -105,18 +104,6 @@ func SetDeviceChannelTeam(svc DeviceTeamPort, rec audit.Recorder) http.HandlerFu
 			}
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Team assignment failed", err)
 			return
-		}
-		if rec != nil {
-			note := "team=" + team
-			if team == "" {
-				note = "team=reset"
-			}
-			audit.RecordFrom(r.Context(), rec, audit.Entry{
-				User:          identityFromCtx(r.Context()),
-				Action:        audit.ActionDeviceTeamSet,
-				DeviceAddress: addr + ":" + strconv.Itoa(no),
-				Note:          note,
-			})
 		}
 		w.WriteHeader(http.StatusAccepted)
 	}

@@ -28,7 +28,7 @@ func TestUnsupportedActionAnswers422(t *testing.T) {
 		params  map[string]string
 	}{
 		"reboot":       {PostCCUReboot(&fakeCCURebooter{err: unsupported}, nil), map[string]string{"central": "home"}},
-		"install mode": {PostDeviceInstallMode(&fakeInstallMode{err: unsupported}, nil), map[string]string{"addr": "DEV001"}},
+		"install mode": {PostDeviceInstallMode(&fakeInstallMode{err: unsupported}), map[string]string{"addr": "DEV001"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -111,7 +111,7 @@ func TestOversizedBodyAnswers413(t *testing.T) {
 		contentType string
 		body        string
 	}{
-		"silence":       {SilenceWarning(silenceOK{}), "application/json", pad + `{"days":1}`},
+		"silence":       {SilenceWarning(silenceOK{}, nil), "application/json", pad + `{"days":1}`},
 		"certificate":   {UploadTLSCertificate(&fakeTLSCertService{}, nil), mw.FormDataContentType(), form.String()},
 		"config import": {ImportChannelConfig(&stubConfigExportService{}, nil), "application/json", pad + `{}`},
 		"system update": {PostSystemUpdateInstall(&testHubIndex{h: hub.NewHub("home")}, nil, nil), "application/json", pad + `{}`},

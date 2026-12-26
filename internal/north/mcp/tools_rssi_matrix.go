@@ -7,13 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
-	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/SukramJ/openccu-loom/internal/audit"
 )
 
 // RFInterfaceAssigner assigns a BidCos-RF device to an RF gateway — the
@@ -182,8 +178,8 @@ func registerGetReceiverProposal(s *mcpsdk.Server, d Deps) {
 }
 
 // registerAssignRFInterface exposes the BidCos-RF gateway assignment. Its
-// REST twin is admin-only, so the tool re-checks the caller's role, and it
-// records the same change-log row the REST handler does.
+// REST twin is admin-only, so the tool re-checks the caller's role. The
+// domain behind d.RFInterface records the change.
 func registerAssignRFInterface(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name: "assign_rf_interface",
@@ -204,15 +200,6 @@ func registerAssignRFInterface(s *mcpsdk.Server, d Deps) {
 		}
 		if err := d.RFInterface.AssignRFInterface(ctx, address, gateway, in.Roaming); err != nil {
 			return nil, assignRFInterfaceOut{}, fmt.Errorf("assign rf interface: %w", err)
-		}
-		if d.Audit != nil {
-			audit.RecordFrom(ctx, d.Audit, audit.Entry{
-				Timestamp:     time.Now().UTC(),
-				User:          callerSubject(ctx),
-				Action:        audit.ActionDeviceRFInterfaceAssign,
-				DeviceAddress: address,
-				Note:          "via mcp: interface " + gateway + ", roaming " + strconv.FormatBool(in.Roaming),
-			})
 		}
 		return nil, assignRFInterfaceOut{OK: true}, nil
 	})

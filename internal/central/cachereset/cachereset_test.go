@@ -497,6 +497,51 @@ func TestClearGlobalScope(t *testing.T) {
 	}
 }
 
+// leavingDevices ends the request while the first store is being cleared.
+type leavingDevices struct {
+	fakeDevices
+	leave func()
+}
+
+func (f *leavingDevices) Clear(ctx context.Context, c, i string) (int64, error) {
+	f.leave()
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return f.fakeDevices.Clear(ctx, c, i)
+}
+
+// strictReiniter refuses a request that has ended, as the bring-up does.
+type strictReiniter struct{ fakeReiniter }
+
+func (f *strictReiniter) ReinitCentral(ctx context.Context, c string) bool {
+	return ctx.Err() == nil && f.fakeReiniter.ReinitCentral(ctx, c)
+}
+
+// TestClearIsAllOrNothingForTheRequest ends the request of a clear over two
+// centrals. One that has begun finishes on both; one whose client is already
+// gone does nothing.
+func TestClearIsAllOrNothingForTheRequest(t *testing.T) {
+	t.Parallel()
+	topo := &fakeTopology{
+		centrals:   []string{"ccu1", "ccu2"},
+		interfaces: map[string][]string{"ccu1": {"HmIP-RF"}, "ccu2": {"HmIP-RF"}},
+	}
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	devs, reiniter := &leavingDevices{leave: leave}, &strictReiniter{fakeReiniter{ok: true}}
+	svc := New(Deps{Devices: devs, Topology: topo, Reiniter: reiniter})
+
+	rep, err := svc.Clear(ctx, Scope{Kind: ScopeGlobal})
+	if err != nil || len(devs.clearCalls) != 2 || len(rep.CentralsReinit) != 2 {
+		t.Errorf("begun clear: err=%v stores=%v reinit=%v, want both centrals", err, devs.clearCalls, rep.CentralsReinit)
+	}
+	rep, err = svc.Clear(ctx, Scope{Kind: ScopeGlobal})
+	if !errors.Is(err, context.Canceled) || len(devs.clearCalls) != 2 || len(rep.CentralsReinit) != 0 {
+		t.Errorf("clear for a client that left: err=%v stores=%v reinit=%v, want nothing done", err, devs.clearCalls, rep.CentralsReinit)
+	}
+}
+
 func TestClearErrorAccumulation(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

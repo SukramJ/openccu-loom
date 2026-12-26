@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/backup/sbk"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/cachereset"
@@ -96,6 +97,7 @@ type BackupAdapter struct {
 	cacheInvalidator CacheInvalidator
 
 	logger *slog.Logger
+	audit  audit.Recorder
 
 	// locksMu guards locks; locks holds one mutex per central so that a
 	// scheduled create and a manual trigger for the same central never run
@@ -154,6 +156,21 @@ func (a *BackupAdapter) SetLogger(l *slog.Logger) *BackupAdapter {
 	return a
 }
 
+// SetAuditRecorder wires the audit sink. Creating, downloading and restoring
+// an archive records here; deleting and uploading one records in its only
+// handler, and the backup before a firmware update in the update's. A
+// scheduled backup is the daemon's own and leaves no entry. Returns the
+// receiver.
+func (a *BackupAdapter) SetAuditRecorder(rec audit.Recorder) *BackupAdapter {
+	a.audit = rec
+	return a
+}
+
+// record writes the entry of one backup action. id names the archive.
+func (a *BackupAdapter) record(ctx context.Context, action audit.Action, centralName, id string) {
+	audit.RecordFrom(ctx, a.audit, audit.Entry{Action: action, Central: centralName, Note: audit.SourceNote(ctx, id)})
+}
+
 func (a *BackupAdapter) log() *slog.Logger {
 	if a.logger != nil {
 		return a.logger
@@ -166,7 +183,7 @@ func (a *BackupAdapter) log() *slog.Logger {
 // the id immediately (the handler answers 202 Accepted). The archive lands
 // in storage once the asynchronous run completes; until then the SPA's
 // backup list simply does not show it yet.
-func (a *BackupAdapter) TriggerBackup(_ context.Context) (string, error) {
+func (a *BackupAdapter) TriggerBackup(ctx context.Context) (string, error) {
 	if a.registry == nil {
 		return "", ErrNoCentralRegistered
 	}
@@ -178,7 +195,7 @@ func (a *BackupAdapter) TriggerBackup(_ context.Context) (string, error) {
 		// The backup deliberately outlives the request context: the handler
 		// returns 202 immediately, which cancels the request ctx, so runBackup
 		// must use its own background context with [backupRunTimeout].
-		go a.runBackup(u, id) //nolint:gosec,contextcheck // G118: detached on purpose; runBackup uses its own backupRunTimeout context so the 202 response cannot cancel the backup
+		go a.runBackup(context.WithoutCancel(ctx), u, id) //nolint:gosec,contextcheck // G118: detached on purpose; runBackup uses its own backupRunTimeout context so the 202 response cannot cancel the backup
 		return id, nil
 	}
 	return "", ErrNoCentralRegistered
@@ -187,7 +204,7 @@ func (a *BackupAdapter) TriggerBackup(_ context.Context) (string, error) {
 // TriggerBackupForCentral implements [interfaces.BackupService]. It backs up
 // exactly the named central (multi-CCU-correct), minting an id and launching
 // the detached create-and-download flow like [BackupAdapter.TriggerBackup].
-func (a *BackupAdapter) TriggerBackupForCentral(_ context.Context, centralName string) (string, error) {
+func (a *BackupAdapter) TriggerBackupForCentral(ctx context.Context, centralName string) (string, error) {
 	if a.registry == nil {
 		return "", ErrNoCentralRegistered
 	}
@@ -205,7 +222,7 @@ func (a *BackupAdapter) TriggerBackupForCentral(_ context.Context, centralName s
 		}
 	}
 	id := a.mintBackupID(u.Name())
-	go a.runBackup(u, id) //nolint:gosec,contextcheck // G118: detached on purpose; runBackup uses its own backupRunTimeout context so the trigger context cannot cancel the backup
+	go a.runBackup(context.WithoutCancel(ctx), u, id) //nolint:gosec,contextcheck // G118: detached on purpose; runBackup uses its own backupRunTimeout context so the trigger context cannot cancel the backup
 	return id, nil
 }
 
@@ -275,17 +292,21 @@ func (a *BackupAdapter) Prune(ctx context.Context, centralName string, keepLast 
 // persists the resulting archive. It is the asynchronous tail of
 // [BackupAdapter.TriggerBackup]; failures are logged, not surfaced to the
 // original HTTP caller (which has already received its 202 + id).
-func (a *BackupAdapter) runBackup(u *central.Unit, id string) {
+//
+// requested is the detached context of the request that asked for it; the
+// backup is recorded with its caller once the archive exists.
+func (a *BackupAdapter) runBackup(requested context.Context, u *central.Unit, id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), backupRunTimeout)
 	defer cancel()
 
-	if err := a.createAndSave(ctx, u, id); err != nil {
+	if err := a.createAndSave(ctx, u, id); err != nil { //nolint:contextcheck // the backup runs under its own deadline and none of the values of the request
 		a.log().Error("backup.create.failed",
 			slog.String("central", u.Name()),
 			slog.String("id", id),
 			slog.String("err", err.Error()))
 		return
 	}
+	a.record(requested, audit.ActionBackupCreate, u.Name(), id)
 	a.log().Info("backup.create.ok",
 		slog.String("central", u.Name()),
 		slog.String("id", id))
@@ -672,7 +693,10 @@ func (a *BackupAdapter) Stream(ctx context.Context, id string, w io.Writer) erro
 		return err
 	}
 	defer func() { _ = rc.Close() }()
-	_, err = io.Copy(w, rc)
+	n, err := io.Copy(w, rc)
+	if err == nil && n > 0 {
+		a.record(ctx, audit.ActionBackupDownload, a.ownerCentralName(id), id)
+	}
 	return err
 }
 
@@ -721,6 +745,7 @@ func (a *BackupAdapter) Restore(ctx context.Context, id string) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	a.record(ctx, audit.ActionBackupRestore, target, id)
 	a.invalidateAfterRestore(ctx, id, target)
 	return jobID, nil
 }

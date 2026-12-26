@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/model/taxonomy"
@@ -22,6 +23,7 @@ import (
 // rooms and functions are refused there with the tree feature.
 type TaxonomyAdmin struct {
 	rooms *RoomFunctionAdminDomain
+	audit audit.Recorder
 }
 
 // NewTaxonomyAdmin wires the domain over the central registry.
@@ -29,9 +31,37 @@ func NewTaxonomyAdmin(r *central.Registry) *TaxonomyAdmin {
 	return &TaxonomyAdmin{rooms: NewRoomFunctionAdminDomain(r)}
 }
 
+// SetAuditRecorder wires the audit sink. A node change records here, so
+// REST and WebSocket callers leave the same entry.
+// Returns the receiver so call sites can chain.
+func (a *TaxonomyAdmin) SetAuditRecorder(rec audit.Recorder) *TaxonomyAdmin {
+	a.audit = rec
+	return a
+}
+
+// record writes the entry of one node change, once it succeeded. The
+// central is the resolved one: a caller of a single-central daemon names none.
+func (a *TaxonomyAdmin) record(ctx context.Context, centralName, op, enum, path string) {
+	if u, err := a.rooms.resolve(centralName); err == nil {
+		centralName = u.Name()
+	}
+	audit.RecordFrom(ctx, a.audit, audit.Entry{
+		Action: audit.ActionRoomFunction, Central: centralName,
+		Note: audit.SourceNote(ctx, "taxonomy."+op+" "+enum+"/"+path),
+	})
+}
+
 // CreateNode adds a node named name below parent (a path inside the enum,
 // "" for the root) and returns its path.
 func (a *TaxonomyAdmin) CreateNode(ctx context.Context, centralName, enum, parent, name string) (string, error) {
+	path, err := a.createNode(ctx, centralName, enum, parent, name)
+	if err == nil {
+		a.record(ctx, centralName, "create", enum, path+" "+strconv.Quote(name))
+	}
+	return path, err
+}
+
+func (a *TaxonomyAdmin) createNode(ctx context.Context, centralName, enum, parent, name string) (string, error) {
 	u, err := a.rooms.resolve(centralName)
 	if err != nil {
 		return "", err
@@ -59,16 +89,33 @@ func (a *TaxonomyAdmin) CreateNode(ctx context.Context, centralName, enum, paren
 // UpdateNode renames the node at path when name is set, and moves it below
 // parent ("" for the root) at position when parent is set.
 func (a *TaxonomyAdmin) UpdateNode(ctx context.Context, centralName, enum, path string, name, parent *string, position *int) error {
+	renamed, err := a.updateNode(ctx, centralName, enum, path, name, parent, position)
+	switch {
+	case err == nil:
+		a.record(ctx, centralName, "update", enum, path)
+	case renamed:
+		// The name reached the system before the move failed.
+		a.record(ctx, centralName, "update", enum, path+" (partial: renamed, not moved)")
+	}
+	return err
+}
+
+// updateNode is UpdateNode without the entry; renamed reports a rename that
+// landed before a later step failed.
+func (a *TaxonomyAdmin) updateNode(
+	ctx context.Context, centralName, enum, path string, name, parent *string, position *int,
+) (renamed bool, err error) {
 	u, err := a.rooms.resolve(centralName)
 	if err != nil {
-		return err
+		return false, err
 	}
 	r := taxonomy.Ref{Enum: taxonomy.EnumID(enum), Path: taxonomy.Path(path)}
 	if admin, ok := u.HubModel.TaxonomyAdminRemote(); ok {
 		if name != nil {
 			if err := admin.RenameNode(ctx, r, *name); err != nil {
-				return err
+				return false, err
 			}
+			renamed = true
 		}
 		if parent != nil || position != nil {
 			to := taxonomy.Path("")
@@ -77,29 +124,37 @@ func (a *TaxonomyAdmin) UpdateNode(ctx context.Context, centralName, enum, path 
 			} else if p, ok := r.Parent(); ok {
 				to = p.Path
 			}
-			return admin.MoveNode(ctx, r, to, position)
+			return renamed, admin.MoveNode(ctx, r, to, position)
 		}
-		return nil
+		return renamed, nil
 	}
 	if err := flatOnly(u, r.Enum, parent != nil || position != nil); err != nil {
-		return err
+		return false, err
 	}
 	if name == nil {
-		return nil
+		return false, nil
 	}
 	current, err := flatNodeName(u, r)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if r.Enum == taxonomy.EnumRoom {
-		return u.HubModel.RenameRoomRemote(ctx, current, *name)
+		return false, u.HubModel.RenameRoomRemote(ctx, current, *name)
 	}
-	return u.HubModel.RenameFunctionRemote(ctx, current, *name)
+	return false, u.HubModel.RenameFunctionRemote(ctx, current, *name)
 }
 
 // DeleteNode removes the node at path; the addresses assigned to it keep
 // existing and lose the assignment.
 func (a *TaxonomyAdmin) DeleteNode(ctx context.Context, centralName, enum, path string) error {
+	if err := a.deleteNode(ctx, centralName, enum, path); err != nil {
+		return err
+	}
+	a.record(ctx, centralName, "delete", enum, path)
+	return nil
+}
+
+func (a *TaxonomyAdmin) deleteNode(ctx context.Context, centralName, enum, path string) error {
 	u, err := a.rooms.resolve(centralName)
 	if err != nil {
 		return err

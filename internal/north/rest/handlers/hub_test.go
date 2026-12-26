@@ -881,7 +881,7 @@ func TestDeleteProgram_HubNil_Returns503(t *testing.T) {
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/programs/P1", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"id": "P1"}))
 	w := httptest.NewRecorder()
-	DeleteProgram(nil, nil).ServeHTTP(w, req)
+	DeleteProgram(nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d", w.Code)
@@ -894,7 +894,7 @@ func TestDeleteProgram_NotFound_Returns404(t *testing.T) {
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/programs/NOTFOUND", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"id": "NOTFOUND"}))
 	w := httptest.NewRecorder()
-	DeleteProgram(idx, nil).ServeHTTP(w, req)
+	DeleteProgram(idx).ServeHTTP(w, req)
 
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d body=%s", w.Code, w.Body.String())
@@ -908,11 +908,12 @@ func TestDeleteProgram_HappyPath_Returns204AndRemovesAndAudits(t *testing.T) {
 	h.PutProgram(hub.NewProgram("test-ccu", "P1", "Morning Routine", "", false, writer))
 	idx := &testHubIndex{h: h}
 	rec := &captureRecorder{}
+	h.SetAuditRecorder(rec)
 
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/programs/P1", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"id": "P1"}))
 	w := httptest.NewRecorder()
-	DeleteProgram(idx, rec).ServeHTTP(w, req)
+	DeleteProgram(idx).ServeHTTP(w, req)
 
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d body=%s", w.Code, w.Body.String())
@@ -942,7 +943,7 @@ func TestDeleteProgram_WriterUnsupported_Returns503(t *testing.T) {
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/programs/P1", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"id": "P1"}))
 	w := httptest.NewRecorder()
-	DeleteProgram(idx, nil).ServeHTTP(w, req)
+	DeleteProgram(idx).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d body=%s", w.Code, w.Body.String())
@@ -962,7 +963,7 @@ func TestDeleteProgram_UpstreamFailure_Returns502AndKeepsEntry(t *testing.T) {
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/programs/P1", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"id": "P1"}))
 	w := httptest.NewRecorder()
-	DeleteProgram(idx, nil).ServeHTTP(w, req)
+	DeleteProgram(idx).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())

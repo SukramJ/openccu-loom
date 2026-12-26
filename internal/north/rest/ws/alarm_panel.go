@@ -13,6 +13,7 @@ import (
 
 	alarmpkg "github.com/SukramJ/openccu-loom/internal/alarm"
 	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/model/alarmpanel"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
@@ -65,6 +66,9 @@ type AlarmCodeAdmin interface {
 type AlarmPanelCommandsConfig struct {
 	Panel AlarmPanelQuery
 	Codes AlarmCodeAdmin
+	// Audit records the writes with the actions and notes of their REST
+	// twins. Nil records nothing.
+	Audit audit.Recorder
 }
 
 // RegisterAlarmPanelCommands wires the alarm_panel.* command family onto
@@ -75,20 +79,20 @@ func RegisterAlarmPanelCommands(router *Router, cfg AlarmPanelCommandsConfig) {
 	if router == nil || cfg.Panel == nil {
 		return
 	}
-	router.Register("alarm_panel.arm", alarmArmHandler(cfg.Panel))
-	router.Register("alarm_panel.disarm", alarmDisarmHandler(cfg.Panel))
-	router.Register("alarm_panel.silence", alarmSilenceHandler(cfg.Panel))
-	router.Register("alarm_panel.silence_all", alarmSilenceAllHandler(cfg.Panel))
-	router.Register("alarm_panel.acknowledge", alarmAcknowledgeHandler(cfg.Panel))
+	router.Register("alarm_panel.arm", alarmArmHandler(cfg.Panel, cfg.Audit))
+	router.Register("alarm_panel.disarm", alarmDisarmHandler(cfg.Panel, cfg.Audit))
+	router.Register("alarm_panel.silence", alarmSilenceHandler(cfg.Panel, cfg.Audit))
+	router.Register("alarm_panel.silence_all", alarmSilenceAllHandler(cfg.Panel, cfg.Audit))
+	router.Register("alarm_panel.acknowledge", alarmAcknowledgeHandler(cfg.Panel, cfg.Audit))
 	router.Register("alarm_panel.state", alarmStateHandler(cfg.Panel))
 	router.Register("alarm_panel.panels", alarmPanelPanelsHandler(cfg.Panel))
 	router.Register("alarm_panel.readiness", alarmReadinessHandler(cfg.Panel))
 	router.Register("alarm_panel.journal", alarmJournalHandler(cfg.Panel))
 	router.Register("alarm_panel.walktest_status", alarmWalkTestStatusHandler(cfg.Panel))
 	router.Register("alarm_panel.codes_list", alarmCodesListHandler(cfg.Codes))
-	router.Register("alarm_panel.codes_create", alarmCodesCreateHandler(cfg.Codes))
-	router.Register("alarm_panel.codes_update", alarmCodesUpdateHandler(cfg.Codes))
-	router.Register("alarm_panel.codes_delete", alarmCodesDeleteHandler(cfg.Codes))
+	router.Register("alarm_panel.codes_create", alarmCodesCreateHandler(cfg.Codes, cfg.Audit))
+	router.Register("alarm_panel.codes_update", alarmCodesUpdateHandler(cfg.Codes, cfg.Audit))
+	router.Register("alarm_panel.codes_delete", alarmCodesDeleteHandler(cfg.Codes, cfg.Audit))
 }
 
 // alarmActor resolves the acting identity for the engine's `by`
@@ -102,6 +106,12 @@ func alarmActor(ctx context.Context) string {
 		return "anonymous"
 	}
 	return id.Subject
+}
+
+// recordAlarm appends the audit row of an alarm write. The code a caller
+// sent never enters it.
+func recordAlarm(ctx context.Context, rec audit.Recorder, action audit.Action, note string) {
+	audit.RecordFrom(ctx, rec, audit.Entry{User: alarmActor(ctx), Action: action, Note: note})
 }
 
 // --- argument shapes ---
@@ -136,7 +146,7 @@ type alarmJournalArgs struct {
 
 // --- write commands ---
 
-func alarmArmHandler(q AlarmPanelQuery) CommandHandler {
+func alarmArmHandler(q AlarmPanelQuery, rec audit.Recorder) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var args alarmArmArgs
 		if err := decodeOrEmpty(raw, &args); err != nil {
@@ -164,6 +174,7 @@ func alarmArmHandler(q AlarmPanelQuery) CommandHandler {
 		if err != nil {
 			return nil, alarmEngineError(err)
 		}
+		recordAlarm(ctx, rec, audit.ActionAlarmArm, "zone="+args.ZoneID+" mode="+args.Mode)
 		return hmapi.AlarmArmAccepted{
 			State:      string(res.State),
 			Bypassed:   res.Bypassed,
@@ -172,7 +183,7 @@ func alarmArmHandler(q AlarmPanelQuery) CommandHandler {
 	}
 }
 
-func alarmDisarmHandler(q AlarmPanelQuery) CommandHandler {
+func alarmDisarmHandler(q AlarmPanelQuery, rec audit.Recorder) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		args, eng, err := alarmZoneTarget(q, raw)
 		if err != nil {
@@ -182,11 +193,12 @@ func alarmDisarmHandler(q AlarmPanelQuery) CommandHandler {
 		if err := eng.DisarmByOperator(ctx, args.ZoneID, alarmActor(ctx), alarmSourceWS, args.Code, login.Scheme.Personal()); err != nil {
 			return nil, alarmEngineError(err)
 		}
+		recordAlarm(ctx, rec, audit.ActionAlarmDisarm, "zone="+args.ZoneID)
 		return map[string]any{"disarmed": true, "zone_id": args.ZoneID}, nil
 	}
 }
 
-func alarmSilenceHandler(q AlarmPanelQuery) CommandHandler {
+func alarmSilenceHandler(q AlarmPanelQuery, rec audit.Recorder) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		args, eng, err := alarmZoneTarget(q, raw)
 		if err != nil {
@@ -195,22 +207,24 @@ func alarmSilenceHandler(q AlarmPanelQuery) CommandHandler {
 		if err := eng.SilenceWithCode(ctx, args.ZoneID, alarmActor(ctx), alarmSourceWS, args.Code); err != nil {
 			return nil, alarmEngineError(err)
 		}
+		recordAlarm(ctx, rec, audit.ActionAlarmSilence, "zone="+args.ZoneID)
 		return map[string]any{"silenced": true, "zone_id": args.ZoneID}, nil
 	}
 }
 
-func alarmSilenceAllHandler(q AlarmPanelQuery) CommandHandler {
+func alarmSilenceAllHandler(q AlarmPanelQuery, rec audit.Recorder) CommandHandler {
 	return func(ctx context.Context, _ json.RawMessage) (any, error) {
 		eng := q.Engine()
 		if eng == nil {
 			return nil, NewCommandError(CommandErrorInternal, "alarm engine not available")
 		}
 		eng.SilenceAll(ctx, alarmActor(ctx), alarmSourceWS)
+		recordAlarm(ctx, rec, audit.ActionAlarmSilence, "zone=all")
 		return map[string]any{"silenced": true}, nil
 	}
 }
 
-func alarmAcknowledgeHandler(q AlarmPanelQuery) CommandHandler {
+func alarmAcknowledgeHandler(q AlarmPanelQuery, rec audit.Recorder) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		// Acknowledge accepts the shared {zone_id, code} shape for symmetry
 		// but is journal-only with no code gate, so a supplied code is
@@ -222,6 +236,7 @@ func alarmAcknowledgeHandler(q AlarmPanelQuery) CommandHandler {
 		if err := eng.Acknowledge(ctx, args.ZoneID, alarmActor(ctx), alarmSourceWS); err != nil {
 			return nil, alarmEngineError(err)
 		}
+		recordAlarm(ctx, rec, audit.ActionAlarmAcknowledge, "zone="+args.ZoneID)
 		return map[string]any{"acknowledged": true, "zone_id": args.ZoneID}, nil
 	}
 }
@@ -522,7 +537,7 @@ func alarmCodesListHandler(admin AlarmCodeAdmin) CommandHandler {
 	}
 }
 
-func alarmCodesCreateHandler(admin AlarmCodeAdmin) CommandHandler {
+func alarmCodesCreateHandler(admin AlarmCodeAdmin, rec audit.Recorder) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		if admin == nil {
 			return nil, alarmCodesUnavailable()
@@ -538,11 +553,12 @@ func alarmCodesCreateHandler(admin AlarmCodeAdmin) CommandHandler {
 		if err != nil {
 			return nil, commandErr(CommandErrorInternal, "", err)
 		}
+		recordAlarm(ctx, rec, audit.ActionAlarmCodeChange, "code_create="+created.ID)
 		return created, nil
 	}
 }
 
-func alarmCodesUpdateHandler(admin AlarmCodeAdmin) CommandHandler {
+func alarmCodesUpdateHandler(admin AlarmCodeAdmin, rec audit.Recorder) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		if admin == nil {
 			return nil, alarmCodesUnavailable()
@@ -564,11 +580,12 @@ func alarmCodesUpdateHandler(admin AlarmCodeAdmin) CommandHandler {
 		if !ok {
 			return nil, NewCommandError("not_found", "no alarm code "+args.ID)
 		}
+		recordAlarm(ctx, rec, audit.ActionAlarmCodeChange, "code_update="+args.ID)
 		return updated, nil
 	}
 }
 
-func alarmCodesDeleteHandler(admin AlarmCodeAdmin) CommandHandler {
+func alarmCodesDeleteHandler(admin AlarmCodeAdmin, rec audit.Recorder) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		if admin == nil {
 			return nil, alarmCodesUnavailable()
@@ -589,6 +606,7 @@ func alarmCodesDeleteHandler(admin AlarmCodeAdmin) CommandHandler {
 		if !ok {
 			return nil, NewCommandError("not_found", "no alarm code "+args.ID)
 		}
+		recordAlarm(ctx, rec, audit.ActionAlarmCodeChange, "code_delete="+args.ID)
 		return map[string]any{"deleted": true, "id": args.ID}, nil
 	}
 }

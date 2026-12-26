@@ -2474,8 +2474,8 @@ func TestMissingParamsetDetermineError(t *testing.T) {
 		"channel_address": "ABC0001:1",
 		"parameter_id":    "TEMPERATURE",
 	})
-	res := r.Dispatch(context.Background(), "paramset.determine", raw)
-	if res.Error == nil {
+	res := r.Dispatch(opCtx(), "paramset.determine", raw)
+	if res.Error == nil || res.Error.Code == CommandErrorForbidden {
 		t.Fatalf("expected error, got %+v", res.Data)
 	}
 }

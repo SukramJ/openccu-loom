@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: 460881880
-HEAD: 460881880
+Generated: cba0f8a18
+HEAD: cba0f8a18
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6181 |
-| Reachable | 4183 |
-| Whitelisted | 1944 |
+| Total Exported | 6223 |
+| Reachable | 4221 |
+| Whitelisted | 1948 |
 | **Unreachable** | **54** |
 
 ## What these numbers cannot see

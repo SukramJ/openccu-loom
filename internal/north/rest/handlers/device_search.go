@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
@@ -31,7 +30,7 @@ type installModeSearchRequest struct {
 // of devices found. The scan is synchronous (200, not 202); found
 // devices surface in the inbox for acceptance. Only BidCos-Wired
 // supports it — other interfaces answer 422.
-func PostInstallModeSearch(svc DeviceSearchPort, rec audit.Recorder) http.HandlerFunc {
+func PostInstallModeSearch(svc DeviceSearchPort) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -61,13 +60,6 @@ func PostInstallModeSearch(svc DeviceSearchPort, rec audit.Recorder) http.Handle
 			}
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Device search failed", err)
 			return
-		}
-		if rec != nil {
-			audit.RecordFrom(r.Context(), rec, audit.Entry{
-				User:   identityFromCtx(r.Context()),
-				Action: audit.ActionDeviceSearch,
-				Note:   "wired bus scan on " + body.Interface,
-			})
 		}
 		JSON(w, http.StatusOK, map[string]any{
 			"central":   body.Central,

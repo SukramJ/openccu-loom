@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/channelflags"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -134,7 +135,11 @@ func TestPutChannelFlags_HiddenOnly_PersistsAndAppliesToLiveChannel(t *testing.T
 	req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"hidden":true}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD", "no": "1"}))
 	w := httptest.NewRecorder()
-	PutChannelFlags(idx, writer, overlay, nil).ServeHTTP(w, req)
+	buf := audit.NewBuffer(4)
+	PutChannelFlags(idx, writer, overlay, buf).ServeHTTP(w, req)
+	if rows := buf.List(4); len(rows) != 1 || rows[0].Action != audit.ActionChannelFlags || rows[0].DeviceAddress != "0001ABCD:1" {
+		t.Errorf("entries = %+v, want one channel_flags of 0001ABCD:1", rows)
+	}
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())

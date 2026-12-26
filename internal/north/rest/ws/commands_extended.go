@@ -288,10 +288,11 @@ type ExtendedCommandsConfig struct {
 	// domain method the REST `/diagnostics/rpc-recording` route uses, so a
 	// WS-started recording arms the same auto-stop safety timer.
 	SessionRecorder SessionRecorder
-	// RecordingAudit records the recording.start / recording.stop lifecycle,
-	// mirroring the audit row the REST route writes so the two transports
-	// leave one audit trail. Nil skips the row (the recorder still toggles).
-	RecordingAudit audit.Recorder
+	// Audit records recording.start / recording.stop and
+	// addon_update.install with the rows their REST routes write, so the two
+	// transports leave one audit trail. Every other command is recorded
+	// behind the interface it calls. Nil skips the rows.
+	Audit audit.Recorder
 	// Groups backs `groups.list` — the read-only heating-group listing.
 	Groups GroupsQuery
 	// GroupsAdmin backs the heating-group administration commands:
@@ -351,8 +352,8 @@ func RegisterExtendedCommands(router *Router, cfg ExtendedCommandsConfig) {
 	if cfg.SessionRecorder != nil {
 		// recording.start / recording.stop — toggle the diagnostic RPC
 		// session recorder.
-		router.Register("recording.start", recordingStartHandler(cfg.SessionRecorder, cfg.RecordingAudit))
-		router.Register("recording.stop", recordingStopHandler(cfg.SessionRecorder, cfg.RecordingAudit))
+		router.Register("recording.start", recordingStartHandler(cfg.SessionRecorder, cfg.Audit))
+		router.Register("recording.stop", recordingStopHandler(cfg.SessionRecorder, cfg.Audit))
 		router.Register("recording.status", recordingStatusHandler(cfg.SessionRecorder))
 	}
 }
@@ -421,7 +422,7 @@ func registerReportCommands(router *Router, cfg ExtendedCommandsConfig) {
 		// addon_update.check / .install — CCU add-on self-update verbs
 		// (ADR 0057); results stream via addon_update.state_changed.
 		router.Register("addon_update.check", addonUpdateCheckHandler(cfg.AddonUpdater))
-		router.Register("addon_update.install", addonUpdateInstallHandler(cfg.AddonUpdater))
+		router.Register("addon_update.install", addonUpdateInstallHandler(cfg.AddonUpdater, cfg.Audit))
 	} else {
 		// Outside the CCU add-on there is nothing to self-update; the
 		// commands stay registered as stubs so a declared command never
@@ -1035,11 +1036,12 @@ func addonUpdateCheckHandler(u AddonUpdater) CommandHandler {
 // addonUpdateInstallHandler implements `addon_update.install`: start
 // the verified download + firmware install. Fire-and-forget — the
 // daemon restarts on success; failures surface on the broadcast.
-func addonUpdateInstallHandler(u AddonUpdater) CommandHandler {
+func addonUpdateInstallHandler(u AddonUpdater, rec audit.Recorder) CommandHandler {
 	return func(ctx context.Context, _ json.RawMessage) (any, error) {
 		if err := u.InstallAsync(ctx); err != nil {
 			return nil, fmt.Errorf("addon_update.install: %w", err)
 		}
+		audit.RecordFrom(ctx, rec, audit.Entry{Action: audit.ActionAddonUpdateInstall})
 		return map[string]any{"success": true}, nil
 	}
 }

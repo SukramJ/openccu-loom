@@ -475,8 +475,12 @@ func TestCentralBringUp_ReinitAfterShutdownDoesNotRestart(t *testing.T) {
 		t.Fatalf("central.New: %v", err)
 	}
 	// A live (uncancelled) parent context: a resurrected generation would
-	// keep running on it, which is exactly the leak under test.
-	b := &centralBringUp{logger: slog.Default(), unit: unit, parentCtx: context.Background()}
+	// keep running on it, which is exactly the leak under test. The profile
+	// is what lets start launch one at all.
+	b := &centralBringUp{
+		logger: slog.Default(), unit: unit, parentCtx: context.Background(),
+		cfg: &config.Config{}, profile: newCCUProfile(&config.CentralConfig{Name: "ccu-retired"}),
+	}
 
 	b.shutdown()
 	b.reinit(context.Background())
@@ -487,6 +491,67 @@ func TestCentralBringUp_ReinitAfterShutdownDoesNotRestart(t *testing.T) {
 	if cancel != nil {
 		t.Fatal("reinit after shutdown started a new bring-up generation; " +
 			"it outlives every teardown path because the handle is no longer managed")
+	}
+}
+
+// TestReinitCentral_CancelledRequest cancels the request of a cache clear, as
+// a closed browser tab does. Before the teardown it stops the whole thing and
+// the central keeps running; once the teardown began the central must come
+// back up, because nothing else would start it before the daemon restarts.
+func TestReinitCentral_CancelledRequest(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		cancelInTeardown bool
+		wantTornDown     bool
+	}{
+		"before the teardown": {false, false},
+		"during the teardown": {true, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			reg := central.NewRegistry()
+			mgr, err := WireCentrals(ctx, &config.Config{}, reg, WireDeps{}, slog.New(slog.DiscardHandler))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(mgr.Teardown)
+			unit, err := central.New(central.Config{Name: "ccu"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := reg.Register(unit); err != nil {
+				t.Fatal(err)
+			}
+			if !mgr.AddCentral(&config.CentralConfig{Name: "ccu", Host: "127.0.0.1", Port: 1, SystemType: hmenum.SystemTypeCCU}, unit) {
+				t.Fatal("AddCentral refused the central")
+			}
+			b := mgr.byCentral["ccu"]
+
+			request, leave := context.WithCancel(t.Context())
+			defer leave()
+			tornDown := false
+			b.addCloser(func() {
+				tornDown = true
+				leave()
+			})
+			if !tc.cancelInTeardown {
+				leave()
+			}
+			if got := mgr.ReinitCentral(request, "ccu"); got != tc.wantTornDown {
+				t.Errorf("ReinitCentral = %v, want %v", got, tc.wantTornDown)
+			}
+			if tornDown != tc.wantTornDown {
+				t.Errorf("torn down = %v, want %v", tornDown, tc.wantTornDown)
+			}
+			b.mu.Lock()
+			running := b.cancel != nil
+			b.mu.Unlock()
+			if !running {
+				t.Error("the central has no bring-up; it stays disconnected until the daemon restarts")
+			}
+		})
 	}
 }
 

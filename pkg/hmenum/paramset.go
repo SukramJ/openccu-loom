@@ -116,7 +116,7 @@ func (o Operations) IsWritable() bool { return o.Has(OperationsWrite) }
 func (o Operations) IsEvent() bool { return o.Has(OperationsEvent) }
 
 // IsDeterminable reports whether the DETERMINE bit is set — the parameter
-// exposes an on-demand live read via determineParameter.
+// can be established by the device itself on demand, via determineParameter.
 func (o Operations) IsDeterminable() bool { return o.Has(OperationsDetermine) }
 
 // Flag is the FLAGS bitmask from a paramset description. The CCU encodes

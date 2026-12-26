@@ -1497,6 +1497,16 @@ func TestRouter_ParameterDetermine_route(t *testing.T) {
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 without ParameterDeterminer dep, got %d", rr.Code)
 	}
+
+	// It starts a calibration run on the device, so a viewer may not.
+	for role, want := range map[auth.Role]int{auth.RoleViewer: http.StatusForbidden, auth.RoleOperator: http.StatusOK} {
+		rr = httptest.NewRecorder()
+		roleGatedRouter(role, Deps{ParameterDeterminer: fakeParameterDeterminerService{}}).ServeHTTP(rr,
+			httptest.NewRequest(http.MethodPost, "/api/v1/devices/A/channels/1/paramsets/MASTER/determine", body()))
+		if rr.Code != want {
+			t.Errorf("determine as %s = %d, want %d: %s", role, rr.Code, want, rr.Body.String())
+		}
+	}
 }
 
 // TestRouter_EditSessions_route verifies sessions/edit routes are guarded.

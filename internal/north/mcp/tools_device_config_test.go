@@ -40,6 +40,7 @@ func (f *fakeConfigRepairTool) RepairDeviceConfig(
 type fakeConfigCache struct {
 	cleared []string
 	scopes  []string // the central each call's context was bound to
+	actors  []string // the change-log actor each call's context carried
 	err     error
 }
 
@@ -47,6 +48,8 @@ func (f *fakeConfigCache) ClearConfigCache(ctx context.Context, address string) 
 	f.cleared = append(f.cleared, address)
 	scope, _ := hmreqctx.CentralScope(ctx)
 	f.scopes = append(f.scopes, scope)
+	actor, _ := audit.ActorFrom(ctx)
+	f.actors = append(f.actors, actor.User+"/"+hmreqctx.SurfaceFromContext(ctx).String())
 	return f.err
 }
 
@@ -118,9 +121,10 @@ func TestDeviceConfigToolsAreAdminOnly(t *testing.T) {
 	}
 }
 
-// TestClearDeviceConfigCacheToolRecordsAudit pins the call and the audit row
-// carrying the caller and the shared cache-clear note.
-func TestClearDeviceConfigCacheToolRecordsAudit(t *testing.T) {
+// TestClearDeviceConfigCacheToolNamesTheCaller pins the call and what the
+// domain records it with: the caller and the surface travel on the context,
+// and the tool itself writes no second row.
+func TestClearDeviceConfigCacheToolNamesTheCaller(t *testing.T) {
 	cache := &fakeConfigCache{}
 	buf := audit.NewBuffer(4)
 	cs := serveMCPAs(t, auth.Identity{Subject: "admin", Role: auth.RoleAdmin, Scheme: auth.SchemeBasic},
@@ -132,10 +136,11 @@ func TestClearDeviceConfigCacheToolRecordsAudit(t *testing.T) {
 	if len(cache.cleared) != 1 || cache.cleared[0] != "ADDR001" {
 		t.Fatalf("cleared=%v, want [ADDR001]", cache.cleared)
 	}
-	rows := buf.List(4)
-	if len(rows) != 1 || rows[0].User != "admin" || rows[0].DeviceAddress != "ADDR001" ||
-		rows[0].Action != audit.ActionDeviceConfigCacheClear {
-		t.Fatalf("audit rows=%+v", rows)
+	if cache.actors[0] != "admin/mcp" {
+		t.Fatalf("actor=%q, want admin/mcp", cache.actors[0])
+	}
+	if rows := buf.List(4); len(rows) != 0 {
+		t.Fatalf("the tool recorded what the domain records: %+v", rows)
 	}
 }
 
@@ -143,13 +148,11 @@ func TestClearDeviceConfigCacheToolRecordsAudit(t *testing.T) {
 // an MCP client sees for a device that is gone from the daemon's model:
 // MCP tools carry no error code, so the not-found answer is the tool error
 // whose text says so and names the address — not a "no backend" text that
-// reads like an unreachable CCU. No change-log row is written for a clear
-// that never happened.
+// reads like an unreachable CCU.
 func TestClearDeviceConfigCacheToolReportsAnUnknownDeviceAsNotFound(t *testing.T) {
 	cache := &fakeConfigCache{err: fmt.Errorf("%w: GONE000000001", interfaces.ErrDeviceNotFound)}
-	buf := audit.NewBuffer(4)
 	cs := serveMCPAs(t, auth.Identity{Subject: "admin", Role: auth.RoleAdmin, Scheme: auth.SchemeBasic},
-		deviceConfigDeps(&fakeConfigRepairTool{}, cache, buf))
+		deviceConfigDeps(&fakeConfigRepairTool{}, cache, nil))
 
 	res := callTool(t, cs, "clear_device_config_cache", map[string]any{"address": "GONE000000001"})
 	if !res.IsError {
@@ -164,8 +167,5 @@ func TestClearDeviceConfigCacheToolReportsAnUnknownDeviceAsNotFound(t *testing.T
 	text := b.String()
 	if !strings.Contains(text, "device not found") || !strings.Contains(text, "GONE000000001") {
 		t.Fatalf("tool error %q does not say the device was not found", text)
-	}
-	if rows := buf.List(4); len(rows) != 0 {
-		t.Fatalf("audit rows for a failed clear: %+v", rows)
 	}
 }

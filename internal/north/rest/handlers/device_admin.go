@@ -10,11 +10,9 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
@@ -110,14 +108,6 @@ type assignment struct {
 
 func (a assignment) set() bool { return a.names != nil || a.paths != nil }
 
-// applied is what the audit trail records for it.
-func (a assignment) applied() *[]string {
-	if a.paths != nil {
-		return a.paths
-	}
-	return a.names
-}
-
 // apply writes the assignment: by path through the admin's path assigner,
 // or by name through byName.
 func (a assignment) apply(ctx context.Context, admin DeviceAdmin, address, enum string, byName func(context.Context, []string) error) error {
@@ -133,7 +123,7 @@ func (a assignment) apply(ctx context.Context, admin DeviceAdmin, address, enum 
 
 // PatchDevice applies partial updates: renaming (optionally cascading to
 // channels), room assignment and function assignment.
-func PatchDevice(admin DeviceAdmin, rec audit.Recorder) http.HandlerFunc {
+func PatchDevice(admin DeviceAdmin) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if admin == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -161,10 +151,9 @@ func PatchDevice(admin DeviceAdmin, rec audit.Recorder) http.HandlerFunc {
 				return
 			}
 		}
-		// Each assignment is its own CCU call. A later one failing does
-		// not undo an earlier one, so the audit trail records what
-		// actually reached the CCU, not only the all-or-nothing case.
-		var appliedRooms, appliedFunctions *[]string
+		// Each assignment is its own CCU call with its own audit entry
+		// (adapter.DeviceAdminDomain). A later one failing does not undo an
+		// earlier one, and the trail then holds the one that landed.
 		if rooms.set() {
 			if err := rooms.apply(r.Context(), admin, addr, "room", func(ctx context.Context, names []string) error {
 				return admin.SetRooms(ctx, addr, names)
@@ -172,19 +161,15 @@ func PatchDevice(admin DeviceAdmin, rec audit.Recorder) http.HandlerFunc {
 				writeAssignmentError(w, r, "Room assignment failed", err)
 				return
 			}
-			appliedRooms = rooms.applied()
 		}
 		if functions.set() {
 			if err := functions.apply(r.Context(), admin, addr, "function", func(ctx context.Context, names []string) error {
 				return admin.SetFunctions(ctx, addr, names)
 			}); err != nil {
-				recordAssignment(r, rec, addr, appliedRooms, appliedFunctions, true)
 				writeAssignmentError(w, r, "Function assignment failed", err)
 				return
 			}
-			appliedFunctions = functions.applied()
 		}
-		recordAssignment(r, rec, addr, appliedRooms, appliedFunctions, false)
 		w.WriteHeader(http.StatusAccepted)
 	}
 }
@@ -192,7 +177,7 @@ func PatchDevice(admin DeviceAdmin, rec audit.Recorder) http.HandlerFunc {
 // PatchChannel applies partial updates to a single channel: rename,
 // room assignment and function assignment, mirroring the device-level
 // patch semantics one level down.
-func PatchChannel(admin DeviceAdmin, rec audit.Recorder) http.HandlerFunc {
+func PatchChannel(admin DeviceAdmin) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if admin == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -229,7 +214,6 @@ func PatchChannel(admin DeviceAdmin, rec audit.Recorder) http.HandlerFunc {
 			}
 		}
 		chAddr := addr + ":" + strconv.Itoa(no)
-		var appliedRooms, appliedFunctions *[]string
 		if rooms.set() {
 			if err := rooms.apply(r.Context(), admin, chAddr, "room", func(ctx context.Context, names []string) error {
 				return admin.SetChannelRooms(ctx, addr, no, names)
@@ -237,19 +221,15 @@ func PatchChannel(admin DeviceAdmin, rec audit.Recorder) http.HandlerFunc {
 				writeAssignmentError(w, r, "Room assignment failed", err)
 				return
 			}
-			appliedRooms = rooms.applied()
 		}
 		if functions.set() {
 			if err := functions.apply(r.Context(), admin, chAddr, "function", func(ctx context.Context, names []string) error {
 				return admin.SetChannelFunctions(ctx, addr, no, names)
 			}); err != nil {
-				recordAssignment(r, rec, chAddr, appliedRooms, appliedFunctions, true)
 				writeAssignmentError(w, r, "Function assignment failed", err)
 				return
 			}
-			appliedFunctions = functions.applied()
 		}
-		recordAssignment(r, rec, addr+":"+strconv.Itoa(no), appliedRooms, appliedFunctions, false)
 		w.WriteHeader(http.StatusAccepted)
 	}
 }
@@ -276,33 +256,6 @@ func writeAssignmentError(w http.ResponseWriter, r *http.Request, title string, 
 		return
 	}
 	writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, title, err)
-}
-
-// recordAssignment appends the audit entry for the room / function
-// assignments that reached the CCU. Rename-only patches record nothing —
-// the name change is already observable through the device model itself.
-// partial marks a patch whose remaining assignments failed, so the row
-// says what landed rather than implying the whole patch did.
-func recordAssignment(r *http.Request, rec audit.Recorder, address string, rooms, functions *[]string, partial bool) {
-	if rec == nil || (rooms == nil && functions == nil) {
-		return
-	}
-	var parts []string
-	if rooms != nil {
-		parts = append(parts, fmt.Sprintf("rooms=%v", *rooms))
-	}
-	if functions != nil {
-		parts = append(parts, fmt.Sprintf("functions=%v", *functions))
-	}
-	if partial {
-		parts = append(parts, "(partial: the rest of the patch failed)")
-	}
-	audit.RecordFrom(r.Context(), rec, audit.Entry{
-		User:          identityFromCtx(r.Context()),
-		Action:        audit.ActionDeviceAssignment,
-		DeviceAddress: address,
-		Note:          strings.Join(parts, " "),
-	})
 }
 
 // writeRenameError maps a rename failure to its HTTP response: a backend

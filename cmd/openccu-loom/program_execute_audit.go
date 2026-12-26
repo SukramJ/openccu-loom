@@ -81,3 +81,24 @@ func subscribeProgramExecuteAudit(u *central.Unit, rec audit.Recorder, logger *s
 		})
 	})
 }
+
+// wireHubChangeAudit hands the audit recorder to every central's hub, which
+// records the changes of its programs, system variables, messages, pairing
+// windows and firmware itself. A CCU adopted at runtime gets it like one
+// present at boot. The returned teardown takes the recorder away again.
+func wireHubChangeAudit(reg *central.Registry, rec audit.Recorder) (teardown func()) {
+	if reg == nil || rec == nil {
+		return func() {}
+	}
+	return reg.OnRegisterDeclared(wiring.Seam{
+		Name:         "audit.hub_changes",
+		Collaborator: "hub.Hub.SetAuditRecorder",
+		Phase:        wiring.PhasePerCentral,
+		Why:          "a change to the central's programs, system variables, messages, pairing windows or firmware leaves no audit entry, on any surface",
+	}, func(u *central.Unit) func() {
+		if u == nil || u.HubModel == nil {
+			return nil
+		}
+		return u.HubModel.SetAuditRecorder(rec)
+	})
+}

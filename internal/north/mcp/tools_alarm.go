@@ -11,6 +11,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/model/security"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
@@ -198,6 +199,12 @@ func registerGetSecurityStatus(s *mcpsdk.Server, d Deps) {
 
 // --- alarm write tools ------------------------------------------------
 
+// recordAlarm writes the entry of an alarm tool with the action and note of
+// its REST twin.
+func recordAlarm(ctx context.Context, d Deps, action audit.Action, note string) {
+	audit.RecordFrom(ctx, d.Audit, audit.Entry{User: callerSubject(ctx), Action: action, Note: note})
+}
+
 type armAlarmZoneIn struct {
 	ZoneID string `json:"zone_id" jsonschema:"the alarm zone id from list_alarm_zones"`
 	Mode   string `json:"mode" jsonschema:"perimeter, full, night, vacation or custom"`
@@ -220,6 +227,7 @@ func registerArmAlarmZone(s *mcpsdk.Server, d Deps) {
 		if err := d.AlarmControl.Arm(ctx, in.ZoneID, mode); err != nil {
 			return nil, armAlarmZoneOut{}, err
 		}
+		recordAlarm(ctx, d, audit.ActionAlarmArm, "zone="+in.ZoneID+" mode="+in.Mode)
 		return nil, armAlarmZoneOut{Armed: true}, nil
 	})
 }
@@ -240,6 +248,7 @@ func registerDisarmAlarmZone(s *mcpsdk.Server, d Deps) {
 		if err := d.AlarmControl.Disarm(ctx, in.ZoneID); err != nil {
 			return nil, disarmAlarmZoneOut{}, err
 		}
+		recordAlarm(ctx, d, audit.ActionAlarmDisarm, "zone="+in.ZoneID)
 		return nil, disarmAlarmZoneOut{Disarmed: true}, nil
 	})
 }
@@ -260,6 +269,11 @@ func registerResetMotion(s *mcpsdk.Server, d Deps) {
 			"Detectors that are not triggered are left alone.",
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in resetMotionIn) (*mcpsdk.CallToolResult, resetMotionOut, error) {
 		reset, failed := d.AlarmControl.ResetMotion(ctx, in.ZoneID)
+		scope := in.ZoneID
+		if scope == "" {
+			scope = "all"
+		}
+		recordAlarm(ctx, d, audit.ActionAlarmMotionReset, "zone="+scope)
 		return nil, resetMotionOut{Reset: reset, Failed: failed}, nil
 	})
 }

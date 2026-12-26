@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/payload"
 )
 
@@ -44,6 +46,10 @@ type Update struct {
 	// [Install] after a successful trigger to watch the firmware version and
 	// clear inProgress once the update completes.
 	installMonitor func()
+
+	// changes records the changes made through this object; nil until a hub
+	// holds it.
+	changes atomic.Pointer[changeLog]
 }
 
 // NewUpdate returns an empty tracker.
@@ -83,6 +89,7 @@ func (u *Update) Install(ctx context.Context) error {
 		return err
 	}
 	u.SetInProgress(true)
+	u.changes.Load().record(ctx, audit.Entry{Action: audit.ActionSystemFirmwareUpdate})
 	if m := u.installMonitorFn(); m != nil {
 		m()
 	}

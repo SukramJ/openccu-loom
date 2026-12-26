@@ -925,6 +925,14 @@ func RedactSectionSecrets(sec Section, raw []byte) []byte {
 			redacted = true
 		}
 	}
+	// The broker URL stays readable; only a login an older daemon stored in it
+	// is withheld. An import refuses the masked URL as it refuses the login.
+	if raw, ok := tree["broker_url"].(string); ok && sec == SectionMQTT {
+		if masked := config.RedactBrokerURL(raw); masked != raw {
+			tree["broker_url"] = masked
+			redacted = true
+		}
+	}
 	if !redacted {
 		return raw
 	}

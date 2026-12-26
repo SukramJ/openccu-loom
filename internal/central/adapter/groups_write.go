@@ -5,8 +5,10 @@ package adapter
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -18,22 +20,30 @@ import (
 // A write targets exactly one central; an empty name resolves to the sole
 // registered central (single-CCU convenience), and with several it is
 // ambiguous and rejected with [hmerr.ErrUnknownCentral].
-func (a *GroupsDomain) portFor(centralName string) (central.HeatingGroups, error) {
+func (a *GroupsDomain) portFor(centralName string) (port central.HeatingGroups, resolvedOn string, err error) {
 	if a.registry == nil {
-		return nil, hmerr.ErrUnknownCentral
+		return nil, "", hmerr.ErrUnknownCentral
 	}
 	if centralName == "" {
 		units := a.registry.List()
 		if len(units) != 1 || units[0] == nil {
-			return nil, hmerr.ErrUnknownCentral
+			return nil, "", hmerr.ErrUnknownCentral
 		}
 		centralName = units[0].Name()
 	}
 	unit, ok := a.registry.Get(centralName)
 	if !ok || unit == nil {
-		return nil, hmerr.ErrUnknownCentral
+		return nil, "", hmerr.ErrUnknownCentral
 	}
-	return groupsPortOf(unit)
+	port, err = groupsPortOf(unit)
+	return port, centralName, err
+}
+
+// record writes the entry of one group change on the central it was made on.
+func (a *GroupsDomain) record(ctx context.Context, centralName, note string) {
+	audit.RecordFrom(ctx, a.audit, audit.Entry{
+		Action: audit.ActionGroupAdmin, Central: centralName, Note: audit.SourceNote(ctx, note),
+	})
 }
 
 // groupsPortOf returns the central's heating-group port. A central that
@@ -48,7 +58,7 @@ func groupsPortOf(unit *central.Unit) (central.HeatingGroups, error) {
 
 // Types lists the group types a new group can be created as.
 func (a *GroupsDomain) Types(ctx context.Context, centralName string) ([]group.Type, error) {
-	g, err := a.portFor(centralName)
+	g, _, err := a.portFor(centralName)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +68,7 @@ func (a *GroupsDomain) Types(ctx context.Context, centralName string) ([]group.T
 // SuitableMembers returns the devices assignable to a group of the given
 // type, enriched from the live device model by the port.
 func (a *GroupsDomain) SuitableMembers(ctx context.Context, centralName, typeID string) (group.SuitableMembers, error) {
-	g, err := a.portFor(centralName)
+	g, _, err := a.portFor(centralName)
 	if err != nil {
 		return group.SuitableMembers{}, err
 	}
@@ -67,31 +77,44 @@ func (a *GroupsDomain) SuitableMembers(ctx context.Context, centralName, typeID 
 
 // Create makes a new group and returns it as the system recorded it.
 func (a *GroupsDomain) Create(ctx context.Context, centralName string, in group.CreateInput) (group.Group, error) {
-	g, err := a.portFor(centralName)
+	g, on, err := a.portFor(centralName)
 	if err != nil {
 		return group.Group{}, err
 	}
-	return g.Create(ctx, in)
+	out, err := g.Create(ctx, in)
+	if err != nil {
+		return out, err
+	}
+	a.record(ctx, on, fmt.Sprintf("create %s (id %d)", out.Name, out.ID))
+	return out, nil
 }
 
 // Update edits an existing group; [hmerr.ErrGroupNotFound] when the system
 // does not carry it.
 func (a *GroupsDomain) Update(ctx context.Context, centralName string, groupID int, in group.UpdateInput) error {
-	g, err := a.portFor(centralName)
+	g, on, err := a.portFor(centralName)
 	if err != nil {
 		return err
 	}
-	return g.Update(ctx, groupID, in)
+	if err := g.Update(ctx, groupID, in); err != nil {
+		return err
+	}
+	a.record(ctx, on, fmt.Sprintf("update %s (id %d)", in.Name, groupID))
+	return nil
 }
 
 // Delete removes a group by id; [hmerr.ErrGroupNotFound] when the system
 // does not carry it.
 func (a *GroupsDomain) Delete(ctx context.Context, centralName string, groupID int) error {
-	g, err := a.portFor(centralName)
+	g, on, err := a.portFor(centralName)
 	if err != nil {
 		return err
 	}
-	return g.Delete(ctx, groupID)
+	if err := g.Delete(ctx, groupID); err != nil {
+		return err
+	}
+	a.record(ctx, on, fmt.Sprintf("delete id %d", groupID))
+	return nil
 }
 
 // deviceOf strips a channel suffix, yielding the parent device address. Group

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -34,7 +35,15 @@ func (a *DeviceAdminDomain) SetChannelTeam(ctx context.Context, deviceAddr strin
 	if !ok {
 		return fmt.Errorf("%w: %s/%s", ErrNoDeviceBackend, unit.Name(), dev.InterfaceID)
 	}
-	return backend.SetTeam(ctx, channelAddress, teamChannelAddress)
+	if err := backend.SetTeam(ctx, channelAddress, teamChannelAddress); err != nil {
+		return err
+	}
+	note := "team=" + teamChannelAddress
+	if teamChannelAddress == "" {
+		note = "team=reset"
+	}
+	a.record(ctx, unit.Name(), audit.ActionDeviceTeamSet, channelAddress, note)
+	return nil
 }
 
 // TeamCandidates lists the team channels the given channel may be

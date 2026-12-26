@@ -156,7 +156,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// Assemble the discovery REST deps. Fields are set only when their backing
 	// component exists so a disabled scanner / absent DB leaves a true-nil
 	// interface (not a non-nil interface wrapping a nil pointer).
-	discoveryDeps := &handlers.DiscoveryDeps{}
+	discoveryDeps := &handlers.DiscoveryDeps{Audit: auditRec}
 	if ssdpDiscoverer != nil {
 		discoveryDeps.Discoverer = ssdpDiscoverer
 	}
@@ -186,7 +186,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// Close runs after the teardown below, so the centrals' last cuts are
 	// kept.
 	reportsEnv := &reportEnv{cfg: cfg}
-	reports := wireDiagnosticReports(ctx, auditDB, reportsEnv, logger)
+	reports := wireDiagnosticReports(ctx, auditDB, reportsEnv, auditRec, logger)
 	defer reports.Close()
 	bootstrap := &central.Bootstrap{Logger: logger, Manifest: wiringManifest, Reports: reportSink(reports)}
 	reg, teardown, err := bootstrap.Build(ctx, cfg)
@@ -251,6 +251,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// running twice can be attributed to the daemon or ruled out.
 	programAuditTeardown := wireProgramExecuteAudit(reg, auditRec, logger) //nolint:contextcheck // a bus subscriber records with no request: a program run carries no REST actor
 	defer programAuditTeardown()
+	defer wireHubChangeAudit(reg, auditRec)()
 
 	// Seed every central's health tracker (synthetic "started" sample,
 	// primary-interface pin, event-bus / audit / scheduler gauges) and wire
@@ -569,6 +570,9 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	defer southboundTeardown()
 	reg.Manifest().Mark(wiring.MarkSouthboundWired)
 	backupAdapter := sb.backupAdapter
+	if backupAdapter != nil {
+		backupAdapter.SetAuditRecorder(auditRec)
+	}
 	// Automatic scheduled CCU backups (opt-in via cfg.Backup.Schedule). Wired
 	// here, after the storage-backed backupAdapter exists; the scheduler is
 	// already running, so the first backup fires one interval in, not at boot.
@@ -679,6 +683,9 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	})
 	restStatusMetrics := rw.statusMetrics
 	restAuth := rw.auth
+	// Runs after every surface that takes a login has stopped, and before
+	// auditOverlayTeardown closes the change log.
+	defer restAuth.Logins.WriteOpenCounts(context.Background()) //nolint:contextcheck // the daemon ctx is cancelled by then
 	configAdminSvc := rw.configAdmin
 	userAdminSvc := rw.userAdmin
 	// Self-service password change needs the concrete SQLite store
@@ -740,7 +747,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// every Swap (hot-reload) so birth sync + command subscriber
 	// follow the new broker without manual re-attachment.
 	mqttSup.SetSubscriberBuilder(makeMQTTSubscriberBuilder(ctx, reg, valueWriter, schedulesDomain, mqttCollector, alarmMQTTSink, addonUpdater,
-		adapter.NewMqttParameterLabelAdapter(parameterLabels), logger))
+		adapter.NewMqttParameterLabelAdapter(parameterLabels), auditRec, logger))
 	if err := mqttSup.AttachSubscribers(ctx); err != nil {
 		logger.Warn("mqtt.subscribers.attach", slog.String("err", err.Error()))
 	}
@@ -777,11 +784,11 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 		northBridges.Register(newMatterService(matterStop))
 	}
 	availClosers = append(availClosers, matterAvailClosers...)
-	centralLinksDomain := adapter.NewCentralLinksDomain(reg, valueWriter)
+	centralLinksDomain := adapter.NewCentralLinksDomain(reg, valueWriter).SetAuditRecorder(auditRec)
 	definitionExportDomain := adapter.NewDefinitionExportDomain(reg)
-	deviceAdminDomain := adapter.NewDeviceAdminDomain(reg, valueWriter)
+	deviceAdminDomain := adapter.NewDeviceAdminDomain(reg, valueWriter).SetAuditRecorder(auditRec)
 	ccuMaintenanceDomain := adapter.NewCCUMaintenanceDomain(reg)
-	groupsDomain := adapter.NewGroupsDomain(reg)
+	groupsDomain := adapter.NewGroupsDomain(reg).SetAuditRecorder(auditRec)
 	dpWriterAdapter := adapter.NewDataPointWriterAdapter(reg, valueWriter)
 	customDPDispatcher := adapter.NewCustomDPDispatcher(reg).SetAuditRecorder(auditRec)
 	roomFunctionAdmin := adapter.NewRoomFunctionAdminDomain(reg)
@@ -942,7 +949,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 		paramsetApplyDomain:    paramsetApplyDomain,
 		configRepairDomain:     configRepairDomain,
 		rssiMatrixDomain:       rssiMatrixDomain,
-		parameterDeterminer:    adapter.NewParameterDeterminerAdapter(reg, valueWriter),
+		parameterDeterminer:    adapter.NewParameterDeterminerAdapter(reg, valueWriter).SetAuditRecorder(auditRec),
 		hubAdapter:             hubAdapter,
 		ifaceAdapter:           ifaceAdapter,
 		incidents:              incidentsReader,

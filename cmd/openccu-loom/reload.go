@@ -189,7 +189,7 @@ func hotReloadHandler(logger *slog.Logger, deps *reloadDeps) config.ReloadHandle
 				if !refused {
 					applied++
 					logger.Info("daemon.reload.mqtt_swapped",
-						slog.String("broker", redactBrokerURL(swapCfg.North.MQTT.BrokerURL)),
+						slog.String("broker", config.RedactBrokerURL(swapCfg.North.MQTT.BrokerURL)),
 						slog.Bool("enabled", swapCfg.North.MQTT.Enabled))
 				}
 
