@@ -54,7 +54,7 @@ A CCU does not use a single radio for everything. An **interface** is one radio 
 |-----------|----------------|-----------|
 | `HmIP-RF` | Homematic IP radio devices (this also hosts HmIP-Wired devices). | XML-RPC |
 | `BidCos-RF` | Classic Homematic (BidCos) radio devices. | XML-RPC |
-| `BidCos-Wired` | Wired classic Homematic devices. | XML-RPC |
+| `BidCos-Wired` | Wired classic Homematic devices. New ones are found with a search of the bus, not with a pairing window. | XML-RPC |
 | `VirtualDevices` | Virtual devices and groups (e.g. heating groups). | XML-RPC |
 | `CUxD` | Devices exposed through the CUxD add-on. | BIN-RPC |
 
