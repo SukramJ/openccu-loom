@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: 22f59e9e6
-HEAD: 22f59e9e6
+Generated: bbf32fd3a
+HEAD: bbf32fd3a
 
 ## Overview
 
 | Metric | Count |
 |---|---|
 | Total Exported | 6227 |
-| Reachable | 4221 |
-| Whitelisted | 1952 |
+| Reachable | 4222 |
+| Whitelisted | 1951 |
 | **Unreachable** | **54** |
 
 ## What these numbers cannot see
