@@ -22,7 +22,8 @@ import (
 type WarningsPort interface {
 	ForUser(ctx context.Context, username string) ([]warnings.Warning, error)
 	SilenceWarning(ctx context.Context, username, warningID string, days int) error
-	UnsilenceWarning(ctx context.Context, username, warningID string) error
+	// UnsilenceWarning reports whether there was a silence to remove.
+	UnsilenceWarning(ctx context.Context, username, warningID string) (removed bool, err error)
 }
 
 // ListWarnings serves GET /warnings: the active operator warnings,
@@ -104,11 +105,15 @@ func UnsilenceWarning(svc WarningsPort, rec audit.Recorder) http.HandlerFunc {
 				problem.New(problem.TypeServiceUnready, r, "Warnings unavailable", "no warnings service wired"))
 			return
 		}
-		if err := svc.UnsilenceWarning(r.Context(), username, chi.URLParam(r, "id")); err != nil {
+		removed, err := svc.UnsilenceWarning(r.Context(), username, chi.URLParam(r, "id"))
+		if err != nil {
 			problem.WriteFromError(w, r, err)
 			return
 		}
-		recordWarningSilence(r, rec, username, "id="+chi.URLParam(r, "id")+" lifted")
+		// Without a silence nothing changed, and the id is any text the caller sent.
+		if removed {
+			recordWarningSilence(r, rec, username, "id="+chi.URLParam(r, "id")+" lifted")
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

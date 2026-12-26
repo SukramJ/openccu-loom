@@ -49,9 +49,10 @@ func (m *memSilences) Set(_ context.Context, user, id string, until, _ time.Time
 	return nil
 }
 
-func (m *memSilences) Delete(_ context.Context, user, id string) error {
+func (m *memSilences) Delete(_ context.Context, user, id string) (bool, error) {
+	_, had := m.rows[user][id]
 	delete(m.rows[user], id)
-	return nil
+	return had, nil
 }
 
 func (m *memSilences) DeleteExpired(_ context.Context, now time.Time) error {

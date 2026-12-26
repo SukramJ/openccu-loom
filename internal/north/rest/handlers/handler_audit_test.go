@@ -18,7 +18,10 @@ import (
 
 type auditWarnings struct{ silenceOK }
 
-func (auditWarnings) UnsilenceWarning(context.Context, string, string) error { return nil }
+// UnsilenceWarning knows the silence of w1 and no other.
+func (auditWarnings) UnsilenceWarning(_ context.Context, _, id string) (bool, error) {
+	return id == "w1", nil
+}
 
 // TestHandlerWritesAreRecorded covers the changes whose only place is their
 // handler: one entry each, by the account that asked.
@@ -97,6 +100,24 @@ func TestTakingOverNoSessionIsNotRecorded(t *testing.T) {
 	buf := audit.NewBuffer(4)
 	ForceCloseEditSession(NewEditSessions(), buf)(httptest.NewRecorder(),
 		httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"key":"nobody"}`)))
+	if rows := buf.List(4); len(rows) != 0 {
+		t.Errorf("recorded: %+v", rows)
+	}
+}
+
+// TestLiftingNoSilenceIsNotRecorded lifts a silence that was never set: the id
+// is whatever the caller sent, and nothing changed.
+func TestLiftingNoSilenceIsNotRecorded(t *testing.T) {
+	t.Parallel()
+	buf := audit.NewBuffer(4)
+	req := httptest.NewRequest(http.MethodDelete, "/", http.NoBody)
+	req = req.WithContext(auth.ContextWithIdentity(req.Context(), auth.Identity{Subject: "anna", Role: auth.RoleViewer}))
+	req = req.WithContext(chiContext(req, map[string]string{"id": "any text"}))
+	w := httptest.NewRecorder()
+	UnsilenceWarning(auditWarnings{}, buf)(w, req)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+	}
 	if rows := buf.List(4); len(rows) != 0 {
 		t.Errorf("recorded: %+v", rows)
 	}
