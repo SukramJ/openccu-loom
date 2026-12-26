@@ -68,6 +68,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   affected.
 - REST API 21.17.0: the descriptions name the behaviour above, no schema
   changes.
+- REST API 21.18.0: `POST …/paramsets/{key}/determine` and the WebSocket
+  command `paramset.determine` need the operator role; no schema changes.
 - **Client pairing: tighter limits.** An address has at most three requests
   pending at a time, besides the five in all. The hourly budget and the
   pending limit count an IPv6 /64 as one address. A client has to reveal its
