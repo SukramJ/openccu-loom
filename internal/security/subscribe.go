@@ -421,7 +421,7 @@ func (s *Service) onAlarmPanelChanged(e hmevent.AlarmPanelChangedEvent) {
 	s.mu.Lock()
 	z, known := s.agg.zones[e.ZoneID]
 	s.mu.Unlock()
-	if known && z.Slug != "" && z.Name == e.Name {
+	if known && z.Slug != "" && z.Name == e.Name && z.State != "" {
 		return
 	}
 	// Read the slug from the store rather than deriving it: the slug is
@@ -530,6 +530,39 @@ func (s *Service) takeOverIncident(e hmevent.AlarmTriggeredEvent, resumed bool) 
 	defer s.mu.Unlock()
 	s.agg.foldTrigger(&e, nowMS(e.Timestamp()))
 	s.agg.settleSince(hmenum.SecurityClassPanic)
+}
+
+// AlarmConfigChanged brings the domain up to date after a change of the
+// alarm configuration. The repair of a zone the engine had to leave out
+// resumes its incidents as a restart does, and they are taken over the same
+// way: entered into the state, reported to nobody. One the repair opened
+// itself, and every hidden one, came in on its bus.
+//
+// The caller must not hold the lock of the alarm engine.
+func (s *Service) AlarmConfigChanged(ctx context.Context) error {
+	if s.openIncidents != nil {
+		s.openIncidents(s.takeOverResumed)
+	}
+	return s.RebuildIndex(ctx)
+}
+
+// takeOverResumed enters an incident the engine resumed after this domain
+// began to listen.
+func (s *Service) takeOverResumed(e hmevent.AlarmTriggeredEvent, resumed bool) {
+	if e.Covert || !resumed {
+		return
+	}
+	s.mu.Lock()
+	if s.agg.runs(e.ZoneID, e.IncidentID, engine.AlwaysOnCause(e.Cause)) {
+		s.mu.Unlock()
+		return
+	}
+	panicBefore := s.agg.classState(hmenum.SecurityClassPanic)
+	z, _, _ := s.agg.foldTrigger(&e, nowMS(e.Timestamp()))
+	panicChange := s.agg.panicChange(panicBefore)
+	s.mu.Unlock()
+	s.publishClass(panicChange)
+	s.publishZone(z)
 }
 
 // publishClass announces a class change, if there is one.

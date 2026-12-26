@@ -209,6 +209,7 @@ func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 	s.svc = wireSecurityService(cfg, reg, db, s.alarmSvc, nil, cats, discardTestLogger())
 	_, teardown := wireSystemStatusSubscribers(reg, s.hub, si.mqttWiring, si.mqttSup, s.alarmSvc, nil, s.svc, "en", "", discardTestLogger())
 	t.Cleanup(teardown)
+	wireSecurityIndexRefreshHook(s.alarmSvc, s.svc, discardTestLogger())
 	for _, bus := range []*events.Bus{s.alarmSvc.Bus(), s.alarmSvc.CovertBus()} {
 		t.Cleanup(bus.Subscribe(func(hmevent.AlarmTriggeredEvent) { s.triggers.Add(1) }))
 	}

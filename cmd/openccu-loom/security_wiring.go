@@ -159,8 +159,8 @@ func wireSecurityIndexRefresh(m *wiring.Manifest, alarmSvc *alarm.Service, secur
 // the handover and nothing else.
 func wireSecurityIndexRefreshHook(alarmSvc *alarm.Service, securitySvc *security.Service, logger *slog.Logger) {
 	alarmSvc.SetConfigChangedHook(func(ctx context.Context) {
-		if err := securitySvc.RebuildIndex(ctx); err != nil {
-			logger.Error("security: rebuild index after alarm config change",
+		if err := securitySvc.AlarmConfigChanged(ctx); err != nil {
+			logger.Error("security: update after alarm config change",
 				slog.String("err", err.Error()))
 		}
 	})
