@@ -53,14 +53,16 @@ Two clarifications, because both have been got wrong before:
 
 | Directory | Contents |
 |---|---|
-| [`audits/`](./audits/) | Subsystem deep-audit findings and the architecture analyses that back ADRs 0029–0039. |
+| [`audits/`](./audits/) | The godevccu capability matrix ([`godevccu-capability.md`](./audits/godevccu-capability.md)) and the inventory of aiohomematic's components, whose decision is open. |
 | [`concepts/`](./concepts/) | Feature design records — alarm, Security & Safety, Matter UI, the SPA tile/widget concepts under `concepts/ui/`. |
 | [`contributor/`](./contributor/) | Procedures a contributor runs: debugging setup, Matter smoke and chip-tool briefs, the SPA-E2E-against-godevccu harness, where the files come from ([`provenance.md`](./contributor/provenance.md)) — plus the long-form reasoning behind the compressed rules in `CLAUDE.md` ([`engineering-rules.md`](./contributor/engineering-rules.md), [`subagent-delegation.md`](./contributor/subagent-delegation.md)). |
 | [`parity/`](./parity/) | The divergence catalogue `by_design.md`, the cross-stack snapshot schemas, the reachability baselines, and — under `parity/matter/` — the matter.js schema pin plus the scenario corpus. The wire-fixture generators moved to [go-fabric](https://github.com/thingfabric/go-fabric/tree/main/notes/parity/matter) with the Matter stack. |
-| [`plans/`](./plans/) | [`roadmap.md`](./plans/roadmap.md) — the canonical forward-looking plan — plus per-item implementation plans. |
+| [`plans/`](./plans/) | [`roadmap.md`](./plans/roadmap.md) — the canonical forward-looking plan — plus the implementation plans of its open items. |
 | [`reference/`](./reference/) | Durable lookup material that is not a plan and not a concept: the CCU jpages wire contract, the CONTROL inventory, researched alarm assumptions. |
 | [`testplans/`](./testplans/) | The E2E test plan, the historical test-migration record, and live-verification plans against real systems. |
 | [`doc-backlog.md`](./doc-backlog.md) | Gaps in the *published* documentation. |
+
+Finished working papers are not kept.
 
 Several files here are consumed by tooling, not only by readers —
 `parity/matter/matter-schema-snapshot.json` is the pinned copy of the
