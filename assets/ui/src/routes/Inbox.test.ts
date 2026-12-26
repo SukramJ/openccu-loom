@@ -126,7 +126,7 @@ vi.mock("$lib/stores/installMode.svelte", () => ({
   installModeStore: {
     active: false,
     remainingSeconds: null,
-    interfaces: [],
+    choices: [],
     busy: false,
     banner: null,
     refresh: vi.fn(),
@@ -143,16 +143,14 @@ vi.mock("$lib/stores/installMode.svelte", () => ({
 import Inbox from "./Inbox.svelte";
 // installModeStore is mocked above as a plain object; importing it here
 // (module cache dedup gives the same reference the component sees) lets
-// individual tests populate .interfaces before render so selectedInterface
+// individual tests populate .choices before render so selectedInterface
 // defaults to a chosen interface via the component's own $effect. The real
-// store type exposes `interfaces` as a read-only getter, so writes go
+// store type exposes `choices` as a read-only getter, so writes go
 // through this cast — the mock backing it is a plain writable object.
-import { installModeStore } from "$lib/stores/installMode.svelte";
-import type { InstallModeInterfaceEntry } from "$lib/api/types";
+import { installModeStore, type PairingChoice } from "$lib/stores/installMode.svelte";
 
-function setStoreInterfaces(list: InstallModeInterfaceEntry[]) {
-  (installModeStore as unknown as { interfaces: InstallModeInterfaceEntry[] }).interfaces =
-    list;
+function setStoreChoices(list: PairingChoice[]) {
+  (installModeStore as unknown as { choices: PairingChoice[] }).choices = list;
 }
 
 // `active` drives the 3 s pairing poll; the real store exposes it as a
@@ -188,7 +186,7 @@ beforeEach(() => {
   mockCreateFunction.mockResolvedValue(undefined);
   // Reset the plain-object store mock's mutable state: individual tests in
   // the "wired bus search" block below populate .interfaces before render.
-  setStoreInterfaces([]);
+  setStoreChoices([]);
   setStoreActive(false);
 });
 
@@ -492,8 +490,8 @@ describe("Inbox — replace workflow", () => {
 
 describe("Inbox — add device", () => {
   it("offers the add-device button and no pairing form of its own", async () => {
-    setStoreInterfaces([
-      { interface: "HmIP-RF", active: false, seconds: 0, observed: true, central: "" },
+    setStoreChoices([
+      { interface: "HmIP-RF", pairing: "window", active: false, seconds: 0, central: "" },
     ]);
     render(Inbox);
     await waitFor(() => expect(screen.getByText("inbox.accept")).toBeInTheDocument());

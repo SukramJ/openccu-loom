@@ -118,7 +118,7 @@ beforeEach(() => {
   deviceStoreMock.items = [device("OLD0000001", "Lamp")];
   deviceStoreMock.lastLoaded = new Date();
   installModeStoreMock.active = false;
-  installModeStoreMock.interfaces = [];
+  installModeStoreMock.choices = [];
 });
 
 afterEach(() => cleanup());

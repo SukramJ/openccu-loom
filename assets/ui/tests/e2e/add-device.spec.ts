@@ -56,8 +56,22 @@ async function mockInstallMode(page: Page, entries: InterfaceEntry[]): Promise<u
       posts.push(req.postDataJSON());
       return route.fulfill({ status: 204 });
     }
-    return route.fulfill({ json: entries });
+    return route.fulfill({ json: entries.filter((e) => e.interface !== 'BidCos-Wired') });
   });
+  // How a device joins an interface is read from the interfaces, not from
+  // the install-mode list, which has only those with a pairing window.
+  await page.route('**/api/v1/interfaces', (route) =>
+    route.fulfill({
+      json: entries.map((e) => ({
+        id: `${e.central ?? 'ccu1'}-${e.interface}`,
+        name: `${e.central ?? 'ccu1'}-${e.interface}`,
+        connected: true,
+        interface: e.interface,
+        central_id: e.central,
+        pairing: e.interface === 'BidCos-Wired' ? 'search' : 'window',
+      })),
+    }),
+  );
   return posts;
 }
 

@@ -5,7 +5,8 @@
 // runes so a test can change them after render and watch the component
 // follow — a plain-object mock is read once and never re-renders.
 import { vi } from "vitest";
-import type { DeviceSummary, InstallModeInterfaceEntry } from "$lib/api/types";
+import type { DeviceSummary } from "$lib/api/types";
+import type { PairingChoice } from "$lib/stores/installMode.svelte";
 
 let items = $state<DeviceSummary[]>([]);
 let lastLoaded = $state<Date | null>(new Date());
@@ -31,7 +32,7 @@ export const deviceStoreMock = {
 };
 
 let active = $state(false);
-let interfaces = $state<InstallModeInterfaceEntry[]>([]);
+let choices = $state<PairingChoice[]>([]);
 
 export const installModeStoreMock = {
   get active() {
@@ -40,11 +41,11 @@ export const installModeStoreMock = {
   set active(v: boolean) {
     active = v;
   },
-  get interfaces() {
-    return interfaces;
+  get choices() {
+    return choices;
   },
-  set interfaces(v: InstallModeInterfaceEntry[]) {
-    interfaces = v;
+  set choices(v: PairingChoice[]) {
+    choices = v;
   },
   remainingSeconds: null,
   busy: false,
