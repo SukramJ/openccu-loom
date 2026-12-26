@@ -135,12 +135,12 @@ the matter.js `path:function` they mirror.
   binary is the parity schema snapshot — the matter.js element model extracted
   from HEAD. Since the Matter wire stack moved out in 0.74.0 it is embedded by
   the [go-fabric](https://github.com/thingfabric/go-fabric) module rather than by
-  this repository: `parity/schema.json` (3,893,121 bytes at v0.47.0), embedded by the
+  this repository: `parity/schema.json` (3,893,121 bytes at v0.48.0), embedded by the
   `//go:embed` in go-fabric's `parity/parity.go` and reaching every binary
   built here through the module dependency in `go.mod`.
   The master copy it is kept in sync with stays in this repository, at
   `notes/parity/matter/matter-schema-snapshot.json`, because the licence pin
-  travels with it; the two are byte-identical (verified 2026-12-24).
+  travels with it; the two are byte-identical (verified 2026-12-26).
 
 ### home-assistant-matter-bridge — Apache-2.0
 
