@@ -4,13 +4,16 @@
 package engine_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
 const brokenZoneConfig = `{"modes":`
@@ -190,6 +193,121 @@ func TestRemovingAnUnreadableZoneRemovesItsState(t *testing.T) {
 		}
 		if inc, ok := h.openIncident("eg"); ok {
 			t.Errorf("incident left open: %+v", inc)
+		}
+	})
+}
+
+// TestADuressCodeInAnUnreadableZoneIsReported enters codes in a zone the
+// engine had to leave out. The disarm fails and the silence works whatever
+// the code is, so nothing on site tells the duress code from another one; the
+// hidden report goes out only for that one.
+func TestADuressCodeInAnUnreadableZoneIsReported(t *testing.T) {
+	verbs := map[string]func(h *harness, code string) error{
+		engine.CodeVerbDisarm: func(h *harness, code string) error {
+			return h.eng.DisarmByOperator(h.ctx, "eg", "", "mqtt", code, false)
+		},
+		engine.CodeVerbSilence: func(h *harness, code string) error {
+			return h.eng.SilenceWithCode(h.ctx, "eg", "", "mqtt", code)
+		},
+		"key": func(h *harness, code string) error {
+			return h.eng.DisarmByKey(h.ctx, "eg", "anna", "keypad", code == "9999")
+		},
+	}
+	for name, run := range verbs {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t)
+				h.seedStandardZone()
+				h.start()
+				h.armFull()
+				h.eng.HandleSensorEvent(h.ctx, "window", true)
+				inc, ok := h.openIncident("eg")
+				if !ok {
+					t.Fatal("no incident")
+				}
+				h.storeZoneConfig(brokenZoneConfig)
+				codes := newFakeCodeValidator(map[string]codeResult{"9999": {identity: "anna", duress: true}, "1234": {identity: "bob"}})
+				h.validator = codes
+				h.restart(time.Second)
+
+				answer := func(code string) (shown []engine.JournalEntry, err error) {
+					before := len(h.journal.all())
+					err = run(h, code)
+					for _, e := range h.journal.all()[before:] {
+						if !e.Hidden {
+							shown = append(shown, e)
+						}
+					}
+					return shown, err
+				}
+				reported := func() (events []hmevent.AlarmDuressEvent) {
+					h.sink.mu.Lock()
+					defer h.sink.mu.Unlock()
+					for _, ev := range h.sink.events {
+						if e, ok := ev.(hmevent.AlarmDuressEvent); ok {
+							events = append(events, e)
+						}
+					}
+					return events
+				}
+
+				plain, plainErr := answer("1234")
+				if got := reported(); len(got) != 0 {
+					t.Fatalf("an ordinary code was reported: %+v", got)
+				}
+				forced, forcedErr := answer("9999")
+				if !errors.Is(forcedErr, plainErr) || !slices.EqualFunc(plain, forced, func(a, b engine.JournalEntry) bool {
+					return a.Event == b.Event && a.Actor == b.Actor && a.Source == b.Source && a.IncidentID == b.IncidentID
+				}) {
+					t.Errorf("the duress code answers %v with %+v, an ordinary one %v with %+v", forcedErr, forced, plainErr, plain)
+				}
+				verb := name
+				if name == "key" {
+					verb = engine.CodeVerbDisarm
+				}
+				got := reported()
+				if len(got) != 1 || got[0].ZoneID != "eg" || got[0].ZoneName != "Erdgeschoss" ||
+					got[0].Verb != verb || got[0].By != "anna" || got[0].IncidentID != inc.ID {
+					t.Errorf("reported %+v, want the duress code once, for incident %d", got, inc.ID)
+				}
+				hidden := 0
+				for _, e := range h.journal.all() {
+					if e.Event == "duress" && e.Hidden && e.ZoneID == "eg" {
+						hidden++
+					}
+				}
+				if hidden != 1 {
+					t.Errorf("%d hidden journal entries, want 1", hidden)
+				}
+				if n := codes.callCount(); n != 0 {
+					t.Errorf("the lockout of the codes was charged %d times by a verb no code decides", n)
+				}
+			})
+		})
+	}
+}
+
+// TestACodeForAZoneRepairedMeanwhileIsCheckedForReal repairs the zone while a
+// code for it is being looked at for duress only. The silence must not take
+// that for an answer, nor call the zone unknown.
+func TestACodeForAZoneRepairedMeanwhileIsCheckedForReal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedStandardZone()
+		h.storeZoneConfig(brokenZoneConfig)
+		v := &duressBlockingValidator{entered: make(chan struct{}), release: make(chan struct{})}
+		h.startWithValidator(v)
+		done := make(chan error, 1)
+		go func() { done <- h.eng.SilenceWithCode(h.ctx, "eg", "", "mqtt", "1234") }()
+		<-v.entered
+		h.seedZone("eg", "Erdgeschoss", defaultZoneConfig())
+		h.reload()
+		close(v.release)
+		if err := <-done; err != nil {
+			t.Errorf("silence: %v", err)
+		}
+		if n := v.validateCount(); n != 1 {
+			t.Errorf("the code was validated %d times, want once", n)
 		}
 	})
 }

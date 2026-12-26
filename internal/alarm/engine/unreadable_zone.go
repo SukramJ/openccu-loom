@@ -12,6 +12,7 @@ import (
 
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
 // UnreadableZone is a stored zone whose configuration cannot be read.
@@ -130,6 +131,56 @@ func (e *Engine) silenceLeftOut(ctx context.Context, zoneID, by, source string) 
 	if _, err := e.journal.Append(ctx, entry); err != nil {
 		e.log.Error("alarm journal append failed", "error", err)
 	}
+}
+
+// probeLeftOut looks at a code that came with a disarm or silence of a zone
+// the engine had to leave out, for one reason: duress. The code decides
+// nothing there, so the look-up is the one of a disarm in a disarmed zone: a
+// wrong code costs nothing, and the answer to the caller stays the same.
+//
+// repaired tells that the zone came back while the code was looked at. Then
+// nothing was reported, and the verb has to start over with it. The caller
+// must not hold the lock; see [Engine.resolveCode].
+func (e *Engine) probeLeftOut(ctx context.Context, zoneID, verb, by, source, code string) (repaired bool) {
+	e.mu.Lock()
+	leftOut := e.leftOut(zoneID)
+	e.mu.Unlock()
+	if !leftOut {
+		return false
+	}
+	identity, duress := e.probeDuress(ctx, zoneID, verb, code, source)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, repaired = e.zones[zoneID]; repaired || !duress {
+		return repaired
+	}
+	if by == "" {
+		by = identity
+	}
+	e.duressLeftOut(ctx, zoneID, verb, by, source)
+	return false
+}
+
+// duressLeftOut is fireDuress for a zone the engine had to leave out. Nothing
+// but the hidden report names the owner of the code: an ordinary code is not
+// looked up there, so a name in a shown entry would give the duress away. The
+// caller holds the lock.
+func (e *Engine) duressLeftOut(ctx context.Context, zoneID, verb, by, source string) {
+	ev := hmevent.AlarmDuressEvent{
+		ZoneID: zoneID, ZoneName: e.unreadableZones[zoneID].Name,
+		Verb: verb, By: by, Source: source,
+	}
+	open, err := e.incidents.ListOpenByZone(ctx, zoneID)
+	if err != nil {
+		e.log.Error("alarm incidents of an unreadable zone not loaded", "zone", zoneID, "error", err)
+	}
+	for i := range open {
+		if !open[i].Hidden {
+			ev.IncidentID = open[i].ID
+			break
+		}
+	}
+	e.reportDuress(ctx, ev)
 }
 
 // loadLeftOut adds the persisted state of a zone to resumed when the engine

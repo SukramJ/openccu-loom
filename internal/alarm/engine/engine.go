@@ -800,16 +800,23 @@ func (e *Engine) zoneCodeContext(zoneID string) (policy CodePolicy, state hmenum
 // visibility `hidden` an installation without a webhook is told nothing
 // at all.
 func (e *Engine) fireDuress(ctx context.Context, a *zone, verb, by, source string) {
-	incID := a.shownIncidentID()
-	e.journalEntry(ctx, a, JournalEntry{
-		Class: duressJournalClass(verb), Event: "duress",
-		Actor: by, Source: source, IncidentID: incID, Hidden: true,
-	})
-	e.sink.Publish(hmevent.AlarmDuressEvent{
-		Base:   hmevent.NewBaseAt(time.Now()),
+	e.reportDuress(ctx, hmevent.AlarmDuressEvent{
 		ZoneID: a.id, ZoneName: a.name,
-		Verb: verb, By: by, Source: source, IncidentID: incID,
+		Verb: verb, By: by, Source: source, IncidentID: a.shownIncidentID(),
 	})
+}
+
+// reportDuress journals and publishes one duress report. The caller holds
+// the lock.
+func (e *Engine) reportDuress(ctx context.Context, ev hmevent.AlarmDuressEvent) {
+	if _, err := e.journal.Append(ctx, JournalEntry{
+		ZoneID: ev.ZoneID, Class: duressJournalClass(ev.Verb), Event: "duress",
+		Actor: ev.By, Source: ev.Source, IncidentID: ev.IncidentID, Hidden: true,
+	}); err != nil {
+		e.log.Debug("alarm journal append failed", "zone", ev.ZoneID, "event", "duress", "error", err)
+	}
+	ev.Base = hmevent.NewBaseAt(time.Now())
+	e.sink.Publish(ev)
 }
 
 // duressJournalClass buckets a duress entry under the verb it
@@ -879,6 +886,9 @@ func (e *Engine) disarm(ctx context.Context, zoneID, by, source, code string, pe
 	// state is read first and re-read afterwards.
 	_, state, ok := e.zoneCodeContext(zoneID)
 	if !ok {
+		if e.probeLeftOut(ctx, zoneID, CodeVerbDisarm, by, source, code) {
+			return e.disarm(ctx, zoneID, by, source, code, personal)
+		}
 		return ErrUnknownZone
 	}
 	if state == hmenum.AlarmZoneStateDisarmed {
@@ -969,6 +979,9 @@ func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identit
 	defer e.mu.Unlock()
 	a, ok := e.zones[zoneID]
 	if !ok {
+		if duress && e.leftOut(zoneID) {
+			e.duressLeftOut(ctx, zoneID, CodeVerbDisarm, by, source)
+		}
 		return ErrUnknownZone
 	}
 	if identity != "" && by == "" {
@@ -1008,6 +1021,9 @@ func (e *Engine) Silence(ctx context.Context, zoneID, by, source string) error {
 func (e *Engine) SilenceWithCode(ctx context.Context, zoneID, by, source, code string) error {
 	policy, _, ok := e.zoneCodeContext(zoneID)
 	if !ok {
+		if e.probeLeftOut(ctx, zoneID, CodeVerbSilence, by, source, code) {
+			return e.SilenceWithCode(ctx, zoneID, by, source, code)
+		}
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		if !e.leftOut(zoneID) {
