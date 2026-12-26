@@ -550,7 +550,8 @@ type NorthMeasurements struct {
 	// protocol (the only target today).
 	Kind string `yaml:"kind,omitempty" json:"kind,omitempty" cfg:"expert"`
 
-	// Endpoint is the base URL of the target (e.g. http://influx:8086).
+	// Endpoint is the base URL of the target (e.g. http://influx:8086). A
+	// login in it is not sent: the write token takes the Authorization header.
 	Endpoint string `yaml:"endpoint,omitempty" json:"endpoint,omitempty" cfg:"expert"`
 
 	// Org and Bucket are the InfluxDB v2 write target.
@@ -1289,7 +1290,8 @@ type NorthMatterCASE struct {
 // Export is disabled by default (empty OTLPEndpoint).
 type TracingConfig struct {
 	// OTLPEndpoint, when non-empty, enables OTLP/HTTP trace export to
-	// <endpoint>/v1/traces. Empty (default) disables export.
+	// <endpoint>/v1/traces. Empty (default) disables export. A user name and
+	// a password in it are sent as Basic authentication.
 	OTLPEndpoint string `yaml:"otlp_endpoint" json:"otlp_endpoint" cfg:"expert"`
 }
 
@@ -3126,8 +3128,10 @@ func urlParseError(field, raw string, err error) error {
 }
 
 const (
-	brokerURLPath  = "north.mqtt.broker_url"
-	webhookURLPath = "north.webhook.url"
+	brokerURLPath       = "north.mqtt.broker_url"
+	webhookURLPath      = "north.webhook.url"
+	measurementsURLPath = "north.measurements.endpoint"
+	tracingURLPath      = "north.rest.tracing.otlp_endpoint"
 
 	urlLoginMask        = "***"
 	redactedUserInfo    = urlLoginMask + "@"
@@ -3137,7 +3141,9 @@ const (
 // LoginURLPaths lists the config fields that hold a URL whose login is
 // withheld. Such a field is no secret as a whole: every answer that shows the
 // configuration shows it as [RedactURL] returns it.
-func LoginURLPaths() []string { return []string{brokerURLPath, webhookURLPath} }
+func LoginURLPaths() []string {
+	return []string{brokerURLPath, webhookURLPath, measurementsURLPath, tracingURLPath}
+}
 
 // RedactBrokerURL is [RedactURL] for the broker URL.
 func RedactBrokerURL(rawURL string) string { return RedactURL(brokerURLPath, rawURL) }
@@ -3204,26 +3210,46 @@ func URLOrigin(rawURL string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// ErrWebhookURLMasked is returned by [NorthWebhook.ValidateForSave] for a URL
-// that carries the mask of a withheld login.
-var ErrWebhookURLMasked = errors.New("config: north.webhook.url: *** stands for the user name and password of the " +
-	"stored URL and cannot be used in another one; enter them again (https://user:password@host/...)")
-
-// ValidateForSave refuses a URL that still carries the mask [RedactURL] puts
-// in place of its login: storing it would replace the login with the mask. A
-// login itself is allowed, the bridge sends it as Basic authentication.
-func (w NorthWebhook) ValidateForSave() error {
-	if URLIsRedacted(w.URL) {
-		return ErrWebhookURLMasked
+// ValidateURLsForSave refuses a section with a URL of [LoginURLPaths] that
+// still carries the mask [RedactURL] puts in place of its login: storing it
+// would replace the login with the mask. It runs on the save and on the
+// import of the section, not on a load. For the broker URL see
+// [NorthMQTT.ValidateForSave] too.
+func (c *Config) ValidateURLsForSave(section string) error {
+	tree, err := configTree(c)
+	if err != nil {
+		return err
 	}
-	u, err := url.Parse(w.URL)
-	if err != nil || u.User == nil {
-		return nil //nolint:nilerr // Config.Validate refuses a URL that does not parse
-	}
-	if password, _ := u.User.Password(); u.User.Username() == urlLoginMask || password == urlLoginMask {
-		return ErrWebhookURLMasked
+	for _, path := range LoginURLPaths() {
+		if !strings.HasPrefix(path, section+".") {
+			continue
+		}
+		rawURL, _ := valueAtPath(tree, path).(string)
+		switch {
+		case path == brokerURLPath:
+			if URLIsRedacted(rawURL) {
+				return ErrMQTTBrokerURLCredentials
+			}
+		case urlCarriesMask(rawURL):
+			return fmt.Errorf("config: %s: *** stands for the user name and password of the stored URL and "+
+				"cannot be used in another one; enter them again (https://user:password@host/...)", path)
+		}
 	}
 	return nil
+}
+
+// urlCarriesMask reports whether rawURL holds the mask of a withheld login,
+// also where only a user name or a password was typed next to it.
+func urlCarriesMask(rawURL string) bool {
+	if URLIsRedacted(rawURL) {
+		return true
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u.User == nil {
+		return false
+	}
+	password, _ := u.User.Password()
+	return u.User.Username() == urlLoginMask || password == urlLoginMask
 }
 
 // ErrMQTTBrokerURLCredentials is returned by [NorthMQTT.ValidateForSave] for

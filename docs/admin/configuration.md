@@ -505,6 +505,12 @@ by `token_env`. An enabled block without an `endpoint` is rejected when
 the configuration is validated; a missing token is logged at start and
 nothing is forwarded.
 
+Do not put a user name or a password in `endpoint`: only the write token is
+sent. A login that is stored there is shown as `***@`, by the rules described
+under [`north.webhook`](#northwebhook), which also hold for
+`north.rest.tracing.otlp_endpoint`. That URL may carry a login; it is sent
+as Basic authentication.
+
 Only genuine live values are forwarded: a value replayed from the cache
 at start, or the zero a data point holds before its first report, is not
 a measurement.

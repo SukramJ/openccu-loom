@@ -928,9 +928,9 @@ func RedactSectionSecrets(sec Section, raw []byte) []byte {
 	}
 	// These URLs stay readable; only a login in them is withheld.
 	for path, rel := range sectionLoginURLs(sec) {
-		if raw, ok := tree[rel].(string); ok {
+		if raw := stringAtPath(tree, rel); raw != "" {
 			if masked := config.RedactURL(path, raw); masked != raw {
-				tree[rel] = masked
+				setPath(tree, rel, masked)
 				redacted = true
 			}
 		}
@@ -946,17 +946,36 @@ func RedactSectionSecrets(sec Section, raw []byte) []byte {
 }
 
 // sectionLoginURLs yields the [config.LoginURLPaths] that are fields of
-// section sec, each with its key inside the section.
-func sectionLoginURLs(sec Section) iter.Seq2[string, string] {
-	return func(yield func(path, rel string) bool) {
+// section sec, each with its path inside the section.
+func sectionLoginURLs(sec Section) iter.Seq2[string, []string] {
+	return func(yield func(path string, rel []string) bool) {
 		for _, path := range config.LoginURLPaths() {
-			if rel, ok := strings.CutPrefix(path, string(sec)+"."); ok && !strings.Contains(rel, ".") {
-				if !yield(path, rel) {
+			if rel, ok := strings.CutPrefix(path, string(sec)+"."); ok {
+				if !yield(path, strings.Split(rel, ".")) {
 					return
 				}
 			}
 		}
 	}
+}
+
+// stringAtPath returns the string at parts inside tree, "" when there is none.
+func stringAtPath(tree map[string]any, parts []string) string {
+	v, _ := lookupPath(tree, parts)
+	s, _ := v.(string)
+	return s
+}
+
+// setPath replaces the value of a leaf that [lookupPath] found at parts.
+func setPath(tree map[string]any, parts []string, value any) {
+	for _, part := range parts[:len(parts)-1] {
+		next, ok := tree[part].(map[string]any)
+		if !ok {
+			return
+		}
+		tree = next
+	}
+	tree[parts[len(parts)-1]] = value
 }
 
 // RestoreRedactedSecrets returns incoming with every cfg:"secret" leaf of
@@ -1000,10 +1019,9 @@ func RestoreRedactedSecrets(sec Section, incoming, stored []byte) []byte {
 		}
 	}
 	for path, rel := range sectionLoginURLs(sec) {
-		masked, _ := tree[rel].(string)
-		raw, _ := storedTree[rel].(string)
+		masked, raw := stringAtPath(tree, rel), stringAtPath(storedTree, rel)
 		if masked != raw && masked == config.RedactURL(path, raw) {
-			tree[rel] = raw
+			setPath(tree, rel, raw)
 			restored = true
 		}
 	}

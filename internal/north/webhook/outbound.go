@@ -15,14 +15,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
-	"net/url"
 	"path"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -687,7 +684,7 @@ func (o *Outbound) deliver(d delivery) {
 func (o *Outbound) post(d delivery) (retry bool, err error) {
 	req, err := http.NewRequestWithContext(o.baseCtx, http.MethodPost, o.cfg.URL, bytes.NewReader(d.body))
 	if err != nil {
-		return false, withoutURL(err)
+		return false, httpx.WithoutURL(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-OpenCCU-Event", d.event)
@@ -697,28 +694,13 @@ func (o *Outbound) post(d delivery) (retry bool, err error) {
 	}
 	resp, err := o.client.Do(req)
 	if err != nil {
-		return true, withoutURL(err)
+		return true, httpx.WithoutURL(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return resp.StatusCode >= 500, fmt.Errorf("endpoint answered %d", resp.StatusCode)
 	}
 	return false, nil
-}
-
-// withoutURL reduces an error of a request to its reason. [url.Error] names
-// the whole URL, whose user name, path and query can be credentials. The
-// reason itself quotes what it could not use, for instance the address of a
-// redirect, so it ends before the first quote.
-func withoutURL(err error) error {
-	if uerr, ok := errors.AsType[*url.Error](err); ok {
-		err = uerr.Err
-	}
-	reason, _, quoted := strings.Cut(err.Error(), `"`)
-	if !quoted {
-		return err
-	}
-	return errors.New(strings.TrimRight(reason, " (:"))
 }
 
 // sleep waits d or until the bridge is stopped; it returns false when the

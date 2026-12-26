@@ -186,7 +186,7 @@ and API tokens, navigation profiles) are not part of this list.
 | `north.measurements.bucket` | `string` |  | expert | yes | InfluxDB v2 bucket the samples are written into. |
 | `north.measurements.disabled_centrals` | `[]string` |  | expert | yes | Central names (one per line) whose data points are not forwarded. Empty forwards every CCU. |
 | `north.measurements.enabled` | `*bool` |  | expert | yes | Send numeric data-point values to an external time-series store. Off by default. The daemon keeps no measurement history itself; charts and long-term storage belong to the store you forward to. |
-| `north.measurements.endpoint` | `string` |  | expert | yes | Base URL of the store, e.g. http://influx:8086. Required while forwarding is enabled. |
+| `north.measurements.endpoint` | `string` |  | expert | yes | Base URL of the store, e.g. http://influx:8086. Required while forwarding is enabled. Do not put a user name or password in it: only the write token is sent. A login that is stored is shown here as \*\*\*@. |
 | `north.measurements.exclude` | `[]string` |  | expert | yes | Parameter-name patterns never to forward. Exclude wins over include. Empty excludes nothing. |
 | `north.measurements.flush_interval` | `time.Duration` | `5s` | expert | yes | How often buffered samples are written to the store. Zero uses the default of 5 s. |
 | `north.measurements.include` | `[]string` |  | expert | yes | Parameter-name patterns to forward (e.g. TEMPERATURE, \*POWER\*). Empty forwards every numeric VALUES parameter. A single data point can be switched on or off on the device's History tab. |
@@ -253,7 +253,7 @@ and API tokens, navigation profiles) are not part of this list.
 | `north.rest.rate_limit.requests_per_second` | `float64` | `10` | expert | yes | Steady-state token-refill rate per identity. 10 is a sensible starting point. |
 | `north.rest.tls_cert_file` | `string` |  | basic | yes | Path to the PEM certificate (chain). Set this together with the key file to serve the API + SPA over HTTPS on the same port; leave both empty for plain HTTP behind a TLS-terminating proxy. An uploaded certificate is written to this path and watched for hot-reload — the upload replaces the file's contents, it does not remove the need to pick a location. |
 | `north.rest.tls_key_file` | `string` |  | basic | yes | Path to the PEM private key that matches the certificate file. Required together with the certificate to enable HTTPS; an uploaded key is written here and hot-reloaded on change. |
-| `north.rest.tracing.otlp_endpoint` | `string` |  | expert | yes | Base URL of an OTLP/HTTP trace collector (e.g. http://jaeger:4318); empty (default) disables span export entirely. |
+| `north.rest.tracing.otlp_endpoint` | `string` |  | expert | yes | Base URL of an OTLP/HTTP trace collector (e.g. http://jaeger:4318); empty (default) disables span export entirely. A user name and password in it (https://user:password@host) are sent as Basic authentication and shown here as \*\*\*@. Enter them again when you change the URL. |
 | `north.rest.ws.replay_capacity` | `int` | `1024` | expert | yes | Ring-buffer depth for the subscribe-with-since WebSocket feature. Default 1024 events. Reduce on memory-constrained hosts; increase if late subscribers miss bursts. |
 
 ## `north.ui` {#north-ui}

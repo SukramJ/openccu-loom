@@ -217,7 +217,7 @@ func (e *InfluxExporter) flush(ctx context.Context) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.writeURL, strings.NewReader(body))
 	if err != nil {
 		e.failures.Add(1)
-		e.logger.Warn("measurements.export.request_err", slog.String("err", err.Error()))
+		e.logger.Warn("measurements.export.request_err", slog.String("err", httpx.WithoutURL(err).Error()))
 		return
 	}
 	req.Header.Set("Authorization", "Token "+e.token)
@@ -227,7 +227,7 @@ func (e *InfluxExporter) flush(ctx context.Context) {
 		e.failures.Add(1)
 		e.requeue(batch)
 		e.logger.Warn("measurements.export.post_err",
-			slog.Int("samples", len(batch)), slog.String("err", err.Error()))
+			slog.Int("samples", len(batch)), slog.String("err", httpx.WithoutURL(err).Error()))
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()

@@ -12,6 +12,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/build"
@@ -243,7 +245,7 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 	// The masked URL of a redacted document can stand for the stored one, so
 	// that document is checked once the stored values are merged into it.
 	if !doc.Redacted {
-		if err := validateImportedWebhook(doc); err != nil {
+		if err := validateImportedURLs(doc); err != nil {
 			return err
 		}
 	}
@@ -305,7 +307,7 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 		for section, value := range doc.Sections {
 			doc.Sections[section] = configstore.RestoreRedactedSecrets(configstore.Section(section), value, storedSections[section])
 		}
-		if err := validateImportedWebhook(doc); err != nil {
+		if err := validateImportedURLs(doc); err != nil {
 			return err
 		}
 	}
@@ -349,19 +351,23 @@ func validateImportedMQTT(doc configExportDoc) error {
 	return nil
 }
 
-// validateImportedWebhook refuses a north.webhook section whose URL still
-// carries the mask of a withheld login, as a save on the settings page does.
-func validateImportedWebhook(doc configExportDoc) error {
-	raw, ok := doc.Sections[string(configstore.SectionWebhook)]
-	if !ok || len(raw) == 0 {
-		return nil
-	}
-	var w config.NorthWebhook
-	if err := json.Unmarshal(raw, &w); err != nil {
-		return fmt.Errorf("config import: section %s: %w", configstore.SectionWebhook, err)
-	}
-	if err := w.ValidateForSave(); err != nil {
-		return fmt.Errorf("config import: %w", err)
+// validateImportedURLs refuses a document with a URL that still carries the
+// mask of a withheld login, as a save on the settings page does.
+func validateImportedURLs(doc configExportDoc) error {
+	for section, raw := range doc.Sections {
+		sec := configstore.Section(section)
+		if len(raw) == 0 || !slices.ContainsFunc(config.LoginURLPaths(), func(path string) bool {
+			return strings.HasPrefix(path, section+".")
+		}) {
+			continue
+		}
+		var cfg config.Config
+		if err := configstore.ApplySectionToConfig(sec, raw, &cfg); err != nil {
+			return fmt.Errorf("config import: section %s: %w", section, err)
+		}
+		if err := cfg.ValidateURLsForSave(section); err != nil {
+			return fmt.Errorf("config import: %w", err)
+		}
 	}
 	return nil
 }

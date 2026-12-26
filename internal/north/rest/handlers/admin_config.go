@@ -362,7 +362,7 @@ func maskPath(v any, prefix string, set map[string]struct{}) {
 // browser — unlike the snapshot endpoint, which already masks. The SPA round-
 // trips the sentinel and [restoreMaskedSecrets] swaps it back on save, so a
 // masked load still persists correctly. Returns the input unchanged for a
-// section with no secret fields or a non-object payload.
+// section with no field to mask or a non-object payload.
 func maskSectionSecrets(section configstore.Section, valueJSON []byte) []byte {
 	var m map[string]any
 	if err := json.Unmarshal(valueJSON, &m); err != nil {
@@ -375,14 +375,16 @@ func maskSectionSecrets(section configstore.Section, valueJSON []byte) []byte {
 			rel[r] = struct{}{}
 		}
 	}
-	if len(rel) == 0 {
-		return valueJSON
-	}
+	masks := len(rel) > 0
 	maskPath(m, "", rel)
 	for _, path := range config.LoginURLPaths() {
 		if r, ok := strings.CutPrefix(path, prefix); ok {
 			maskURLLogin(m, path, r)
+			masks = true
 		}
+	}
+	if !masks {
+		return valueJSON
 	}
 	out, err := json.Marshal(m)
 	if err != nil {
@@ -845,17 +847,13 @@ func PutConfigSection(svc ConfigAdminService, rec audit.Recorder, applier Sectio
 // carries the mask of a withheld login is refused with the bridge off too,
 // since storing it would replace the login with the mask.
 func validateURLForSave(section configstore.Section, candidate *config.Config) error {
-	switch section {
-	case configstore.SectionMQTT:
-		if config.URLIsRedacted(candidate.North.MQTT.BrokerURL) {
-			return config.ErrMQTTBrokerURLCredentials
-		}
-		return candidate.North.MQTT.ValidateForSave()
-	case configstore.SectionWebhook:
-		return candidate.North.Webhook.ValidateForSave()
-	default:
-		return nil
+	if err := candidate.ValidateURLsForSave(string(section)); err != nil {
+		return err
 	}
+	if section == configstore.SectionMQTT {
+		return candidate.North.MQTT.ValidateForSave()
+	}
+	return nil
 }
 
 // errEffectiveConfigEmpty stands in when the config service answers

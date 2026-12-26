@@ -1714,7 +1714,7 @@ const EN: Catalog = {
   "config.help.north.measurements.kind":
     "Kind of store to forward to. Empty or \"influxdb\" selects the InfluxDB v2 line protocol, the only target today.",
   "config.help.north.measurements.endpoint":
-    "Base URL of the store, e.g. http://influx:8086. Required while forwarding is enabled.",
+    "Base URL of the store, e.g. http://influx:8086. Required while forwarding is enabled. Do not put a user name or password in it: only the write token is sent. A login that is stored is shown here as ***@.",
   "config.help.north.measurements.org": "InfluxDB v2 organisation that owns the bucket.",
   "config.help.north.measurements.bucket": "InfluxDB v2 bucket the samples are written into.",
   "config.help.north.measurements.token_env":
@@ -1945,7 +1945,7 @@ const EN: Catalog = {
   "config.help.north.rest.csrf_secure":
     "Set the Secure flag on the CSRF cookie; enable when the daemon is behind an HTTPS / TLS terminator.",
   "config.help.north.rest.tracing.otlp_endpoint":
-    "Base URL of an OTLP/HTTP trace collector (e.g. http://jaeger:4318); empty (default) disables span export entirely.",
+    "Base URL of an OTLP/HTTP trace collector (e.g. http://jaeger:4318); empty (default) disables span export entirely. A user name and password in it (https://user:password@host) are sent as Basic authentication and shown here as ***@. Enter them again when you change the URL.",
   "config.help.addon_update.check_interval":
     "How often the daemon checks GitHub for a new add-on release in the background, plus a random jitter of up to 1 hour so a fleet doesn't poll all at once. Zero falls back to the default of 24 h; use the enabled toggle to turn background checking off.",
   "config.help.addon_update.enabled":
@@ -6144,7 +6144,7 @@ const DE: Catalog = {
   "config.help.north.measurements.kind":
     "Art des Speichers, an den weitergeleitet wird. Leer oder \"influxdb\" wählt das InfluxDB-v2-Line-Protokoll, das derzeit einzige Ziel.",
   "config.help.north.measurements.endpoint":
-    "Basis-URL des Speichers, z. B. http://influx:8086. Erforderlich, solange die Weiterleitung aktiv ist.",
+    "Basis-URL des Speichers, z. B. http://influx:8086. Erforderlich, solange die Weiterleitung aktiv ist. Trage hier keinen Benutzernamen und kein Passwort ein: Gesendet wird nur das Schreib-Token. Gespeicherte Anmeldedaten werden hier als ***@ angezeigt.",
   "config.help.north.measurements.org": "InfluxDB-v2-Organisation, der der Bucket gehört.",
   "config.help.north.measurements.bucket": "InfluxDB-v2-Bucket, in den die Messwerte geschrieben werden.",
   "config.help.north.measurements.token_env":
@@ -6375,7 +6375,7 @@ const DE: Catalog = {
   "config.help.north.rest.csrf_secure":
     "Secure-Flag auf dem CSRF-Cookie setzen; aktivieren, wenn der Daemon hinter einem HTTPS-/TLS-Terminator betrieben wird.",
   "config.help.north.rest.tracing.otlp_endpoint":
-    "Basis-URL eines OTLP/HTTP-Trace-Collectors (z. B. http://jaeger:4318); leer (Standard) = kein Span-Export.",
+    "Basis-URL eines OTLP/HTTP-Trace-Collectors (z. B. http://jaeger:4318); leer (Standard) = kein Span-Export. Benutzername und Passwort darin (https://benutzer:passwort@host) werden als Basic-Authentifizierung gesendet und hier als ***@ angezeigt. Gib sie erneut ein, wenn du die URL änderst.",
   "config.help.addon_update.check_interval":
     "Wie oft der Daemon im Hintergrund bei GitHub nach einem neuen Add-on-Release sucht, plus ein zufälliger Jitter von bis zu 1 Stunde, damit nicht die ganze Flotte gleichzeitig anfragt. 0 nutzt den Standard von 24 h; zum Abschalten der Hintergrundprüfung dient der Aktiviert-Schalter.",
   "config.help.addon_update.enabled":

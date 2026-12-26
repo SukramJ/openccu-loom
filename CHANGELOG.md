@@ -329,14 +329,17 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   answers and `config export` without `--include-secrets` now show `***@`.
   Saving the page unchanged keeps the stored value; another URL with `***@` in
   it is refused.
-- **The webhook URL no longer shows its login, and the log names only its scheme
-  and host.** A user name and password in `north.webhook.url` are still sent as
-  Basic authentication, but the configuration answers and `config export`
-  without `--include-secrets` show `***@`. Saving the page unchanged, or
-  importing the unchanged export, keeps the stored login. To change the URL,
-  enter the login again: any other URL with `***` in place of the login is
-  refused. Administrators still see the path and the query, so a token there
-  stays readable. Log lines written before still hold the full URL.
+- **The webhook, InfluxDB and trace collector URLs no longer show a login, and
+  the log names only their scheme and host.** This applies to
+  `north.webhook.url`, `north.measurements.endpoint` and
+  `north.rest.tracing.otlp_endpoint`. The settings and `config export` without
+  `--include-secrets` show the user name and password as `***@`. Saving the
+  page unchanged, or importing the unchanged export, keeps the stored login. To
+  change the URL, enter the login again: any other URL with `***` in place of
+  the login is refused. What is sent does not change: the webhook and the trace
+  collector get the login, InfluxDB gets only the write token. Administrators
+  still see the path and the query, so a token there stays readable. Log lines
+  written before still hold the full URL.
 - **"Determine" in the device settings needs the operator role.** It can start
   a calibration on the device, and a viewer could do that until now, also with
   `POST /devices/{addr}/channels/{no}/paramsets/{key}/determine` and the

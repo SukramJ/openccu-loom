@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,7 +15,6 @@ import (
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
-	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
@@ -289,13 +289,23 @@ func TestConfigImportRefusesCredentialsInTheBrokerURL(t *testing.T) {
 	}
 }
 
-// TestConfigWebhookURLLoginRoundTrip exports a webhook URL with a login and
-// imports the file again. The export withholds the login, the import of the
-// unchanged file keeps the stored one, and a file that points the mask at
-// another host is refused before --replace deletes anything.
-func TestConfigWebhookURLLoginRoundTrip(t *testing.T) {
-	const section = "north.webhook"
+// TestConfigURLLoginRoundTrip exports URLs with a login and imports the file
+// again. The export withholds the login, the import of the unchanged file
+// keeps the stored one, and a file that points the mask at another host is
+// refused before --replace deletes anything.
+func TestConfigURLLoginRoundTrip(t *testing.T) {
 	const url = "https://anna:h00k-pass@hook.example/in"
+	for section, format := range map[string]string{
+		"north.webhook":      `{"enabled":true,"url":"%s"}`,
+		"north.measurements": `{"endpoint":"%s"}`,
+		"north.rest":         `{"tracing":{"otlp_endpoint":"%s"}}`,
+	} {
+		t.Run(section, func(t *testing.T) { checkURLLoginRoundTrip(t, section, format, url) })
+	}
+}
+
+func checkURLLoginRoundTrip(t *testing.T, section, format, url string) {
+	t.Helper()
 	dir := t.TempDir()
 	cfgFile := makeConfigDB(t, dir)
 	db, err := sqlite.Open(t.Context(), filepath.Join(dir, "openccu-loom.db"))
@@ -305,20 +315,18 @@ func TestConfigWebhookURLLoginRoundTrip(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	store := sqlite.NewConfigSectionStore(db)
 	wireConfigStoreCrypto(store, sqlite.NewCentralsStore(db), dir)
-	if _, err := store.Put(t.Context(), section, []byte(`{"enabled":true,"url":"`+url+`"}`), "test"); err != nil {
+	if _, err := store.Put(t.Context(), section, fmt.Appendf(nil, format, url), "test"); err != nil {
 		t.Fatal(err)
 	}
-	storedURL := func() string {
+	assertStored := func(when string) {
 		t.Helper()
 		row, err := store.Get(t.Context(), section)
 		if err != nil {
-			t.Fatalf("read the stored section: %v", err)
+			t.Fatalf("%s: read the stored section: %v", when, err)
 		}
-		var w config.NorthWebhook
-		if err := json.Unmarshal(row.ValueJSON, &w); err != nil {
-			t.Fatal(err)
+		if !strings.Contains(string(row.ValueJSON), `"`+url+`"`) {
+			t.Errorf("%s: stored section = %s, want %s in it", when, row.ValueJSON, url)
 		}
-		return w.URL
 	}
 	importDoc := func(doc string) error {
 		t.Helper()
@@ -340,19 +348,15 @@ func TestConfigWebhookURLLoginRoundTrip(t *testing.T) {
 	if err := importDoc(doc); err != nil {
 		t.Fatalf("import of the unchanged export: %v", err)
 	}
-	if got := storedURL(); got != url {
-		t.Errorf("url after the import = %q, want %q", got, url)
-	}
+	assertStored("after the import")
 	for name, edited := range map[string]string{
 		"redacted document":     strings.ReplaceAll(doc, "***@hook.example", "***@other.example"),
-		"document with secrets": `{"sections":{"north.webhook":{"url":"https://***@hook.example/in"}}}`,
+		"document with secrets": `{"sections":{"` + section + `":` + fmt.Sprintf(format, "https://***@hook.example/in") + `}}`,
 	} {
 		if err := importDoc(edited); err == nil {
 			t.Errorf("%s: a URL that carries the mask was imported", name)
 		}
-		if got := storedURL(); got != url {
-			t.Errorf("%s: url after the refused import = %q, want %q", name, got, url)
-		}
+		assertStored(name)
 	}
 }
 

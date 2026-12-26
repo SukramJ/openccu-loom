@@ -189,14 +189,14 @@ func (e *OTLPHTTPExporter) flush(batch []*Span) {
 	//nolint:noctx // flush is called from the background goroutine which has no incoming request context; using context.Background is correct here
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		e.logWarn("otlp.request", slog.String("err", err.Error()))
+		e.logWarn("otlp.request", slog.String("err", httpx.WithoutURL(err).Error()))
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := e.cfg.Client.Do(req)
 	if err != nil {
-		e.logWarn("otlp.post", slog.String("err", err.Error()))
+		e.logWarn("otlp.post", slog.String("err", httpx.WithoutURL(err).Error()))
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
