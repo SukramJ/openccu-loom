@@ -200,6 +200,10 @@ var mqttDocTopicPromises = map[string]docTopicPromise{
 		kind: promiseCommand, producers: []string{"MQTTHubInstallModeCommand"},
 		why: "declared as command_topic in install-mode discovery, consumed by a wildcard filter",
 	},
+	"<name>/set/<central>/hub/device_search/<iface>": {
+		kind: promiseCommand, producers: []string{"MQTTHubDeviceSearchCommand"},
+		why: "declared as command_topic in device-search discovery, consumed by a wildcard filter",
+	},
 	"<name>/set/system/addon_update": {
 		kind: promiseCommand, producers: []string{"AddonUpdateCommand"},
 		why: "declared as command_topic in add-on update discovery; consumed by the " +
@@ -792,6 +796,7 @@ var mqttTopicProducers = map[string]topicProducer{
 	"MQTTHubConnectivity":               {shape: "<name>/status/<central>/hub/connectivity/<iface>"},
 	"MQTTHubInstallModeForInterface":    {shape: "<name>/status/<central>/hub/install_mode/<iface>"},
 	"MQTTHubInstallModeCommand":         {shape: "<name>/set/<central>/hub/install_mode/<iface>"},
+	"MQTTHubDeviceSearchCommand":        {shape: "<name>/set/<central>/hub/device_search/<iface>"},
 	"MQTTHubAlarmMessages":              {shape: "<name>/status/<central>/hub/alarm_messages"},
 	"MQTTHubServiceMessages":            {shape: "<name>/status/<central>/hub/service_messages"},
 	"MQTTHubInbox":                      {shape: "<name>/status/<central>/hub/inbox"},

@@ -22,8 +22,8 @@ import (
 // instead of retracting it and writes `offline` to the central's gate. The
 // first hub wiring of the completed generation reconciles: a group the new
 // wiring declared again is settled by the publish itself; of the rest
-//   - connectivity and install-mode entities of an interface the restart
-//     dropped are retracted, the others kept;
+//   - connectivity, install-mode and device-search entities of an interface
+//     the restart dropped are retracted, the others kept;
 //   - programs and system variables the new model lacks are retracted only
 //     once the class is settled — the central does not offer it at all, or a
 //     complete fetch of it succeeded ([hub.Hub.ProgramsObserved]) — because a
@@ -38,6 +38,7 @@ const (
 	hubHoldProgram      = "hub/program/"
 	hubHoldSysvar       = "hub/sysvar/"
 	hubHoldInstallMode  = "hub/installmode/"
+	hubHoldDeviceSearch = "hub/devicesearch/"
 	hubHoldConnectivity = "hub/connectivity/"
 	hubHoldSingleton    = "hub/singleton"
 )
@@ -102,26 +103,21 @@ func hubPlaneItemGroups(u *central.Unit, b *mqtt.Bridge, disco *mqtt.DefaultDisc
 		}
 	}
 	// Connectivity: one binary_sensor per registered interface, keyed by the same
-	// `<central>-<iface>` wire id seedConnectivityDiscovery declares.
-	var ifaces []hmenum.Interface
-	switch {
-	case connectivityInterfaces != nil:
-		ifaces = connectivityInterfaces
-	case u.Clients != nil:
-		for _, entry := range u.Clients.List() {
-			if entry == nil {
-				continue
-			}
-			iface := entry.Interface
-			if iface == "" {
-				iface = BareInterfaceFromWireID(centralName, entry.InterfaceID)
-			}
-			ifaces = append(ifaces, iface)
-		}
+	// `<central>-<iface>` wire id seedConnectivityDiscovery declares. Device
+	// search: one button per interface declareDeviceSearch declares one for.
+	ifaces := connectivityInterfaces
+	if ifaces == nil {
+		ifaces = registeredInterfaces(u)
 	}
 	for _, iface := range ifaces {
 		if iface == "" {
 			continue
+		}
+		if iface.SupportsDeviceSearch() {
+			groups = append(groups, hubItemGroup{
+				group: hubHoldDeviceSearch + string(iface),
+				items: []mqtt.DiscoveryItem{disco.BuildDeviceSearchButtonDiscovery(centralName, string(iface))},
+			})
 		}
 		groups = append(groups, hubItemGroup{
 			group: hubHoldConnectivity + string(iface),
@@ -142,14 +138,36 @@ func hubPlaneItemGroups(u *central.Unit, b *mqtt.Bridge, disco *mqtt.DefaultDisc
 	return groups
 }
 
+// registeredInterfaces returns the bare interfaces the central has a client
+// for.
+func registeredInterfaces(u *central.Unit) []hmenum.Interface {
+	if u == nil || u.Clients == nil {
+		return nil
+	}
+	var out []hmenum.Interface
+	for _, entry := range u.Clients.List() {
+		if entry == nil {
+			continue
+		}
+		iface := entry.Interface
+		if iface == "" {
+			iface = BareInterfaceFromWireID(u.Name(), entry.InterfaceID)
+		}
+		if iface != "" {
+			out = append(out, iface)
+		}
+	}
+	return out
+}
+
 // HoldCentral is [HubMQTTPublisher.RetractCentral] for a restart of the
 // central: its liveness subscription ends as there, but the hub configs are held
 // instead of retracted, the raw topics stay, and the central's gate reads
 // `offline` until the restarted central's wiring seeds it again.
 //
 // dropped names the interfaces the restart removes from the central; their
-// connectivity and install-mode entities are retracted once the restarted
-// model is whole. A central already held keeps its first baseline.
+// connectivity, install-mode and device-search entities are retracted once the
+// restarted model is whole. A central already held keeps its first baseline.
 func (p *HubMQTTPublisher) HoldCentral(u *central.Unit, connectivityInterfaces []hmenum.Interface, dropped map[hmenum.Interface]bool) {
 	if p == nil || u == nil || p.wiring == nil {
 		return
@@ -223,7 +241,8 @@ func (p *HubMQTTPublisher) reconcileHeldHub(ctx context.Context, u *central.Unit
 		switch {
 		case group == hubHoldSingleton:
 			b.DropHeldDiscovery(centralName, group)
-		case strings.HasPrefix(group, hubHoldConnectivity), strings.HasPrefix(group, hubHoldInstallMode):
+		case strings.HasPrefix(group, hubHoldConnectivity), strings.HasPrefix(group, hubHoldInstallMode),
+			strings.HasPrefix(group, hubHoldDeviceSearch):
 			iface := hmenum.Interface(group[strings.LastIndex(group, "/")+1:])
 			if h.dropped[iface] {
 				b.RetractHeldDiscovery(ctx, centralName, group)

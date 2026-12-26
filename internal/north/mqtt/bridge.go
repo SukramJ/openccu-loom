@@ -1430,6 +1430,17 @@ func (b *Bridge) PublishInstallMode(ctx context.Context, centralName, iface stri
 	return b.publishRuntimeStatus(ctx, centralName, topic, seconds, nil)
 }
 
+// RetractInstallMode clears the retained countdown [Bridge.PublishInstallMode]
+// wrote for an interface that no longer has a pairing window. No-op when the
+// raw plane is disabled.
+func (b *Bridge) RetractInstallMode(ctx context.Context, centralName, iface string) error {
+	if !b.cfg.RawEnabled || iface == "" {
+		return nil
+	}
+	return b.evictRuntimeState(ctx, centralName,
+		naming.MQTTHubInstallModeForInterface(b.cfg.Base, b.resolvedCentral(centralName), iface))
+}
+
 // PublishAlarmMessages emits the active alarm-message list to the
 // topic owned by the [hub.AlarmMessages] aggregate.
 func (b *Bridge) PublishAlarmMessages(ctx context.Context, centralName string, agg pload.MQTTAddressable, items any) error {

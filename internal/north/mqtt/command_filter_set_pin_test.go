@@ -78,8 +78,8 @@ type pinnedFilter struct {
 //
 //	3 segments: the add-on update item — literal throughout.
 //	4 segments: the alarm panel — `alarm` and `panel` literals.
-//	5 segments: the sysvar and install-mode items — `hub` literal at index 2
-//	            and a second literal at index 3.
+//	5 segments: the sysvar, install-mode and device-search items — `hub`
+//	            literal at index 2 and a second literal at index 3.
 //	6 segments: the two program items, escaping each other on their last
 //	            literal, and the week-profile item, which escapes them on
 //	            `week_profile` at the position they carry `hub`/`programs`.
@@ -98,6 +98,7 @@ var pinnedCommandFilters = []pinnedFilter{
 	{"<base>/set/alarm/+/panel", 4},
 	{"<base>/set/+/hub/sysvars/+", 5},
 	{"<base>/set/+/hub/install_mode/+", 5},
+	{"<base>/set/+/hub/device_search/+", 5},
 	{"<base>/set/+/hub/programs/+/active", 6},
 	{"<base>/set/+/hub/programs/+/trigger", 6},
 	{"<base>/set/+/+/+/+/week_profile", 6},

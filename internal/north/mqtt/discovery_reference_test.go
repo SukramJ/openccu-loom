@@ -41,6 +41,7 @@ func TestHubDiscoverySkipsWithoutSerial(t *testing.T) {
 		"inbox":               db.BuildInboxDiscovery("ccu-01"),
 		"install_mode_sensor": db.BuildInstallModeSensorDiscovery("ccu-01", "HmIP-RF"),
 		"install_mode_button": db.BuildInstallModeButtonDiscovery("ccu-01", "HmIP-RF"),
+		"device_search":       db.BuildDeviceSearchButtonDiscovery("ccu-01", "BidCos-Wired"),
 		"connectivity":        db.BuildConnectivityDiscovery("ccu-01", "HmIP-RF"),
 		"system_health":       db.BuildSystemHealthDiscovery("ccu-01"),
 		"latency":             db.BuildConnectionLatencyDiscovery("ccu-01"),

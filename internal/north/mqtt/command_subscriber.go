@@ -123,6 +123,19 @@ type InstallModeSink interface {
 		centralName, interfaceID string, seconds int) error
 }
 
+// DeviceSearchSink is the optional domain-facing contract for searching a
+// bus for new devices. The composition root wires it to the device-search
+// runner; when nil, the subscriber drops the button press with a debug
+// breadcrumb.
+//
+// Mirrors the REST `POST /install-mode/search` operation, with one
+// difference: a scan blocks until the bus has answered and a command worker
+// must not wait for that, so the sink starts it and returns. A press during a
+// running scan starts none.
+type DeviceSearchSink interface {
+	StartDeviceSearch(ctx context.Context, centralName, interfaceID string) error
+}
+
 // AlarmSink is the optional domain-facing contract for the daemon-level
 // alarm engine. The composition root wires it over the alarm service's
 // engine (source "mqtt"); when nil the subscriber drops alarm commands
@@ -231,8 +244,8 @@ type CDPInvokePayload struct {
 // from inside the data-point handler, because a filter of their length would
 // overlap that handler's catch-all (see [CommandSubscriber.routes]). The
 // other routes are week profiles, service methods, schedule switches,
-// sysvars, programs (enable and trigger), install mode, alarm commands and
-// add-on updates. All sit under the `set` function (ADR 0083), for example:
+// sysvars, programs (enable and trigger), install mode, device search, alarm
+// commands and add-on updates. All sit under the `set` function (ADR 0083), for example:
 //
 //	<base>/set/<central>/<interface>/<device>/<channel>/<bucket>/<parameter>
 //	<base>/set/<central>/hub/sysvars/<name>
@@ -248,6 +261,7 @@ type CommandSubscriber struct {
 	cmbSink   CombinedDPSink         // may be nil; combined-DP commands are dropped with a debug log when nil
 	schedSink ScheduleSwitchSink     // may be nil; schedule-switch commands are dropped with a debug log when nil
 	imSink    InstallModeSink        // may be nil; install-mode button presses are dropped with a debug log when nil
+	dsSink    DeviceSearchSink       // may be nil; device-search button presses are dropped with a debug log when nil
 	alarmSink AlarmSink              // may be nil; alarm commands are dropped with a debug log when nil
 	addonSink AddonUpdateSink        // may be nil; the add-on update INSTALL command is dropped with a debug log when nil
 	// centrals resolves the escaped `<central>` topic segment back to a
@@ -592,6 +606,13 @@ func (c *CommandSubscriber) WithInstallModeSink(s InstallModeSink) *CommandSubsc
 	return c
 }
 
+// WithDeviceSearchSink attaches the device-search sink. Returns the
+// receiver for call-site chaining.
+func (c *CommandSubscriber) WithDeviceSearchSink(s DeviceSearchSink) *CommandSubscriber {
+	c.dsSink = s
+	return c
+}
+
 // WithAlarmSink attaches the daemon-level alarm sink. Returns the
 // receiver for call-site chaining.
 func (c *CommandSubscriber) WithAlarmSink(s AlarmSink) *CommandSubscriber {
@@ -789,6 +810,8 @@ func (c *CommandSubscriber) routes(base string) []commandRoute {
 		// <central>/hub/install_mode/<iface> — HA publishes the press
 		// token; the handler activates pairing on the named interface.
 		{set + "/+/hub/install_mode/+", c.normalized(c.handleInstallMode)},
+		// <central>/hub/device_search/<iface> — the same for the bus search.
+		{set + "/+/hub/device_search/+", c.normalized(c.handleDeviceSearch)},
 		// alarm/<zone>/panel — the daemon-level alarm arm/disarm/silence
 		// plane. Zones are daemon-level, so the item carries no <central>
 		// segment; the reserved <zone> "master" routes to the aggregate
@@ -1335,6 +1358,34 @@ func (c *CommandSubscriber) handleInstallMode(ctx context.Context, cmd hapublish
 	c.incReceivedCommands(centralName)
 	if err := c.imSink.ActivateInstallMode(ctx, centralName, iface, seconds); err != nil {
 		c.logger.Warn("mqtt.command.install_mode.activate",
+			append(c.setAttrs(cmd),
+				slog.String("interface", iface),
+				slog.String("err", err.Error()))...)
+	}
+}
+
+// handleDeviceSearch starts a search for new devices on one interface from
+// the button command item `<base>/set/<central>/hub/device_search/<iface>`.
+// The payload carries nothing; HA publishes the press token.
+func (c *CommandSubscriber) handleDeviceSearch(ctx context.Context, cmd hapublisher.Command) {
+	w, ok := c.routeWildcards(cmd, 2)
+	if !ok {
+		return
+	}
+	centralName, ok := c.resolveCentral(cmd.Topic, w[0])
+	if !ok {
+		return
+	}
+	iface := w[1]
+	if c.dsSink == nil {
+		c.logger.Debug("mqtt.command.device_search.no_sink",
+			slog.String("topic", cmd.Topic),
+			slog.String("detail", "DeviceSearchSink not wired; ignoring device-search press"))
+		return
+	}
+	c.incReceivedCommands(centralName)
+	if err := c.dsSink.StartDeviceSearch(ctx, centralName, iface); err != nil {
+		c.logger.Warn("mqtt.command.device_search.start",
 			append(c.setAttrs(cmd),
 				slog.String("interface", iface),
 				slog.String("err", err.Error()))...)

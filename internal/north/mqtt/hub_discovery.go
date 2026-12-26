@@ -974,13 +974,13 @@ func (d *DefaultDiscoveryBuilder) BuildInboxDiscovery(centralName string) Discov
 // entity names (`install_mode_hmip`, `install_mode_bidcos`). The suffix
 // feeds the unique_id slot, the object_id and the friendly-name infix.
 //
-// Every other pairing-capable interface — BidCos-Wired above all — gets
-// its own slot instead of falling into the "bidcos" bucket. The state
-// and command topics are built per interface, so two interfaces sharing
-// a suffix share one retained discovery topic and one unique_id while
-// declaring two different topic sets: only the payload published last
-// survives, and its pairing button opens the window on whichever bus
-// won that race.
+// Every other interface gets its own slot instead of falling into the
+// "bidcos" bucket. The state and command topics are built per interface, so
+// two interfaces sharing a suffix would share one retained discovery topic
+// and one unique_id while declaring two different topic sets: only the
+// payload published last survives. BidCos-Wired is the one that needs it:
+// versions up to 0.123.0 declared these entities for it, and
+// [Bridge.RetractRetiredHubDiscovery] has to name exactly those.
 func installModeInterfaceSuffix(iface string) string {
 	switch {
 	case strings.EqualFold(iface, "HmIP-RF"):
@@ -1098,6 +1098,45 @@ func (d *DefaultDiscoveryBuilder) BuildInstallModeButtonDiscovery(centralName, i
 	layout.command = commandTopic
 	return d.renderHubItem(dev, entity, layout, uniqueID,
 		hubNodeID(centralName, "central"), "install_mode_"+suffix+"_button")
+}
+
+// ---------------------- Device search ------------------------------
+
+// BuildDeviceSearchButtonDiscovery emits the HA `button` that searches a bus
+// for new devices. It stands beside the install-mode buttons for an interface
+// whose devices are found with a search instead of a pairing window
+// (BidCos-Wired), and it has no sensor: a search has no countdown, and what it
+// finds appears in the inbox.
+func (d *DefaultDiscoveryBuilder) BuildDeviceSearchButtonDiscovery(centralName, iface string) DiscoveryItem {
+	if iface == "" {
+		return DiscoveryItem{}
+	}
+	serial10, ok := d.hubSerial(centralName)
+	if !ok {
+		return DiscoveryItem{}
+	}
+	dev := modelDeviceFromInfo(hubDeviceBlock(centralName, d.hubFor(centralName)))
+	if dev == nil {
+		return DiscoveryItem{}
+	}
+	key := "device_search_" + safeLower(iface)
+	entity := &hubEntity{
+		EntityKey:      key,
+		EntityPlatform: hacatalog.PlatformButton,
+		Description: hamodel.Description{
+			NameKey:      "discovery.device_search",
+			NameArgs:     map[string]string{"iface": iface},
+			Category:     EntityCategoryConfig,
+			Availability: hamodel.BridgeOnly(),
+		},
+		// One writable binding is the whole entity, as for the install-mode
+		// button.
+		Binds:  hubBinds(hubSlot(dev, centralName, "device_search", iface), false, true),
+		fields: hadiscovery.ButtonFields{PayloadPress: "PRESS"},
+	}
+	layout := d.hubLayout(centralName, "")
+	layout.command = naming.MQTTHubDeviceSearchCommand(d.BridgeBase, centralName, iface)
+	return d.renderHubItem(dev, entity, layout, hubAggregateUniqueID(serial10, key), hubNodeID(centralName, "central"), key)
 }
 
 // ---------------------- Connectivity ------------------------------
@@ -1600,6 +1639,20 @@ func (b *Bridge) retractLegacyObject(ctx context.Context, item DiscoveryItem) er
 	b.legacyRetracted[key] = true
 	b.mu.Unlock()
 	return nil
+}
+
+// RetractRetiredHubDiscovery removes a hub entity an earlier version
+// declared and this one no longer does. item is built the way that version
+// built it, so exactly its topic is cleared, or exactly its key in the node's
+// device document — also when the daemon was updated while it was off and
+// nothing in this process ever published it. Once per bridge; no-op while
+// discovery is off, as the publish was.
+func (b *Bridge) RetractRetiredHubDiscovery(ctx context.Context, item DiscoveryItem) error {
+	if !item.OK || len(item.Payload) == 0 || !b.cfg.HADiscoveryEnabled {
+		return nil
+	}
+	item.LegacyObjectID = item.ObjectID
+	return b.retractLegacyObject(ctx, item)
 }
 
 // LegacyObjectContested reports whether owner is a live entity that

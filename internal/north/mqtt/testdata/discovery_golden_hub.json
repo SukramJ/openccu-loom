@@ -292,6 +292,48 @@
       "value_template": "{{ value_json.val | lower }}"
     }
   },
+  "device-search/button-bidcos-wired": {
+    "topic": "homeassistant/button/gh_ccu-01_central/device_search_bidcos-wired/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "gh/connected",
+          "value_template": "{{ 'online' if value | int(0) \u003e= 2 else 'offline' }}"
+        },
+        {
+          "payload_available": "true",
+          "payload_not_available": "false",
+          "topic": "gh/status/ccu-01/online",
+          "value_template": "{{ value_json.val | lower }}"
+        }
+      ],
+      "availability_mode": "all",
+      "command_topic": "gh/set/ccu-01/hub/device_search/BidCos-Wired",
+      "default_entity_id": "button.loom_11a0001234_device_search_bidcos-wired",
+      "device": {
+        "configuration_url": "http://ccu-01.local",
+        "identifiers": [
+          "openccu-loom_central_ccu-01"
+        ],
+        "manufacturer": "eQ-3",
+        "model": "HomeMatic Central",
+        "name": "ccu-01",
+        "serial_number": "3014F711A0001234",
+        "sw_version": "3.79.6"
+      },
+      "entity_category": "config",
+      "name": "Search for new devices (BidCos-Wired)",
+      "origin": {
+        "name": "openccu-loom",
+        "support_url": "https://github.com/SukramJ/openccu-loom",
+        "sw_version": "dev"
+      },
+      "payload_press": "PRESS",
+      "unique_id": "loom_11a0001234_device_search_bidcos-wired"
+    }
+  },
   "install-mode/button-bidcos": {
     "topic": "homeassistant/button/gh_ccu-01_central/install_mode_bidcos_button/config",
     "payload": {

@@ -81,6 +81,7 @@ func TestDiscoveryBuildersEmitDefaultEntityIDNotObjectID(t *testing.T) {
 		tc{name: "inbox", item: db.BuildInboxDiscovery(central)},
 		tc{name: "install_mode_sensor", item: db.BuildInstallModeSensorDiscovery(central, "HmIP-RF")},
 		tc{name: "install_mode_button", item: db.BuildInstallModeButtonDiscovery(central, "HmIP-RF")},
+		tc{name: "device_search_button", item: db.BuildDeviceSearchButtonDiscovery(central, "BidCos-Wired")},
 		tc{name: "connectivity", item: db.BuildConnectivityDiscovery(central, "HmIP-RF")},
 		tc{name: "system_health", item: db.BuildSystemHealthDiscovery(central)},
 		tc{name: "connection_latency", item: db.BuildConnectionLatencyDiscovery(central)},
