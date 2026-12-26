@@ -252,9 +252,9 @@ const EN: Catalog = {
   "alarm.outputs.sysvar.pick": "Alarm variable",
   "alarm.outputs.sysvar.none": "No alarm-type variables on this central.",
   "alarm.outputs.sysvar.load_failed": "Loading system variables failed",
-  "alarm.outputs.sysvar.allow_disarm": "Allow disarm via variable",
+  "alarm.outputs.sysvar.allow_disarm": "Allow disarm and mode change via variable",
   "alarm.outputs.sysvar.allow_disarm.hint":
-    "Off (default): a CCU write can only arm — it can never disarm the zone. Enable only if you trust every CCU program that can write this variable.",
+    "Off (default): a CCU write can only arm a disarmed zone — it can neither disarm it nor change the mode it is armed in. CCU programs that switch between modes need this option. Enable only if you trust every CCU program that can write this variable.",
   "alarm.outputs.notification.note":
     "Emits a notification event to the enrolled planes when the zone alarms — no device involved. Configure the planes on the output card after adding.",
   "alarm.outputs.notify.mqtt": "MQTT event",
@@ -415,6 +415,8 @@ const EN: Catalog = {
     "System-variable disarming refused",
   "alarm.journal_event.sysvar_intent_ambiguous":
     "Ambiguous system-variable command",
+  "alarm.journal_event.sysvar_mode_change_refused":
+    "System-variable mode change refused",
   "alarm.journal_event.tamper_while_disarmed": "Tamper while disarmed",
   "alarm.journal_event.trigger_time_elapsed": "Alarm window elapsed",
   "alarm.journal_event.trigger_window_elapsed_while_down":
@@ -4600,9 +4602,9 @@ const DE: Catalog = {
     "Keine Variablen vom Typ Alarm auf dieser Zentrale.",
   "alarm.outputs.sysvar.load_failed":
     "Laden der Systemvariablen fehlgeschlagen",
-  "alarm.outputs.sysvar.allow_disarm": "Unscharf über Variable erlauben",
+  "alarm.outputs.sysvar.allow_disarm": "Unscharf und Moduswechsel über Variable erlauben",
   "alarm.outputs.sysvar.allow_disarm.hint":
-    "Aus (Standard): ein CCU-Schreibzugriff kann nur scharf schalten — nie unscharf. Nur aktivieren, wenn jedes CCU-Programm mit Schreibzugriff vertrauenswürdig ist.",
+    "Aus (Standard): Ein CCU-Schreibzugriff kann nur eine unscharfe Zone scharf schalten — weder unscharf schalten noch den scharfen Modus wechseln. CCU-Programme, die zwischen Modi umschalten, brauchen diese Option. Nur aktivieren, wenn jedes CCU-Programm mit Schreibzugriff vertrauenswürdig ist.",
   "alarm.outputs.notification.note":
     "Sendet bei Alarm ein Benachrichtigungs-Ereignis an die gewählten Kanäle — ohne Gerät. Die Kanäle werden nach dem Hinzufügen auf der Karte konfiguriert.",
   "alarm.outputs.notify.mqtt": "MQTT-Ereignis",
@@ -4782,6 +4784,8 @@ const DE: Catalog = {
     "Unscharfschalten per Systemvariable abgelehnt",
   "alarm.journal_event.sysvar_intent_ambiguous":
     "Mehrdeutiger Befehl per Systemvariable",
+  "alarm.journal_event.sysvar_mode_change_refused":
+    "Moduswechsel per Systemvariable abgelehnt",
   "alarm.journal_event.tamper_while_disarmed":
     "Sabotage im unscharfen Zustand",
   "alarm.journal_event.trigger_time_elapsed": "Alarmdauer abgelaufen",

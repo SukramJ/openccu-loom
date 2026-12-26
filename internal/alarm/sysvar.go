@@ -5,6 +5,7 @@ package alarm
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
@@ -43,9 +44,9 @@ const sysvarAlarmIndex = 6
 
 // sysvarMirror maintains the optional CCU sysvar mirror per zone:
 // outbound state export on every transition, and inbound intents that
-// are arm-only by default — a sysvar write can never disarm or
-// silence a code-protected zone (§13.5; the CCU auth model is far
-// weaker than loom's).
+// can only arm a disarmed zone by default — a sysvar write can never disarm
+// or silence a code-protected zone, nor change its mode (§13.5; the CCU auth
+// model is far weaker than loom's).
 type sysvarMirror struct {
 	svc *Service
 
@@ -280,10 +281,9 @@ func (m *sysvarMirror) export(ctx context.Context, t mirrorTarget, idx int) {
 }
 
 // onInbound turns third-party sysvar writes into intents. A value that
-// names an armed mode arms that mode, also where it protects less than
-// the current one; disarm intents are refused
-// unless the zone's mirror explicitly opts in — the refusal is
-// journaled, never silent.
+// names an armed mode arms that mode in a disarmed zone. Disarming, and
+// changing the mode of a zone that is not disarmed, are refused unless the
+// zone's mirror explicitly opts in — the refusal is journaled, never silent.
 //
 //nolint:contextcheck // bus dispatch has no caller ctx; the match runs on the service lifetime
 func (m *sysvarMirror) onInbound(centralName string, e hmevent.SysvarChangedEvent) {
@@ -368,7 +368,24 @@ func (m *sysvarMirror) applyIntent(t mirrorTarget, snap engine.ZoneSnapshot, idx
 		m.reexport(t, snap)
 		return
 	}
-	if _, err := m.svc.engine.Arm(ctx, t.zoneID, engine.ArmRequest{Mode: mode, Source: "sysvar"}); err != nil {
+	if snap.State != hmenum.AlarmZoneStateDisarmed && snap.Mode == mode {
+		// The zone is in this mode already, and arming it again would
+		// start its exit delay over.
+		if snap.State == hmenum.AlarmZoneStateTriggered {
+			m.reexport(t, snap)
+		}
+		return
+	}
+	// A change of mode can take protection away, like a disarm. Which mode
+	// protects more is the configuration's business, so every change needs
+	// the option.
+	_, err := m.svc.engine.Arm(ctx, t.zoneID, engine.ArmRequest{Mode: mode, Source: "sysvar", FromDisarmed: !t.allowDisarm})
+	switch {
+	case err == nil:
+	case errors.Is(err, engine.ErrNotDisarmed):
+		m.journalIntentFault(ctx, t.zoneID, "sysvar_mode_change_refused", map[string]any{"mode": string(mode)})
+		m.reexport(t, snap)
+	default:
 		m.journalIntentFault(ctx, t.zoneID, "sysvar_arm_failed",
 			map[string]any{"mode": string(mode), "error": err.Error()})
 		m.reexport(t, snap)

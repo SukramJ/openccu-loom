@@ -203,8 +203,11 @@ for countdown ticks, entry warnings, the start of a pre-alarm and the
 door chime; an empty label skips that chirp kind on the output. Notification outputs instead carry
 the *Notify via MQTT* / *Notify via webhook* toggles; sysvar-mirror
 outputs carry the variable name and, for the managed variant only,
-*Allow disarm* (the existing-variable target never accepts inbound
-intents, so the toggle does not apply to it).
+*Allow disarm and mode change* (the existing-variable target never
+accepts inbound intents, so the toggle does not apply to it). While it is
+off, a CCU write can arm a disarmed zone in any mode, but neither disarm a
+zone nor change its mode while it is armed, counts down a delay or is
+triggered; a refused write is journaled and the variable is set back.
 
 **Test fire**: every output (except smoke sounders) offers a short,
 bounded live test from its card — with an optical-only option for the

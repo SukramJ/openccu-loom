@@ -74,8 +74,8 @@ type OutputConfig struct {
 	// SysvarName is the CCU system variable a sysvar-mirror output
 	// maintains.
 	SysvarName string `json:"sysvar_name,omitempty"`
-	// SysvarAllowDisarm lets an operator disarm the zone by writing the
-	// mirrored variable; SysvarExisting marks a pre-existing
+	// SysvarAllowDisarm lets an operator disarm the zone, or change the
+	// mode it is armed in, by writing the mirrored variable; SysvarExisting marks a pre-existing
 	// operator-owned ALARM (bool) variable the mirror must never create
 	// or retype. Both are read by the sysvar mirror in package alarm.
 	SysvarAllowDisarm bool `json:"sysvar_allow_disarm,omitempty"`

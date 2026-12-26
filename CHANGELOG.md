@@ -45,6 +45,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Going back to an earlier version** while a hazard or panic alarm runs
   closes that alarm, and its incident list shows silent panics that were
   hidden.
+- **A CCU system variable no longer changes the mode of an armed zone.** It
+  could switch from full to perimeter and so take protection away without the
+  option for disarming. **CCU programs that switch modes while a zone is armed
+  now need that option**, called *Allow disarm and mode change via variable* on
+  the sysvar-mirror output. Arming a disarmed zone works as before. Writing the
+  mode that is already running no longer starts the exit delay again.
 - REST API 21.16.0: the descriptions name the behaviour above, no schema
   changes.
 

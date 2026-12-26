@@ -108,6 +108,7 @@ const ALARM_JOURNAL_EVENTS = [
   "sysvar_disarm_failed",
   "sysvar_disarm_refused",
   "sysvar_intent_ambiguous",
+  "sysvar_mode_change_refused",
   "tamper_while_disarmed",
   "trigger_time_elapsed",
   "trigger_window_elapsed_while_down",

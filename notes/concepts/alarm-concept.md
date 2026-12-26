@@ -1131,8 +1131,12 @@ PIN and the CCU's auth model is far weaker than loom's:
 - **Inbound (intents)** — applies only to the managed value-list
   variant (the existing-variable target takes no inbound intents at
   all, above); per-zone policy, default **arm-only**: a third-party
-  sysvar write may arm (escalate) but never disarm or
-  silence. Disarm-via-sysvar can only be enabled for zones whose
+  sysvar write may arm a disarmed zone in any mode, but never disarm,
+  silence, or change the mode of a zone that is not disarmed (exit and
+  entry delay and triggered included): a change of mode can take
+  protection away as well. Writing the mode that already runs changes
+  nothing. A refused write is journaled and the variable is set back.
+  Disarm-via-sysvar, which allows the change of mode too, can only be enabled for zones whose
   operator has explicitly disabled the disarm-code requirement *and*
   acknowledged a warning that anything able to write a ReGa sysvar
   (CCU WebUI, CCU programs, LAN XML-RPC clients) could then disarm the
@@ -1245,9 +1249,10 @@ internal/alarm/
   notification), and a per-surface silence policy — operators who treat
   MQTT as untrusted can require a code for MQTT-originated silence while
   keeping SPA/`hmcli` ungated.
-- Inbound sysvar intents are arm-only by default; disarm-via-sysvar
-  requires an explicit, warned opt-in (§13.5) — the CCU's weak auth model
-  never silently becomes a disarm surface.
+- Inbound sysvar intents are arm-only by default; disarm-via-sysvar and a
+  change of mode in an armed zone require an explicit, warned opt-in
+  (§13.5) — the CCU's weak auth model never silently becomes a disarm
+  surface.
 - All state-changing actions are audited with identity and source surface.
 - The journal is append-only from the engine's perspective; deletion is a
   privileged, audited retention operation.

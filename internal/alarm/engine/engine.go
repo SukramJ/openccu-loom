@@ -31,6 +31,9 @@ var (
 	// state (e.g. arming a triggered zone). Disarm and silence never
 	// return it — they are never state-gated.
 	ErrInvalidState = errors.New("engine: action not allowed in current state")
+	// ErrNotDisarmed reports an arm with FromDisarmed of a zone that is not
+	// disarmed.
+	ErrNotDisarmed = errors.New("engine: zone is not disarmed")
 	// ErrNoIncident reports an acknowledge without an open incident.
 	ErrNoIncident = errors.New("engine: no open incident")
 	// ErrInvalidCode reports a verb refused because a required alarm
@@ -480,6 +483,9 @@ type ArmRequest struct {
 	Bypass []string
 	// SkipDelay arms without the exit delay.
 	SkipDelay bool
+	// FromDisarmed refuses to change the mode of a zone that is not
+	// disarmed, for a source that may arm but not take protection away.
+	FromDisarmed bool
 	// Code is the alarm code supplied with the arm, when the zone's
 	// CodePolicy requires one (or to surface a duress code). Empty when
 	// none was supplied.
@@ -503,7 +509,7 @@ func (e *Engine) Arm(ctx context.Context, zoneID string, req ArmRequest) (ArmRes
 	// over a code refusal, then the code is resolved without the lock,
 	// then the preconditions are re-checked: the state can move while the
 	// validator derives its hashes (see [Engine.resolveCode]).
-	policy, err := e.armPreflight(zoneID, req.Mode)
+	policy, err := e.armPreflight(zoneID, req)
 	if err != nil {
 		return ArmResult{}, err
 	}
@@ -513,7 +519,7 @@ func (e *Engine) Arm(ctx context.Context, zoneID string, req ArmRequest) (ArmRes
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	a, mcfg, err := e.armPreconditionsLocked(zoneID, req.Mode)
+	a, mcfg, err := e.armPreconditionsLocked(zoneID, req)
 	if err != nil {
 		return ArmResult{}, err
 	}
@@ -528,10 +534,10 @@ func (e *Engine) Arm(ctx context.Context, zoneID string, req ArmRequest) (ArmRes
 
 // armPreflight runs the arm preconditions and returns the zone's code
 // policy, so the code can be resolved outside the lock.
-func (e *Engine) armPreflight(zoneID string, mode hmenum.AlarmMode) (CodePolicy, error) {
+func (e *Engine) armPreflight(zoneID string, req ArmRequest) (CodePolicy, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	a, _, err := e.armPreconditionsLocked(zoneID, mode)
+	a, _, err := e.armPreconditionsLocked(zoneID, req)
 	if err != nil {
 		return CodePolicy{}, err
 	}
@@ -542,7 +548,7 @@ func (e *Engine) armPreflight(zoneID string, mode hmenum.AlarmMode) (CodePolicy,
 // arm needs, applying the state gates. Arm is refused on an engine that
 // is not running; silence and disarm stay deliberately ungated (S3/S6).
 // The caller holds the lock.
-func (e *Engine) armPreconditionsLocked(zoneID string, mode hmenum.AlarmMode) (*zone, ModeConfig, error) {
+func (e *Engine) armPreconditionsLocked(zoneID string, req ArmRequest) (*zone, ModeConfig, error) {
 	if !e.started {
 		return nil, ModeConfig{}, ErrInvalidState
 	}
@@ -550,14 +556,18 @@ func (e *Engine) armPreconditionsLocked(zoneID string, mode hmenum.AlarmMode) (*
 	if !ok {
 		return nil, ModeConfig{}, ErrUnknownZone
 	}
-	if !mode.Armed() {
+	if !req.Mode.Armed() {
 		return nil, ModeConfig{}, ErrUnknownMode
 	}
-	mcfg, ok := a.cfg.Modes[mode]
+	mcfg, ok := a.cfg.Modes[req.Mode]
 	if !ok {
 		return nil, ModeConfig{}, ErrUnknownMode
 	}
-	if st := a.view().state; st == hmenum.AlarmZoneStatePending || st == hmenum.AlarmZoneStateTriggered {
+	st := a.view().state
+	if req.FromDisarmed && st != hmenum.AlarmZoneStateDisarmed {
+		return nil, ModeConfig{}, ErrNotDisarmed
+	}
+	if st == hmenum.AlarmZoneStatePending || st == hmenum.AlarmZoneStateTriggered {
 		return nil, ModeConfig{}, ErrInvalidState
 	}
 	return a, mcfg, nil
