@@ -230,6 +230,9 @@ func Start(t *testing.T, opts Options) *Harness {
 		stdoutBuf: newSyncBuffer(),
 		stderrBuf: newSyncBuffer(),
 	}
+	// Before the Stop below: cleanups run in reverse order, and a data
+	// directory removed under the running daemon is not empty.
+	h.dataDir = t.TempDir()
 	t.Cleanup(h.Stop)
 
 	h.binPath = locateDaemonBinary(t)
@@ -273,7 +276,6 @@ func Start(t *testing.T, opts Options) *Harness {
 
 	restListen := restListenFor(t, opts.AuthMode)
 
-	h.dataDir = t.TempDir()
 	h.cfgPath = filepath.Join(h.dataDir, "config.yaml")
 	cfgYAML := buildConfigYAML(configInputs{
 		DataDir: h.dataDir,
