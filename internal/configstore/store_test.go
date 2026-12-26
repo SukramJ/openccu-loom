@@ -935,6 +935,24 @@ func TestRedactSectionSecretsMasksTheBrokerLogin(t *testing.T) {
 	}
 }
 
+// TestWebhookURLLoginExportRoundTrip exports a webhook URL with a login and
+// imports it again: only the masked form of the stored URL stands for it.
+func TestWebhookURLLoginExportRoundTrip(t *testing.T) {
+	t.Parallel()
+	stored := []byte(`{"url":"https://anna:h00k-pass@hook.example/in?to=me@home"}`)
+	exported := RedactSectionSecrets(SectionWebhook, stored)
+	if want := `{"url":"https://***@hook.example/in?to=me@home"}`; string(exported) != want {
+		t.Errorf("exported section = %s, want %s", exported, want)
+	}
+	if got := RestoreRedactedSecrets(SectionWebhook, exported, stored); !bytes.Equal(got, stored) {
+		t.Errorf("imported section = %s, want the stored login", got)
+	}
+	other := []byte(`{"url":"https://***@other.example/in"}`)
+	if got := RestoreRedactedSecrets(SectionWebhook, other, stored); !bytes.Equal(got, other) {
+		t.Errorf("another URL took the stored login over: %s", got)
+	}
+}
+
 // TestRestoreRedactedSecretsRoundTrip pins the export → import round-trip:
 // [RedactSectionSecrets] nulls the secret leaf, and RestoreRedactedSecrets puts
 // the stored value back so importing a redacted document cannot destroy the

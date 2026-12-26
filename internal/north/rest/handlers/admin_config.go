@@ -248,26 +248,25 @@ func maskSecrets(cfg *config.Config) map[string]any {
 	_ = json.Unmarshal(raw, &out)
 	secretPaths := secretPathSet()
 	maskPath(out, "", secretPaths)
-	maskBrokerURL(out, brokerURLPath)
+	for _, path := range config.LoginURLPaths() {
+		maskURLLogin(out, path, path)
+	}
 	return out
 }
 
-// brokerURLPath is no secret as a whole, but a row an older daemon stored can
-// carry a user name and a password in it.
-const brokerURLPath = "north.mqtt.broker_url"
-
-// maskBrokerURL masks the login in the broker URL at path of tree.
-func maskBrokerURL(tree map[string]any, path string) {
-	if raw, ok := getDeepAny(tree, path).(string); ok {
-		setDeepAny(tree, path, config.RedactBrokerURL(raw))
+// maskURLLogin masks the login in the URL of the config field path, which
+// stands at rel of tree.
+func maskURLLogin(tree map[string]any, path, rel string) {
+	if raw, ok := getDeepAny(tree, rel).(string); ok {
+		setDeepAny(tree, rel, config.RedactURL(path, raw))
 	}
 }
 
-// restoreMaskedBrokerURL puts the stored broker URL back into payload when it
-// carries the masked form of just that URL.
-func restoreMaskedBrokerURL(payload map[string]any, rel, stored string) bool {
+// restoreMaskedURL puts the stored URL of the config field path back into
+// payload when it carries the masked form of just that URL at rel.
+func restoreMaskedURL(payload map[string]any, path, rel, stored string) bool {
 	sent, _ := getDeepAny(payload, rel).(string)
-	if sent == stored || sent != config.RedactBrokerURL(stored) {
+	if sent == stored || sent != config.RedactURL(path, stored) {
 		return false
 	}
 	setDeepAny(payload, rel, stored)
@@ -363,7 +362,7 @@ func maskPath(v any, prefix string, set map[string]struct{}) {
 // browser — unlike the snapshot endpoint, which already masks. The SPA round-
 // trips the sentinel and [restoreMaskedSecrets] swaps it back on save, so a
 // masked load still persists correctly. Returns the input unchanged for a
-// section with no secret fields or a non-object payload.
+// section with no field to mask or a non-object payload.
 func maskSectionSecrets(section configstore.Section, valueJSON []byte) []byte {
 	var m map[string]any
 	if err := json.Unmarshal(valueJSON, &m); err != nil {
@@ -376,12 +375,16 @@ func maskSectionSecrets(section configstore.Section, valueJSON []byte) []byte {
 			rel[r] = struct{}{}
 		}
 	}
-	if len(rel) == 0 {
-		return valueJSON
-	}
+	masks := len(rel) > 0
 	maskPath(m, "", rel)
-	if r, ok := strings.CutPrefix(brokerURLPath, prefix); ok {
-		maskBrokerURL(m, r)
+	for _, path := range config.LoginURLPaths() {
+		if r, ok := strings.CutPrefix(path, prefix); ok {
+			maskURLLogin(m, path, r)
+			masks = true
+		}
+	}
+	if !masks {
+		return valueJSON
 	}
 	out, err := json.Marshal(m)
 	if err != nil {
@@ -410,9 +413,9 @@ const maskSentinel = "***"
 //     fail the strict unmarshal with a 400.
 //   - anything else → an operator-supplied new secret, left untouched.
 //
-// The broker URL is shown with its login masked. Its masked form means
-// unchanged too; [PutConfigSection] refuses any other URL that still carries
-// the mask, because the login belongs to the stored one.
+// The URLs of [config.LoginURLPaths] are shown with their login masked. The
+// masked form means unchanged too; [PutConfigSection] refuses any other URL
+// that still carries the mask, because the login belongs to the stored one.
 //
 // Treating an absent key as "unchanged" also means a REST client that omits a
 // secret field keeps the stored one instead of silently wiping it.
@@ -458,8 +461,13 @@ func restoreMaskedSecrets(current *config.Config, section configstore.Section, r
 		setDeepAny(payload, rel, getDeepAny(curMap, full))
 		changed = true
 	}
-	if rel, ok := strings.CutPrefix(brokerURLPath, prefix); ok && owningSection(brokerURLPath) == section {
-		if restoreMaskedBrokerURL(payload, rel, current.North.MQTT.BrokerURL) {
+	for _, path := range config.LoginURLPaths() {
+		rel, ok := strings.CutPrefix(path, prefix)
+		if !ok || owningSection(path) != section {
+			continue
+		}
+		stored, _ := getDeepAny(curMap, path).(string)
+		if restoreMaskedURL(payload, path, rel, stored) {
 			changed = true
 		}
 	}
@@ -773,7 +781,7 @@ func PutConfigSection(svc ConfigAdminService, rec audit.Recorder, applier Sectio
 				problem.New(problem.TypeValidation, r, "Section validation failed", err.Error()))
 			return
 		}
-		if err := validateBrokerURLForSave(section, candidate); err != nil {
+		if err := validateURLForSave(section, candidate); err != nil {
 			problem.Write(w, http.StatusBadRequest,
 				problem.New(problem.TypeValidation, r, "Section validation failed", err.Error()))
 			return
@@ -834,18 +842,18 @@ func PutConfigSection(svc ConfigAdminService, rec audit.Recorder, applier Sectio
 	}
 }
 
-// validateBrokerURLForSave holds the save-only checks: refused here, tolerated
-// (with the bridge off) when a daemon loads them. A URL that still carries the
-// mask of a withheld login is refused with MQTT off too, since storing it
-// would replace the login with the mask.
-func validateBrokerURLForSave(section configstore.Section, candidate *config.Config) error {
-	if section != configstore.SectionMQTT {
-		return nil
+// validateURLForSave holds the save-only checks: refused here, tolerated when
+// a daemon loads them (the MQTT bridge then stays off). A URL that still
+// carries the mask of a withheld login is refused with the bridge off too,
+// since storing it would replace the login with the mask.
+func validateURLForSave(section configstore.Section, candidate *config.Config) error {
+	if err := candidate.ValidateURLsForSave(string(section)); err != nil {
+		return err
 	}
-	if config.BrokerURLIsRedacted(candidate.North.MQTT.BrokerURL) {
-		return config.ErrMQTTBrokerURLCredentials
+	if section == configstore.SectionMQTT {
+		return candidate.North.MQTT.ValidateForSave()
 	}
-	return candidate.North.MQTT.ValidateForSave()
+	return nil
 }
 
 // errEffectiveConfigEmpty stands in when the config service answers

@@ -550,7 +550,8 @@ type NorthMeasurements struct {
 	// protocol (the only target today).
 	Kind string `yaml:"kind,omitempty" json:"kind,omitempty" cfg:"expert"`
 
-	// Endpoint is the base URL of the target (e.g. http://influx:8086).
+	// Endpoint is the base URL of the target (e.g. http://influx:8086). A
+	// login in it is not sent: the write token takes the Authorization header.
 	Endpoint string `yaml:"endpoint,omitempty" json:"endpoint,omitempty" cfg:"expert"`
 
 	// Org and Bucket are the InfluxDB v2 write target.
@@ -625,7 +626,8 @@ type NorthWebhook struct {
 	Enabled bool `yaml:"enabled" json:"enabled" cfg:"basic"`
 
 	// URL is the absolute http(s) endpoint the bridge POSTs each event to.
-	// Empty disables delivery even when Enabled is true.
+	// Empty disables delivery even when Enabled is true. A user name and a
+	// password in it are sent as Basic authentication.
 	URL string `yaml:"url" json:"url" cfg:"basic"`
 
 	// Secret is the shared key for the HMAC-SHA256 body signature sent in
@@ -1288,7 +1290,8 @@ type NorthMatterCASE struct {
 // Export is disabled by default (empty OTLPEndpoint).
 type TracingConfig struct {
 	// OTLPEndpoint, when non-empty, enables OTLP/HTTP trace export to
-	// <endpoint>/v1/traces. Empty (default) disables export.
+	// <endpoint>/v1/traces. Empty (default) disables export. A user name and
+	// a password in it are sent as Basic authentication.
 	OTLPEndpoint string `yaml:"otlp_endpoint" json:"otlp_endpoint" cfg:"expert"`
 }
 
@@ -3103,44 +3106,65 @@ func validateMQTTBirthTopic(topic, topicBase string) error {
 	return nil
 }
 
-// BrokerURLParseError reports a broker URL that does not parse without the
+// BrokerURLParseError is [urlParseError] for mqtt.broker_url.
+func BrokerURLParseError(raw string, err error) error {
+	return urlParseError("mqtt.broker_url", raw, err)
+}
+
+// urlParseError reports that the URL of field does not parse without the
 // URL: [url.Parse]'s error quotes it whole, password included. The parser's
 // own reason is kept only when the URL carries no `@`, because the reason
 // can quote the part of the userinfo it stumbled on (`invalid URL escape
 // "%zz"`).
-func BrokerURLParseError(raw string, err error) error {
+func urlParseError(field, raw string, err error) error {
 	if strings.Contains(raw, "@") {
-		return errors.New("config: mqtt.broker_url: not a valid URL (user information redacted)")
+		return fmt.Errorf("config: %s: not a valid URL (user information redacted)", field)
 	}
 	var uerr *url.Error
 	if errors.As(err, &uerr) {
 		err = uerr.Err
 	}
-	return fmt.Errorf("config: mqtt.broker_url: not a valid URL: %w", err)
+	return fmt.Errorf("config: %s: not a valid URL: %w", field, err)
 }
 
 const (
-	redactedUserInfo    = "***@"
-	unparsableBrokerURL = "<unparsable broker_url>"
+	brokerURLPath       = "north.mqtt.broker_url"
+	webhookURLPath      = "north.webhook.url"
+	measurementsURLPath = "north.measurements.endpoint"
+	tracingURLPath      = "north.rest.tracing.otlp_endpoint"
+
+	urlLoginMask        = "***"
+	redactedUserInfo    = urlLoginMask + "@"
+	unparsableURLPrefix = "<unparsable "
 )
 
-// RedactBrokerURL returns a broker URL without its user name and password,
-// for a log line and for every answer that shows the configuration.
+// LoginURLPaths lists the config fields that hold a URL whose login is
+// withheld. Such a field is no secret as a whole: every answer that shows the
+// configuration shows it as [RedactURL] returns it.
+func LoginURLPaths() []string {
+	return []string{brokerURLPath, webhookURLPath, measurementsURLPath, tracingURLPath}
+}
+
+// RedactBrokerURL is [RedactURL] for the broker URL.
+func RedactBrokerURL(rawURL string) string { return RedactURL(brokerURLPath, rawURL) }
+
+// RedactURL returns the URL of the config field at path without its user name
+// and password, for every answer that shows the configuration.
 //
 // The userinfo is split off as [url.Parse] splits it, at the LAST `@` before
 // the host, so a password with an `@` in it (`user:p@ss@broker`) is masked
 // whole rather than cut at its own `@`. A URL without a scheme
 // (`user:pass@host:1883`) parses with the user name as its scheme and the
 // rest as an opaque part; everything up to its last `@` is masked. A URL
-// with an `@` that does not parse is replaced whole: there is no telling
-// which part of it is the secret.
-func RedactBrokerURL(rawURL string) string {
-	if !strings.Contains(rawURL, "@") || BrokerURLIsRedacted(rawURL) {
+// with an `@` that does not parse is replaced whole by a placeholder that
+// names the field: there is no telling which part of it is the secret.
+func RedactURL(path, rawURL string) string {
+	if !strings.Contains(rawURL, "@") || URLIsRedacted(rawURL) {
 		return rawURL
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return unparsableBrokerURL
+		return unparsableURLPrefix + path[strings.LastIndex(path, ".")+1:] + ">"
 	}
 	if u.User == nil {
 		if u.Host == "" {
@@ -3153,14 +3177,79 @@ func RedactBrokerURL(rawURL string) string {
 	return scheme + "//" + redactedUserInfo + rest
 }
 
-// BrokerURLIsRedacted reports whether rawURL came out of [RedactBrokerURL]
-// with something withheld. Such a value names no broker and is not stored.
-func BrokerURLIsRedacted(rawURL string) bool {
-	if rawURL == unparsableBrokerURL {
+// URLIsRedacted reports whether rawURL came out of [RedactURL] with something
+// withheld. Such a value names no endpoint and is not stored. An `@` behind
+// the host does not count: `https://***@host/hook?to=a@b` is a masked URL.
+func URLIsRedacted(rawURL string) bool {
+	if strings.HasPrefix(rawURL, unparsableURLPrefix) {
 		return true
 	}
-	before, _, found := strings.Cut(rawURL, redactedUserInfo)
-	return found && strings.Count(rawURL, "@") == 1 && (before == "" || strings.HasSuffix(before, "//"))
+	before, rest, found := strings.Cut(rawURL, redactedUserInfo)
+	if !found || strings.Contains(before, "@") {
+		return false
+	}
+	if before == "" {
+		return !strings.Contains(rest, "@")
+	}
+	if scheme, behind, ok := strings.Cut(before, "//"); !ok || behind != "" || strings.ContainsAny(scheme, "/?#") {
+		return false
+	}
+	if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+		rest = rest[:end]
+	}
+	return !strings.Contains(rest, "@")
+}
+
+// URLOrigin returns scheme and host of rawURL for a log line. The path and
+// the query of a URL can hold a token as well as its userinfo can.
+func URLOrigin(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Host == "" {
+		return unparsableURLPrefix + "url>"
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// ValidateURLsForSave refuses a section with a URL of [LoginURLPaths] that
+// still carries the mask [RedactURL] puts in place of its login: storing it
+// would replace the login with the mask. It runs on the save and on the
+// import of the section, not on a load. For the broker URL see
+// [NorthMQTT.ValidateForSave] too.
+func (c *Config) ValidateURLsForSave(section string) error {
+	tree, err := configTree(c)
+	if err != nil {
+		return err
+	}
+	for _, path := range LoginURLPaths() {
+		if !strings.HasPrefix(path, section+".") {
+			continue
+		}
+		rawURL, _ := valueAtPath(tree, path).(string)
+		switch {
+		case path == brokerURLPath:
+			if URLIsRedacted(rawURL) {
+				return ErrMQTTBrokerURLCredentials
+			}
+		case urlCarriesMask(rawURL):
+			return fmt.Errorf("config: %s: *** stands for the user name and password of the stored URL and "+
+				"cannot be used in another one; enter them again (https://user:password@host/...)", path)
+		}
+	}
+	return nil
+}
+
+// urlCarriesMask reports whether rawURL holds the mask of a withheld login,
+// also where only a user name or a password was typed next to it.
+func urlCarriesMask(rawURL string) bool {
+	if URLIsRedacted(rawURL) {
+		return true
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u.User == nil {
+		return false
+	}
+	password, _ := u.User.Password()
+	return u.User.Username() == urlLoginMask || password == urlLoginMask
 }
 
 // ErrMQTTBrokerURLCredentials is returned by [NorthMQTT.ValidateForSave] for
@@ -3176,7 +3265,7 @@ var ErrMQTTBrokerURLCredentials = errors.New("config: mqtt.broker_url: must not 
 // their place. A URL that does not parse reports false; [Config.Validate]
 // refuses it on its own.
 func (m NorthMQTT) BrokerURLHasCredentials() bool {
-	if BrokerURLIsRedacted(m.BrokerURL) {
+	if URLIsRedacted(m.BrokerURL) {
 		return true
 	}
 	u, err := url.Parse(m.BrokerURL)

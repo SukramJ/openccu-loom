@@ -505,6 +505,12 @@ by `token_env`. An enabled block without an `endpoint` is rejected when
 the configuration is validated; a missing token is logged at start and
 nothing is forwarded.
 
+Do not put a user name or a password in `endpoint`: only the write token is
+sent. A login that is stored there is shown as `***@`, by the rules described
+under [`north.webhook`](#northwebhook), which also hold for
+`north.rest.tracing.otlp_endpoint`. That URL may carry a login; it is sent
+as Basic authentication.
+
 Only genuine live values are forwarded: a value replayed from the cache
 at start, or the zero a data point holds before its first report, is not
 a measurement.
@@ -527,6 +533,14 @@ these are real device writes, so they carry full authorization weight.
 Both directions are wired once at boot — toggling is restart-required.
 
 Fields: see [`north.webhook` in the configuration reference](../reference/configuration.md#north-webhook). Defaults not shown in the reference: `north.webhook.events` all; `north.webhook.centrals` all; `north.webhook.timeout_ms` `10000`.
+
+A user name and a password in `url` (`https://user:password@host/hook`)
+are sent as Basic authentication. The Config UI, the REST API and a
+redacted `config export` show them as `***@`; the path and the query stay
+readable for administrators. Saving the section with the URL unchanged
+keeps the stored login. To change the URL, enter the login again: another
+URL that still carries `***` is refused. The log names only the scheme and
+the host of the URL.
 
 `secret` is the shared key for the `X-OpenCCU-Signature` HMAC-SHA256
 body signature (empty = no signature header). `events` and `centrals`

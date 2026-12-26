@@ -141,7 +141,7 @@ func buildMeasurementExporter(mc config.NorthMeasurements, logger *slog.Logger) 
 		}
 		logger.Info("measurements.enabled",
 			slog.String("kind", config.MeasurementsKindInfluxDB),
-			slog.String("endpoint", mc.Endpoint),
+			slog.String("endpoint", config.URLOrigin(mc.Endpoint)),
 			slog.String("bucket", mc.Bucket))
 		return measurements.NewInfluxExporter(measurements.InfluxConfig{
 			Endpoint:      mc.Endpoint,

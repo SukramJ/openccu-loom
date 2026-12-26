@@ -215,7 +215,7 @@ func (o *Outbound) Start(_ context.Context) error {
 	o.mu.Unlock()
 
 	o.logger.Info("webhook.outbound.started",
-		slog.String("url", o.cfg.URL),
+		slog.String("url", config.URLOrigin(o.cfg.URL)),
 		slog.Int64("centrals", centrals.Load()),
 		slog.Bool("alarm", alarmWired))
 	return nil
@@ -684,7 +684,7 @@ func (o *Outbound) deliver(d delivery) {
 func (o *Outbound) post(d delivery) (retry bool, err error) {
 	req, err := http.NewRequestWithContext(o.baseCtx, http.MethodPost, o.cfg.URL, bytes.NewReader(d.body))
 	if err != nil {
-		return false, err
+		return false, httpx.WithoutURL(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-OpenCCU-Event", d.event)
@@ -694,7 +694,7 @@ func (o *Outbound) post(d delivery) (retry bool, err error) {
 	}
 	resp, err := o.client.Do(req)
 	if err != nil {
-		return true, err
+		return true, httpx.WithoutURL(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {

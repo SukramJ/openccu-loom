@@ -181,7 +181,7 @@ func wireSharedInfrastructure(
 			Logger:   logger.With(slog.String("component", "otlp")),
 		})
 		observability.SetSpanExporter(otlpExp)
-		logger.Info("otlp.trace.enabled", slog.String("endpoint", ep))
+		logger.Info("otlp.trace.enabled", slog.String("endpoint", config.URLOrigin(ep)))
 	}
 
 	teardown = func() { //nolint:contextcheck // shutdown path must not inherit the cancelled daemon ctx

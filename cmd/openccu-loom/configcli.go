@@ -12,6 +12,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/build"
@@ -240,6 +242,13 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 	if err := validateImportedMQTT(doc); err != nil {
 		return err
 	}
+	// The masked URL of a redacted document can stand for the stored one, so
+	// that document is checked once the stored values are merged into it.
+	if !doc.Redacted {
+		if err := validateImportedURLs(doc); err != nil {
+			return err
+		}
+	}
 
 	// Warn that a redacted document cannot carry credentials back.
 	if doc.Redacted {
@@ -284,8 +293,8 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 
 	// A redacted document carries JSON null for every secret leaf and an empty
 	// password_plain; the stored values are the only place those credentials
-	// still exist. Read them before --replace deletes anything, so the merge
-	// below has something to fall back to in both modes.
+	// still exist. Read them before --replace deletes anything, so both modes
+	// fall back to them and an import that is refused changes nothing.
 	var (
 		storedSections map[string][]byte
 		storedCentrals map[string]sqlite.CentralRow
@@ -293,6 +302,12 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 	if doc.Redacted {
 		storedSections, storedCentrals, err = snapshotStoredSecrets(ctx, sectionStore, centralsStore)
 		if err != nil {
+			return err
+		}
+		for section, value := range doc.Sections {
+			doc.Sections[section] = configstore.RestoreRedactedSecrets(configstore.Section(section), value, storedSections[section])
+		}
+		if err := validateImportedURLs(doc); err != nil {
 			return err
 		}
 	}
@@ -303,7 +318,7 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 		}
 	}
 
-	if err := upsertImportedSections(ctx, sectionStore, doc, storedSections); err != nil {
+	if err := upsertImportedSections(ctx, sectionStore, doc); err != nil {
 		return err
 	}
 	if err := upsertImportedCentrals(ctx, centralsStore, doc, storedCentrals); err != nil {
@@ -336,6 +351,27 @@ func validateImportedMQTT(doc configExportDoc) error {
 	return nil
 }
 
+// validateImportedURLs refuses a document with a URL that still carries the
+// mask of a withheld login, as a save on the settings page does.
+func validateImportedURLs(doc configExportDoc) error {
+	for section, raw := range doc.Sections {
+		sec := configstore.Section(section)
+		if len(raw) == 0 || !slices.ContainsFunc(config.LoginURLPaths(), func(path string) bool {
+			return strings.HasPrefix(path, section+".")
+		}) {
+			continue
+		}
+		var cfg config.Config
+		if err := configstore.ApplySectionToConfig(sec, raw, &cfg); err != nil {
+			return fmt.Errorf("config import: section %s: %w", section, err)
+		}
+		if err := cfg.ValidateURLsForSave(section); err != nil {
+			return fmt.Errorf("config import: %w", err)
+		}
+	}
+	return nil
+}
+
 // deleteAllConfigRows clears every stored section and central, the first half
 // of an import in --replace mode.
 func deleteAllConfigRows(
@@ -364,22 +400,14 @@ func deleteAllConfigRows(
 	return nil
 }
 
-// upsertImportedSections writes the document's sections. For a redacted
-// document every withheld secret leaf falls back to the value stored in the
-// database, so importing an export that was never allowed to carry the
-// credentials cannot destroy them.
+// upsertImportedSections writes the document's sections.
 func upsertImportedSections(
 	ctx context.Context,
 	sectionStore *sqlite.ConfigSectionStore,
 	doc configExportDoc,
-	stored map[string][]byte,
 ) error {
 	for section, valueJSON := range doc.Sections {
-		payload := []byte(valueJSON)
-		if doc.Redacted {
-			payload = configstore.RestoreRedactedSecrets(configstore.Section(section), payload, stored[section])
-		}
-		if _, err := sectionStore.Put(ctx, section, payload, "cli-import"); err != nil {
+		if _, err := sectionStore.Put(ctx, section, valueJSON, "cli-import"); err != nil {
 			return fmt.Errorf("config import: put section %s: %w", section, err)
 		}
 	}
