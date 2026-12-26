@@ -108,7 +108,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a restart it was missing without a health report. A siren still on in it
   could stay on and could not be silenced, and repairing the configuration
   brought the zone back disarmed. Now the health names the zone, the siren
-  stops, and the repaired zone resumes the state it was in. A running zone kept
+  stops (also a smoke detector whose state is not known yet), and the repaired zone resumes the state it was in. A running zone kept
   its protection before as well, but its panel lost the modes and the code
   requirement, and its schedules stopped. Security shows an alarm that resumes
   with the repair and does not report it again. A duress code entered to

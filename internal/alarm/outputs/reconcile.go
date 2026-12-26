@@ -5,6 +5,7 @@ package outputs
 
 import (
 	"context"
+	"slices"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
@@ -101,6 +102,10 @@ func (m *Manager) AdoptBounded(ctx context.Context, zoneID string, incidentID in
 // BoundSounding gives every sounding output of a zone the engine had to
 // leave out the stop its alarm would have had. An output whose stop is still
 // to come keeps it, so a repeated pass does not extend the time.
+//
+// With an incident that includes the smoke detectors that have not reported
+// yet. A CCU can be ready without their value, their tone has no end of its
+// own, and no later pass is certain. An unneeded stop does no harm.
 func (m *Manager) BoundSounding(ctx context.Context, zoneID string, incidentID int64) {
 	var ids []string
 	for _, so := range m.Sounding(ctx, zoneID) {
@@ -113,7 +118,31 @@ func (m *Manager) BoundSounding(ctx context.Context, zoneID string, incidentID i
 		ids = append(ids, so.OutputID)
 		m.journalEntry(ctx, hmenum.AlarmJournalClassTrigger, zoneID, "sounding_siren_adopted", so.OutputID, incidentID, nil)
 	}
+	if incidentID != 0 {
+		ids = append(ids, m.unreadSmokeSounders(zoneID)...)
+	}
 	m.AdoptBounded(ctx, zoneID, incidentID, ids)
+}
+
+// unreadSmokeSounders returns the smoke detectors of the zone that are there
+// but have not reported their state, and have no stop to come.
+func (m *Manager) unreadSmokeSounders(zoneID string) []string {
+	m.mu.Lock()
+	instances := slices.DeleteFunc(slices.Clone(m.byZone[zoneID]), func(inst *instance) bool {
+		return inst.row.Class != hmenum.AlarmOutputClassSmokeSounder || m.active[inst.row.ID] != nil
+	})
+	m.mu.Unlock()
+	var ids []string
+	for _, inst := range instances {
+		dev, err := m.resolver.SmokeSounder(inst.row.CentralName, inst.row.ChannelAddress)
+		if err != nil {
+			continue
+		}
+		if _, observed := dev.IsActive(); !observed {
+			ids = append(ids, inst.row.ID)
+		}
+	}
+	return ids
 }
 
 // StopUnowned stops every sounding output of a disarmed zone that has

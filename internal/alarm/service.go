@@ -745,7 +745,7 @@ func (s *Service) reconcile(ctx context.Context) {
 	// A zone the engine had to leave out can still have a siren on from
 	// before the restart, and nobody else would end it.
 	for zoneID, zone := range s.engine.UnreadableZones() {
-		if zone.Running != nil || len(s.manager.Sounding(ctx, zoneID)) == 0 {
+		if zone.Running != nil {
 			continue
 		}
 		if alarming, incidentID := s.engine.StoredAlarm(ctx, zoneID); alarming {

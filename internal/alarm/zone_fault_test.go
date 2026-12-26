@@ -281,3 +281,44 @@ func TestTheSirenOfAnUnreadableZoneEnds(t *testing.T) {
 		})
 	}
 }
+
+// TestAnUnreadSmokeSounderOfAnUnreadableZoneEnds leaves out a zone whose
+// alarm made its smoke detectors sound. That tone has no end of its own, and
+// the detector has not said yet whether it is on: the value was missing when
+// the CCU became ready. It has to get its stop all the same, but only for an
+// alarm that is still open.
+func TestAnUnreadSmokeSounderOfAnUnreadableZoneEnds(t *testing.T) {
+	t.Parallel()
+	for _, alarm := range []bool{true, false} {
+		t.Run(map[bool]string{true: "alarm", false: "armed"}[alarm], func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			f := newZoneFaultFixture(t)
+			f.zone("eg", unreadableZone)
+			if err := f.stores.State.Upsert(ctx, sqlitestore.AlarmStateRow{ZoneID: "eg", State: hmenum.AlarmZoneStateArmed, Mode: hmenum.AlarmModeFull}); err != nil {
+				t.Fatalf("store state: %v", err)
+			}
+			if alarm {
+				if _, err := f.stores.Incidents.Create(ctx, sqlitestore.AlarmIncident{ZoneID: "eg", Mode: hmenum.AlarmModeFull, StartedAtMS: time.Now().UnixMilli()}); err != nil {
+					t.Fatalf("store incident: %v", err)
+				}
+			}
+			if err := f.stores.Outputs.Upsert(ctx, sqlitestore.AlarmOutputRow{
+				ID: "smoke", ZoneID: "eg", Name: "Smoke", Class: hmenum.AlarmOutputClassSmokeSounder,
+				CentralName: "ccu", ChannelAddress: "0001D3C99ABCDE:1", ConfigJSON: `{"duration_s":1}`,
+			}); err != nil {
+				t.Fatalf("store output: %v", err)
+			}
+			f.start()
+			writer := &recordingCommandWriter{mu: make(chan struct{}, 1)}
+			addSmokeSounder(t, f.unit, "ccu-HmIP-RF", "0001D3C99ABCDE", "0001D3C99ABCDE:1", writer)
+			f.unit.EventBus.Publish(hmevent.CentralSouthboundReadyEvent{CentralName: "ccu"})
+			if writer.sawValue("INTRUSION_ALARM_OFF") {
+				t.Fatal("stopped at once, want the tone to last its time")
+			}
+			if got := writer.waitSurfaces("INTRUSION_ALARM_OFF", 2*time.Second); (len(got) > 0) != alarm {
+				t.Errorf("stopped = %v, want %v", len(got) > 0, alarm)
+			}
+		})
+	}
+}
