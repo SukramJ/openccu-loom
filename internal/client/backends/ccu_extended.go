@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The openccu-loom Authors.
 
-// Extended Operations implementations for CcuBackend — install mode,
-// service/alarm messages, rooms, functions, renaming, inbox, programs,
-// system variables, bulk device data, backup, and firmware trigger.
+// Extended Operations implementations for CcuBackend — what goes beyond
+// devices, paramsets and values: among others install mode, service/alarm
+// messages, rooms, functions, renaming, inbox, programs, system variables,
+// bulk device data, backup, reboot, and firmware trigger.
 
 package backends
 

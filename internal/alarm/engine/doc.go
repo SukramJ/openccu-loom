@@ -9,8 +9,10 @@
 // states, verbs (arm / disarm / silence / acknowledge), readiness,
 // incidents, and the restart-restore semantics of
 // notes/concepts/alarm-concept.md §10.2. It talks to the outside world through
-// narrow ports only: persistence stores, an OutputPort (the output
-// drivers), an EventSink (bus publishing), and a Journal facade. The
+// narrow ports only, declared in ports.go: persistence stores, an
+// OutputPort (the output drivers), an EventSink (bus publishing), a
+// Journal facade, and the optional ports for codes, sensor values, the
+// motion reset and the timers. The
 // hard safety invariants of notes/concepts/alarm-concept.md §2 shape the write
 // ordering throughout: activation accounting is persisted before
 // outputs fire (S1), a persisted silence is never lost or overwritten

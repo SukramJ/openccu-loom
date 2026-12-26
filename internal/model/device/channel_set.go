@@ -159,9 +159,9 @@ type SetOptions struct {
 	Source string
 }
 
-// --- Operator-assigned identity (name / rooms / functions / ise-id) -----
+// --- Operator-assigned identity (name / rooms / functions / ise-id / taxonomy) -----
 //
-// These four carry CCU-owned operator state. The ingest pipeline seeds them
+// These carry CCU-owned operator state. The ingest pipeline seeds them
 // while it builds the channel, and both the pipeline (on reconnect / hot-plug)
 // and the rename path rewrite them while north-bound readers are serving
 // requests, so every access goes through mu. The getters hand out copies of

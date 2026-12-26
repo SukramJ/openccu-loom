@@ -5,8 +5,9 @@
 // GET /api/v1/warnings: one server-side aggregate over the daemon's
 // existing diagnostic surfaces — unhealthy health components, open
 // diagnoses (ADR 0098), per-central service-message backlogs and, when
-// wired, pending client-pairing requests — so the Status card renders
-// one list instead of re-deriving each.
+// wired, pending client-pairing requests and centrals that still have to
+// move to the openccu-lite system type — so the Status card renders one
+// list instead of re-deriving each.
 //
 // A warning can be silenced per user for a fixed period. A silence ends
 // early when its warning's condition clears, so a re-occurrence alerts

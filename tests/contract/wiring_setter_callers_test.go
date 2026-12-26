@@ -26,7 +26,7 @@ import (
 // plainly; a seam kept for tests belongs deleted, because a setter only
 // tests call is a setter production does not need.
 var wiringSettersWithoutCaller = map[string]string{
-	"github.com/SukramJ/openccu-loom/internal/central.QueryFacade.SetInstallModeProvider":                "install-mode status is served straight from HubCoordinator.InstallModeDPs() by ws_adapters.go and handlers/system_hub.go; QueryFacade.GetInstallMode has no caller",
+	"github.com/SukramJ/openccu-loom/internal/central.QueryFacade.SetInstallModeProvider":                "install-mode status is served straight from hub.Hub.InstallModeDPs() by ws_adapters.go and handlers/system_hub.go; QueryFacade.GetInstallMode has no caller",
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators.CacheCoordinator.SetPersister":        "the persistent values cache runs through store/sqlite/values_cache.go and adapter/values_cache_flush.go, wired in cmd/openccu-loom/values_cache_wiring.go; this interface is an unused parallel path",
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators.HubCoordinator.SetProgramStateWriter": "program enable/disable runs through hub.Program.SetEnabled and its own per-instance writer wired in hub_wiring.go; SetProgramState has no caller",
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators.HubCoordinator.SetSysvarGetter":       "sysvar reads use the cached hub.Sysvar.Value(), kept fresh by the periodic scan and push updates; GetSystemVariable has no caller",

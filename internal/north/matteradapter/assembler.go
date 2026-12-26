@@ -717,8 +717,9 @@ func (a *Assembler) channelSpecs(ctx context.Context, centralName string, names 
 
 	// Generic DPs project to Matter on two paths:
 	//
-	//   1. EndpointSource — the DP is its own actor (today only
-	//      [generic.Switch] on STATE → OnOffPlugInUnit). Skipped on
+	//   1. A device or server source ([projectionOf]) — the DP is its
+	//      own actor, as [generic.Switch] and [generic.Select] are.
+	//      Skipped on
 	//      channels that already host a Custom-DP wrapper (the wrapper
 	//      owns the channel's Matter projection and would double up).
 	//   2. MeasurementSource — Button / Action PRESS_*,

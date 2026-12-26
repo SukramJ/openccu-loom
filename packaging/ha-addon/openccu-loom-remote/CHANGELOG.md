@@ -4,6 +4,14 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.124.0
+
+- **Version follows OpenCCU-Loom 0.124.0**: a burglary during a smoke alarm
+  raises its own alarm, a silent panic stays hidden, a mode change of an armed
+  zone needs the code, wired BidCos devices are found with a search, and the
+  audit log records every login and change. Read the notes of the
+  OpenCCU-Loom changelog before you update the daemon.
+
 # 0.123.0
 
 - **Version follows OpenCCU-Loom 0.123.0**: fixes for HmIP dimmers, start

@@ -105,9 +105,9 @@ type wsCommandWiring struct {
 // wireWSCommands registers every WS command set onto hub.
 //
 // Adapters that cannot yet be bridged (ChangeHistory, ThrottleStats,
-// DeviceStatistics) are left nil — the corresponding command
-// families are simply not registered, which is safe: the client receives
-// "unknown_command" rather than a panic.
+// DeviceStatistics) are left nil — the corresponding commands are then
+// registered with a stub, so the client receives "not_implemented" with
+// the reason.
 func wireWSCommands(wsHub *ws.Hub, w wsCommandWiring) {
 	router := wsHub.Router()
 	// Install the cross-cutting boundary so every WS command emits the

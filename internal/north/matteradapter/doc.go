@@ -21,24 +21,28 @@
 // describes their endpoints, then is done. Re-running on model changes
 // is the caller's responsibility: the daemon subscribes to the event bus
 // and syncs the described endpoints into the node when devices are
-// added, removed, renamed or released, and when a central becomes
-// ready; a reachability change is forwarded to the bridged endpoint as
+// added, removed, renamed or released, when an installed firmware
+// changes, and when a central becomes ready; a reachability change is forwarded to the bridged endpoint as
 // a ReachableChanged event without a sync.
 //
 // Source surface (see ADR 0012 §"Source surface"):
 //
-//   - Custom DPs implementing [contract.EndpointSource] →
+// A data point projects an endpoint of its own when it implements
+// [interfaces.MatterDeviceSource], which every projecting data point of
+// this model does, or [contract.EndpointSource].
+//
+//   - Custom DPs projecting an endpoint →
 //     one endpoint per channel hosting a Matter-mappable Custom DP.
-//   - Calculated / Combined DPs implementing
-//     [contract.EndpointSource] → one endpoint per DP.
+//   - Calculated / Combined DPs projecting an endpoint →
+//     one endpoint per DP.
 //   - Calculated DPs implementing [contract.MeasurementSource]
-//     (and not EndpointSource) → one standalone sensor endpoint per
+//     (and projecting no endpoint) → one standalone sensor endpoint per
 //     measurement, gated by the IncludeMeasurements config flag.
-//   - Generic DPs implementing [contract.EndpointSource] →
+//   - Generic DPs projecting an endpoint →
 //     one endpoint per DP, but only on channels without a Custom-DP
 //     wrapper (the wrapper owns the channel's Matter projection
-//     otherwise, so this avoids double-publishing). Today only
-//     [generic.Switch] on STATE → OnOffPlugInUnit qualifies.
+//     otherwise, so this avoids double-publishing). They are
+//     [generic.Switch] and [generic.Select].
 //   - Generic DPs implementing [contract.MeasurementSource] →
 //     one standalone sensor endpoint per row (Button / Action
 //     PRESS_*, BinarySensor, Sensor[float64]). The allowlist filter

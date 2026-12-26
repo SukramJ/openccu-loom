@@ -2,8 +2,9 @@
 // Copyright (C) 2026 The openccu-loom Authors. Portions derived from chi, Copyright 2015-present Peter Kieltyka, Google Inc., MIT.
 
 // Package middleware collects the cross-cutting chi middlewares
-// applied by the REST router: request ID, structured logging,
-// recovery, and a request timeout.
+// applied by the REST router. This file holds the request ID, structured
+// logging, recovery and the request timeout; every other middleware has a
+// file of its own.
 package middleware
 
 import (
