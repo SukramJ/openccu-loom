@@ -5,6 +5,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
@@ -164,6 +166,52 @@ func TestWriteServerErrorOmitsRawErrorFromBody(t *testing.T) {
 	if !strings.Contains(body, "Widget query failed") {
 		t.Errorf("expected the generic title in the body, got %s", body)
 	}
+}
+
+// TestLinkWritesAnswerAnUnencodableTextWithBadRequest pins that a link name or
+// description the CCU transports refuse is the caller's 400, not a 502 the SPA
+// renders as an unreachable CCU, and that the backend host in the wrapped
+// error stays out of the body. The ordinary failure is the negative control.
+func TestLinkWritesAnswerAnUnencodableTextWithBadRequest(t *testing.T) {
+	t.Parallel()
+	refused := fmt.Errorf("xml-rpc addLink @ ccu.example:2010: encode call: %w: \"A –\"", hmerr.ErrUnencodableString)
+	for name, handler := range map[string]func(LinksService) http.HandlerFunc{"add": AddLink, "update": UpdateLink} {
+		for _, tc := range []struct {
+			err    error
+			status int
+			title  string
+		}{
+			{refused, http.StatusBadRequest, "Unencodable string"},
+			{errors.New("CCU refused"), http.StatusBadGateway, "link failed"},
+		} {
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(
+				`{"sender_address":"A:1","receiver_address":"B:1","description":"A – B"}`,
+			))
+			w := httptest.NewRecorder()
+			handler(failingLinkWriter{err: tc.err})(w, req)
+			if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.title) {
+				t.Errorf("%s, %v: got %d %s, want %d with %q", name, tc.err, w.Code, w.Body.String(), tc.status, tc.title)
+			}
+			if strings.Contains(w.Body.String(), "ccu.example") {
+				t.Errorf("%s: body names the backend host: %s", name, w.Body.String())
+			}
+		}
+	}
+}
+
+// failingLinkWriter fails both link writes with err; every other method is
+// the embedded nil interface and must not be reached.
+type failingLinkWriter struct {
+	LinksService
+	err error
+}
+
+func (f failingLinkWriter) AddLink(context.Context, string, string, string, string) error {
+	return f.err
+}
+
+func (f failingLinkWriter) SetLinkInfo(context.Context, string, string, string, string) error {
+	return f.err
 }
 
 // TestWriteServerErrorAnswersAnUnknownDeviceWithNotFound pins the one place

@@ -6,6 +6,7 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -45,5 +46,23 @@ func TestParamsetPutUnencodableStringReturnsTypedCode(t *testing.T) {
 	if res.Error.Code != CommandErrorUnencodableString {
 		t.Fatalf("error code = %q, want %q (message: %s)",
 			res.Error.Code, CommandErrorUnencodableString, res.Error.Message)
+	}
+}
+
+// TestUnencodableStringKeepsItsCodeThroughTheErrorWrappers pins that the two
+// helpers handlers wrap domain failures with keep the typed code, so
+// commands such as links.add do not report an internal error. The ordinary
+// failure is the negative control.
+func TestUnencodableStringKeepsItsCodeThroughTheErrorWrappers(t *testing.T) {
+	refused := fmt.Errorf("encode call: %w", hmerr.ErrUnencodableString)
+	if got := commandErr(CommandErrorInternal, "add_link: ", refused).Code; got != CommandErrorUnencodableString {
+		t.Errorf("commandErr code = %q, want %q", got, CommandErrorUnencodableString)
+	}
+	if got := wrapDomainError("rename", refused).Code; got != CommandErrorUnencodableString {
+		t.Errorf("wrapDomainError code = %q, want %q", got, CommandErrorUnencodableString)
+	}
+	ordinary := errors.New("CCU refused")
+	if got := commandErr(CommandErrorInternal, "add_link: ", ordinary).Code; got != CommandErrorInternal {
+		t.Errorf("ordinary failure: code = %q, want %q", got, CommandErrorInternal)
 	}
 }

@@ -82,8 +82,8 @@ var (
 	// decodes only the five named XML entities, so a numeric character
 	// reference is stored literally), so a '€', an emoji or a Cyrillic
 	// letter has no faithful encoding on the wire. The write is refused
-	// before any RPC is issued; callers answer with HTTP 422 / WS code
-	// "unencodable_string" and name the offending value.
+	// before any RPC is issued; callers answer with HTTP 400 / WS code
+	// "unencodable_string".
 	ErrUnencodableString = hmrpc.ErrUnencodableString
 
 	// ErrLinkParamsetNotAddressable signals a paramset write keyed with the
