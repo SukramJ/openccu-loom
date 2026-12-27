@@ -32,6 +32,16 @@ func TestClassifyAutoSysvar_LongestMatch(t *testing.T) {
 			wantDevCls: "energy", wantUnit: "Wh", wantState: "total_increasing",
 		},
 		{
+			name: "svEnergyCounterGas_2429_ABC0123456:1", wantOK: true,
+			wantKey:    "discovery.energy_counter_gas_total",
+			wantDevCls: "gas", wantUnit: "m³", wantState: "total_increasing",
+		},
+		{
+			name: "svEnergyCounterIEC_2429_ABC0123456:1", wantOK: true,
+			wantKey:    "discovery.energy_counter_iec_total",
+			wantDevCls: "energy", wantUnit: "kWh", wantState: "total_increasing",
+		},
+		{
 			name: "svHmIPRainCounter_1234_000A:1", wantOK: true,
 			wantKey:    "discovery.rain_counter_total",
 			wantDevCls: "", wantUnit: "mm", wantState: "total_increasing",

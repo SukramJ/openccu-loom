@@ -26,6 +26,9 @@ func TestClassifyAutoSysvarPrefersTheLongestToken(t *testing.T) {
 	}{
 		{"svEnergyCounter", hub.AutoSysvarEnergyCounter, "Wh"},
 		{"svEnergyCounterFeedIn", hub.AutoSysvarEnergyCounterFeedIn, "Wh"},
+		// The HM-ES-TX-WM's gas and IEC counters are not in Wh.
+		{"svEnergyCounterGas_2429_ABC0123456:1", hub.AutoSysvarEnergyCounterGas, "m³"},
+		{"svEnergyCounterIEC_2429_ABC0123456:1", hub.AutoSysvarEnergyCounterIEC, "kWh"},
 		{"svHmIPRainCounter", hub.AutoSysvarRainCounter, "mm"},
 		{"svHmIPRainCounterToday", hub.AutoSysvarRainCounterToday, "mm"},
 		{"svHmIPRainCounterYesterday", hub.AutoSysvarRainCounterYesterday, "mm"},

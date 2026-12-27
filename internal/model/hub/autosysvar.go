@@ -16,6 +16,12 @@ const (
 	AutoSysvarEnergyCounter AutoSysvarKind = "energy_counter_total"
 	// AutoSysvarEnergyCounterFeedIn is cumulative fed-in energy.
 	AutoSysvarEnergyCounterFeedIn AutoSysvarKind = "energy_counter_feed_in_total"
+	// AutoSysvarEnergyCounterGas is the cumulative gas volume of an
+	// HM-ES-TX-WM; the CCU sums up GAS_ENERGY_COUNTER.
+	AutoSysvarEnergyCounterGas AutoSysvarKind = "energy_counter_gas_total"
+	// AutoSysvarEnergyCounterIEC is the cumulative energy an HM-ES-TX-WM reads
+	// from an IEC meter; the CCU sums up IEC_ENERGY_COUNTER, which is in kWh.
+	AutoSysvarEnergyCounterIEC AutoSysvarKind = "energy_counter_iec_total"
 	// AutoSysvarRainCounter is cumulative rainfall since the counter began.
 	AutoSysvarRainCounter AutoSysvarKind = "rain_counter_total"
 	// AutoSysvarRainCounterToday is rainfall since midnight.
@@ -57,6 +63,8 @@ type AutoSysvarClass struct {
 // the all-time total, which is a plausible number and therefore not noticed.
 var autoSysvarTokens = map[string]AutoSysvarClass{
 	"svEnergyCounterFeedIn":          {AutoSysvarEnergyCounterFeedIn, "Wh", true},
+	"svEnergyCounterGas":             {AutoSysvarEnergyCounterGas, "m³", true},
+	"svEnergyCounterIEC":             {AutoSysvarEnergyCounterIEC, "kWh", true},
 	"svEnergyCounter":                {AutoSysvarEnergyCounter, "Wh", true},
 	"svHmIPRainCounterToday":         {AutoSysvarRainCounterToday, "mm", true},
 	"svHmIPRainCounterYesterday":     {AutoSysvarRainCounterYesterday, "mm", true},
