@@ -33,7 +33,11 @@ func (s *pairedSite) clusterVersion(t *testing.T, ep datatype.EndpointNumber, cl
 	}
 	for i := range r.Attributes {
 		if r.Attributes[i].Path.Cluster == cluster {
-			return r.Attributes[i].DataVersion, true
+			v := r.Attributes[i].DataVersion
+			if v == nil {
+				t.Fatalf("the report on cluster 0x%04X states no DataVersion", cluster)
+			}
+			return *v, true
 		}
 	}
 	return 0, false

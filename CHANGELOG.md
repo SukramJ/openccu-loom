@@ -6,6 +6,17 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **go-fabric v0.48.0 → v0.49.0.** Pairing with Apple Home: an iPhone's mDNS
+  question that asks for a direct answer gets one; an iPhone was seen failing
+  to pair without it. The country code a controller sends at commissioning is
+  stored as the node's Location, until its last fabric is gone. After a restart
+  the node takes up only the subscriptions it held when it stopped, no longer
+  those a controller had ended. The schema snapshot moves to matter.js
+  2fc8945be with an unchanged model; the store schema is unchanged.
+- **go-fabric-ui v0.33.0 → v0.34.0** (Go module and npm package).
+
 ### Fixed
 
 - **MQTT: the CCU's gas and IEC total counters of an HM-ES-TX-WM have the right
