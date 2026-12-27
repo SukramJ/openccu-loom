@@ -46,6 +46,8 @@
   "discovery.daemon_status": "Daemon connection",
   "discovery.duration": "Duration",
   "discovery.energy_counter_feed_in_total": "Energy Counter feed in Total",
+  "discovery.energy_counter_gas_total": "Gas Counter Total",
+  "discovery.energy_counter_iec_total": "IEC Energy Counter Total",
   "discovery.energy_counter_total": "Energy Counter Total",
   "discovery.device_search": "Search for new devices ({iface})",
   "discovery.entity_name.button_lock": "Button lock",

@@ -6,6 +6,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **MQTT: the CCU's gas and IEC total counters of an HM-ES-TX-WM have the right
+  unit.** Home Assistant showed the gas counter in Wh; it is now a gas sensor in
+  m³. The counter of an IEC sensor was too low by a factor of 1000 and is now in
+  kWh. The two are called *Gas Counter Total* and *IEC Energy Counter Total*.
+
 ## [0.125.0] - 2026-12-27
 
 ### Added
