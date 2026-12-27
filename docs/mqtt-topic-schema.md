@@ -165,6 +165,24 @@ Go builder methods: `TopicBuilder.ParameterState`, `TopicBuilder.SlotState`,
 `TopicBuilder.WeekProfileState`, `TopicBuilder.ScheduleEntityState`,
 `TopicBuilder.ScheduleEntityAttrs`, `TopicBuilder.ScheduleSwitchState`.
 
+The device `info` item describes the device in `val`: its name, model, rooms
+and functions, and one row per channel under `channels`:
+
+```json
+{
+  "channel_no": 12,
+  "channel_name": "Blind living room",
+  "type": "BLIND_VIRTUAL_RECEIVER",
+  "paramset_keys": ["VALUES", "MASTER"],
+  "custom_dps": ["blind"]
+}
+```
+
+`channel_name` is the channel's name on the CCU and is absent when it has none.
+`paramset_keys` lists the paramsets the channel has data points in.
+`custom_dps` is absent when the channel carries no custom data point. The item
+is published again when the device or one of its channels is renamed.
+
 The `last_seen` item carries the last time the device was observed from the
 CCU — a report, whether or not a value changed, or a targeted read; the bulk
 reseed does not count. It moves on every report, so it is published at most

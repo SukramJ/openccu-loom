@@ -805,17 +805,6 @@ func GetChannel(idx DeviceIndex, labels ParameterLabeler) http.HandlerFunc {
 	}
 }
 
-func channelParamsetKeys(ch *device.Channel) []string {
-	keys := make([]string, 0, 2)
-	if ch.Len() > 0 {
-		keys = append(keys, string(hmenum.ParamsetKeyValues))
-	}
-	if ch.MasterLen() > 0 {
-		keys = append(keys, string(hmenum.ParamsetKeyMaster))
-	}
-	return keys
-}
-
 func toChannelSummary(ch *device.Channel, labels ParameterLabeler, serialSuffix string) ChannelSummary {
 	s := ChannelSummary{
 		Address:      ch.Address,
@@ -825,7 +814,7 @@ func toChannelSummary(ch *device.Channel, labels ParameterLabeler, serialSuffix 
 		Category:     ch.Type,
 		Name:         ch.Name(),
 		ParamsetKey:  string(ch.ParamsetIn),
-		ParamsetKeys: channelParamsetKeys(ch),
+		ParamsetKeys: ch.PopulatedParamsetKeys(),
 		DataPoints:   ch.Len(),
 	}
 	if cdp := ch.CustomDataPoint(); cdp != nil {

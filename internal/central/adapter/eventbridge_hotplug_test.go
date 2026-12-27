@@ -5,6 +5,8 @@ package adapter
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -232,5 +234,94 @@ func TestOnDeviceCreatedSkipsPublishForUnknownDevice(t *testing.T) {
 
 	if publishedForDevice(pub, "FFFFDEAD") {
 		t.Fatalf("DeviceCreatedEvent published for a device absent from ModelRegistry; published=%+v", pub.Published())
+	}
+}
+
+// deviceInfoChannels decodes the channel rows of the last device-info
+// document published for address, keyed by channel number.
+func deviceInfoChannels(t *testing.T, pub *mqtt.NoopClient, address string) map[int]map[string]any {
+	t.Helper()
+	var body []byte
+	for _, p := range pub.Published() {
+		if statusSuffix(p.Topic, "/"+address+"/info") {
+			body = p.Payload
+		}
+	}
+	if body == nil {
+		t.Fatalf("no device-info document published for %s", address)
+	}
+	var doc struct {
+		Val struct {
+			Channels []map[string]any `json:"channels"`
+		} `json:"val"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("decode device info: %v", err)
+	}
+	rows := make(map[int]map[string]any, len(doc.Val.Channels))
+	for _, row := range doc.Val.Channels {
+		no, ok := row["channel_no"].(float64)
+		if !ok {
+			t.Fatalf("channel row without channel_no: %v", row)
+		}
+		rows[int(no)] = row
+	}
+	return rows
+}
+
+// TestDeviceInfoTopicDescribesChannels pins the channel rows of the retained
+// device-info document: the operator's channel name, absent when there is
+// none and current after a channel rename, and only the paramsets the
+// channel has data points in.
+func TestDeviceInfoTopicDescribesChannels(t *testing.T) {
+	t.Parallel()
+
+	eb, pub := newHotplugBridgeEnv(t)
+	unit, ok := eb.registry.Get("ccu-01")
+	if !ok {
+		t.Fatal("unit ccu-01 not registered")
+	}
+	unit.MarkSouthboundReady()
+	dev, ok := unit.ModelRegistry.Get("0001ABCD")
+	if !ok {
+		t.Fatal("seed device 0001ABCD not found")
+	}
+	unnamed := dev.AddChannel("0001ABCD:1", 1, "SWITCH", hmenum.ParamsetKeyValues)
+	unnamed.Put(floatDP("0001ABCD:1", hmenum.ParameterLevel, nil))
+	named := dev.AddChannel("0001ABCD:2", 2, "SWITCH", hmenum.ParamsetKeyValues)
+	named.SetName("Stehlampe")
+	named.Put(floatDP("0001ABCD:2", hmenum.ParameterLevel, nil))
+	named.PutMaster(floatDP("0001ABCD:2", hmenum.ParameterLevel, nil))
+	dev.AddChannel("0001ABCD:3", 3, "SWITCH", hmenum.ParamsetKeyValues)
+
+	unit.EventBus.Publish(hmevent.DeviceCreatedEvent{
+		Base:        hmevent.NewBase(),
+		CentralName: "ccu-01",
+		InterfaceID: "HmIP-RF",
+		Address:     "0001ABCD",
+		Model:       "HmIP-STH",
+		Source:      hmenum.SourceOfDeviceCreationNew,
+	})
+	eb.Flush()
+
+	rows := deviceInfoChannels(t, pub, "0001ABCD")
+	if got := rows[2]["channel_name"]; got != "Stehlampe" {
+		t.Errorf("channel 2 channel_name = %v, want Stehlampe", got)
+	}
+	if got, present := rows[1]["channel_name"]; present {
+		t.Errorf("unnamed channel 1 carries channel_name = %v, want the field absent", got)
+	}
+	for no, want := range map[int][]any{1: {"VALUES"}, 2: {"VALUES", "MASTER"}, 3: {}} {
+		if got := rows[no]["paramset_keys"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("channel %d paramset_keys = %v, want %v", no, got, want)
+		}
+	}
+
+	if err := unit.RenameChannel(context.Background(), "0001ABCD:2", "Leselampe"); err != nil {
+		t.Fatalf("RenameChannel: %v", err)
+	}
+	eb.Flush()
+	if got := deviceInfoChannels(t, pub, "0001ABCD")[2]["channel_name"]; got != "Leselampe" {
+		t.Errorf("channel 2 channel_name after rename = %v, want Leselampe", got)
 	}
 }
