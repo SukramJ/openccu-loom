@@ -6,6 +6,19 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **MQTT: the device `info` topic carries the channel names.** Each row under
+  `channels` in `<name>/status/<central>/<iface>/<addr>/info` has a new field
+  `channel_name`, absent when the channel has no name. A rename publishes the
+  topic again.
+
+### Fixed
+
+- **MQTT: `paramset_keys` in the device `info` topic names the paramsets a
+  channel really has.** It listed `VALUES` and `MASTER` for every channel. The
+  list now matches `GET /devices/{addr}/channels`.
+
 ## [0.124.0] - 2026-12-26
 
 ### Changed

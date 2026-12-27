@@ -2452,8 +2452,9 @@ func (b *EventBridge) publishDeviceInfo(ctx context.Context, centralName, iface 
 	for _, ch := range chs {
 		row := payload.DeviceInfoChannelRow{
 			ChannelNo:    ch.Number,
+			ChannelName:  ch.Name(),
 			Type:         ch.Type,
-			ParamsetKeys: []string{"VALUES", "MASTER"},
+			ParamsetKeys: ch.PopulatedParamsetKeys(),
 		}
 		if cdp := ch.CustomDataPoint(); cdp != nil {
 			if slotted, ok := cdp.(payload.Slotted); ok {
