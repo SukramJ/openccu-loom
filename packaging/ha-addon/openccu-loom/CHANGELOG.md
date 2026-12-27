@@ -1,5 +1,14 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.125.0
+
+- **MAX! thermostats on Homegear get their climate entity**
+  (BC-RT-TRX-CyG, BC-RT-TRX-CyN, BC-TC-C-WM and their variants).
+- **MQTT**: the `info` topic of a device carries the channel names, and its
+  `paramset_keys` name only the paramsets a channel really has.
+
+The full list is in the changelog of the project.
+
 ## 0.124.0
 
 **Before the update**
