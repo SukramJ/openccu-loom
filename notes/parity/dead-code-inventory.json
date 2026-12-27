@@ -1,14 +1,14 @@
 {
-  "generated": "d5d38bf80",
-  "head": "d5d38bf80",
+  "generated": "3a7ad7bf7",
+  "head": "3a7ad7bf7",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6227,
-    "reachable": 4222,
+    "total_exported": 6229,
+    "reachable": 4224,
     "whitelisted": 1951,
     "unreachable": 54
   },
@@ -5913,7 +5913,7 @@
       "identifier": "ContentDispositionAttachment",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/write.go",
-      "line": 91
+      "line": 101
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6116,14 +6116,14 @@
       "identifier": "DecodeJSON",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/write.go",
-      "line": 109
+      "line": 119
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "DecodeJSONStatus",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/write.go",
-      "line": 44
+      "line": 45
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7369,14 +7369,14 @@
       "identifier": "IsBodyTooLargeError",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/write.go",
-      "line": 32
+      "line": 33
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "JSON",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/write.go",
-      "line": 96
+      "line": 106
     },
     {
       "package": "internal/north/rest/handlers",
@@ -10246,77 +10246,77 @@
       "identifier": "CommandErrorBadRequest",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 291
+      "line": 295
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorFeatureUnavailable",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 326
+      "line": 330
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorForbidden",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 296
+      "line": 300
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorInternal",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 292
+      "line": 296
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorLocked",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 315
+      "line": 319
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorNotFound",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 321
+      "line": 325
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorNotImplemented",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 307
+      "line": 311
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorRateLimited",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 310
+      "line": 314
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnauthorized",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 293
+      "line": 297
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnencodableString",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 301
+      "line": 305
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnknownCommand",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 290
+      "line": 294
     },
     {
       "package": "internal/north/rest/ws",
@@ -10813,7 +10813,7 @@
       "identifier": "NewCommandError",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 284
+      "line": 288
     },
     {
       "package": "internal/north/rest/ws",
@@ -10869,7 +10869,7 @@
       "identifier": "NewRouter",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 390
+      "line": 391
     },
     {
       "package": "internal/north/rest/ws",
@@ -11002,7 +11002,7 @@
       "identifier": "Result",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 611
+      "line": 612
     },
     {
       "package": "internal/north/rest/ws",
@@ -11016,7 +11016,7 @@
       "identifier": "Router",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 370
+      "line": 371
     },
     {
       "package": "internal/north/rest/ws",
@@ -11205,7 +11205,7 @@
       "identifier": "WriteCommands",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 451
+      "line": 452
     },
     {
       "package": "internal/north/ui/surface",
