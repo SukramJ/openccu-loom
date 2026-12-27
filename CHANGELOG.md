@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.125.0] - 2026-12-27
+
 ### Added
 
 - **MQTT: the device `info` topic carries the channel names.** Each row under

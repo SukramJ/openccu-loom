@@ -1057,9 +1057,9 @@ func (b *EventBridge) publishDeviceSnapshot(ctx context.Context, centralName str
 	b.markAvailability(ctx, centralName, ifaceID, d.Address, online)
 
 	// Device info + diagnostics topics (ADR 0011).
-	// Both are retained one-shot snapshots; the info topic
-	// re-publishes when the model gains channels or
-	// firmware-tracker fields update.
+	// Both are retained one-shot snapshots, published again on
+	// every pass over the device. A firmware change alone does
+	// not start one, so sw_version waits for the next pass.
 	b.publishDeviceInfo(ctx, centralName, ifaceID, d)
 	b.publishDeviceDiagnostics(ctx, centralName, ifaceID, d)
 	b.publishLastSeenSnapshot(ctx, centralName, ifaceID, d)
@@ -2424,7 +2424,7 @@ func lookupDPSource(
 // sw_version, manufacturer, rooms, functions, channels, …) and
 // publishes it to the per-device retained `<addr>/info` topic.
 //
-// The body is built from Device.InfoPayload (which harvests the
+// The body is built from Device.Info (which harvests the
 // `payload:"info"` tags) plus firmware tracker + channel summary.
 // Single retained snapshot — every consumer (REST, UI, HA, external)
 // reads from the same source.

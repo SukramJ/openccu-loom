@@ -4,6 +4,12 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.125.0
+
+- **Version follows OpenCCU-Loom 0.125.0**: MAX! thermostats on Homegear get
+  their climate entity, and the MQTT `info` topic of a device carries the
+  channel names.
+
 # 0.124.0
 
 - **Version follows OpenCCU-Loom 0.124.0**: a burglary during a smoke alarm
