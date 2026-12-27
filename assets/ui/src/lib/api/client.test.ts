@@ -755,6 +755,15 @@ describe("friendlyError — validation and conflict responses", () => {
     expect(message).not.toContain("/health");
   });
 
+  it("names an unstorable character instead of an unreachable CCU", async () => {
+    const err = await errorFrom(400, {
+      code: "validation_failed",
+      title: "Unencodable string",
+      detail: "string contains a character the wire cannot carry",
+    });
+    expect(friendlyError(err, translate)).toBe("api.error.unencodable_string");
+  });
+
   it("falls back to the framed status when the body carries no detail", async () => {
     const err = await errorFrom(409, "");
     expect(friendlyError(err, translate)).toBe(

@@ -19,6 +19,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A new direct link can be created with the suggested description again.** The
+  link wizard suggested a description with an en dash, which the CCU cannot
+  store, so the link was not created (#1352). It now uses a hyphen, as the CCU
+  WebUI does.
+- **A text the CCU cannot store is reported as such.** Names and descriptions
+  with characters outside ISO-8859-1 were answered with 502 and shown as "CCU
+  temporarily unreachable". REST now answers 400 and WebSocket commands
+  `unencodable_string`, and the web interface says that a character has to be
+  replaced.
 - **MQTT: the CCU's gas and IEC total counters of an HM-ES-TX-WM have the right
   unit.** Home Assistant showed the gas counter in Wh; it is now a gas sensor in
   m³. The counter of an IEC sensor was too low by a factor of 1000 and is now in

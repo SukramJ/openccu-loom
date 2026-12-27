@@ -15,6 +15,7 @@ import (
 	"net/http"
 
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
@@ -70,6 +71,15 @@ func writeServerError(w http.ResponseWriter, r *http.Request, status int, pType 
 	// answer of the assignment handlers.
 	if errors.Is(err, interfaces.ErrDeviceNotFound) {
 		problem.Write(w, http.StatusNotFound, problem.New(problem.TypeNotFound, r, "Device not found", err.Error()))
+		return
+	}
+	// A string the CCU transports cannot carry is refused before any RPC is
+	// issued: the caller's payload, not an upstream failure. The detail is
+	// the sentinel text alone, because the wrapped error names the backend
+	// host.
+	if errors.Is(err, hmerr.ErrUnencodableString) {
+		problem.Write(w, http.StatusBadRequest,
+			problem.New(problem.TypeValidation, r, "Unencodable string", hmerr.ErrUnencodableString.Error()))
 		return
 	}
 	// The raw error stays out of the response body by design (see
