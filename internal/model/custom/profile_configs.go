@@ -847,7 +847,7 @@ var ProfileConfigs = map[hmenum.DeviceProfile]*ProfileConfig{
 			PrimaryChannelSet:               true,
 			SecondaryChannels:               nil,
 			StateChannelOffset:              nil,
-			PrimaryChannelTypes:             []string{"CLIMATECONTROL_RT_TRANSCEIVER", "THERMALCONTROL_TRANSMIT"},
+			PrimaryChannelTypes:             []string{"CLIMATECONTROL_RT_TRANSCEIVER", "CLIMATECONTROL_TRANSCEIVER", "THERMALCONTROL_TRANSMIT"},
 			SecondaryChannelTypes:           nil,
 			StateChannelTypes:               nil,
 			AllowUndefinedGenericDataPoints: false,

@@ -18,6 +18,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **MQTT: `paramset_keys` in the device `info` topic names the paramsets a
   channel really has.** It listed `VALUES` and `MASTER` for every channel. The
   list now matches `GET /devices/{addr}/channels`.
+- **MAX! thermostats on Homegear get their climate entity.** The models
+  BC-RT-TRX-CyG, BC-RT-TRX-CyN and BC-TC-C-WM and their variants use a channel
+  type the thermostat profile did not accept, so only their single values
+  appeared.
 
 ## [0.124.0] - 2026-12-26
 
