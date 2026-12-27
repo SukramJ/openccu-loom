@@ -1,5 +1,17 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.125.1
+
+- **New direct links can be created again with the suggested description.** It
+  contained a dash the CCU cannot store, and the web interface reported the CCU
+  as unreachable. A text with such a character is now named as the cause.
+- **HM-ES-TX-WM**: the CCU's gas counter is in m³ and its IEC counter in kWh.
+  The IEC value was too low by a factor of 1000.
+- **Matter**: an iPhone that asks the bridge for a direct answer while pairing
+  gets one.
+
+The full list is in the changelog of the project.
+
 ## 0.125.0
 
 - **MAX! thermostats on Homegear get their climate entity**

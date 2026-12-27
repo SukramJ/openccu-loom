@@ -1,14 +1,14 @@
 # Dead-Code Summary
 
-Generated: d5d38bf80
-HEAD: d5d38bf80
+Generated: 3a7ad7bf7
+HEAD: 3a7ad7bf7
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6227 |
-| Reachable | 4222 |
+| Total Exported | 6229 |
+| Reachable | 4224 |
 | Whitelisted | 1951 |
 | **Unreachable** | **54** |
 

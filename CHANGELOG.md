@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.125.1] - 2026-12-27
+
 ### Changed
 
 - **go-fabric v0.48.0 → v0.49.0.** Pairing with Apple Home: an iPhone's mDNS
