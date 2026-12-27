@@ -272,8 +272,13 @@ type InterfaceClientInfo struct {
 // DeviceInfoChannelRow summarises one channel in the device-info
 // snapshot published to the retained `<addr>/info` MQTT topic.
 type DeviceInfoChannelRow struct {
-	ChannelNo    int      `json:"channel_no"`
-	Type         string   `json:"type"`
+	ChannelNo int `json:"channel_no"`
+	// ChannelName is the operator-assigned channel name, omitted when the
+	// channel has none.
+	ChannelName string `json:"channel_name,omitempty"`
+	Type        string `json:"type"`
+	// ParamsetKeys lists the paramsets the channel has data points in; an
+	// empty array when it has none.
 	ParamsetKeys []string `json:"paramset_keys"`
 	CustomDPs    []string `json:"custom_dps,omitempty"`
 }

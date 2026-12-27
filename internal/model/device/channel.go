@@ -502,6 +502,20 @@ func (c *Channel) MasterLen() int {
 	return len(c.masterPoints)
 }
 
+// PopulatedParamsetKeys lists the paramsets the channel has data points
+// in: VALUES, then MASTER. The result is empty, never nil, when it has
+// none, so it encodes as a JSON array.
+func (c *Channel) PopulatedParamsetKeys() []string {
+	keys := make([]string, 0, 2)
+	if c.Len() > 0 {
+		keys = append(keys, string(hmenum.ParamsetKeyValues))
+	}
+	if c.MasterLen() > 0 {
+		keys = append(keys, string(hmenum.ParamsetKeyMaster))
+	}
+	return keys
+}
+
 // --- dispatch by paramset -----------------------------------------
 
 // ParamsetDataPoints returns the data points registered under key.
