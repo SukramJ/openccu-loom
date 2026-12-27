@@ -5471,8 +5471,8 @@ with the rest of the code.
 "Homematic" and "HomematicIP" are trademarks of eQ-3 AG. This project is not
 affiliated with or endorsed by eQ-3 AG.
 
-######## thingfabric.dev/go-fabric v0.48.0
-Source:  https://pkg.go.dev/thingfabric.dev/go-fabric@v0.48.0
+######## thingfabric.dev/go-fabric v0.49.0
+Source:  https://pkg.go.dev/thingfabric.dev/go-fabric@v0.49.0
 Licence: Apache-2.0 AND BSD-3-Clause AND MIT
 
 -------- LICENSE
@@ -5722,7 +5722,8 @@ licenses/LICENSE-openthread.txt.
 Portions of go-fabric are derived from matterjs-server
 (https://github.com/matter-js/matterjs-server), Copyright 2025-2026 Open
 Home Foundation, licensed under the Apache License 2.0: the controller's
-camera and network topology packages, their ported tests, and test data.
+camera and network topology packages, the generated definitions of vendor
+clusters, their ported tests, and test data.
 
 The colour-temperature table of cluster/spec/colorcontrol is derived, through
 matter.js, from zigbee-herdsman-converters
@@ -6159,16 +6160,22 @@ creator address), fetched from the ledger's `/dcl/vendorinfo/vendors`.
 
 ### matterjs-server — Apache-2.0
 
-Derived from it, at commit `0bd06f2`:
+Derived from it, at commit `9df552b`:
 
 - **Ported:** `controller/topology` (its `NetworkTopologyService` and the
   derivation its dashboard shares, `packages/ws-client/src/topology`) and
   `controller/camera` (its stream management,
   `packages/ws-controller/src/camera`). Both reach a build that imports them.
+- **Generated:** the cluster definitions below `cluster/custom` but for
+  `unittesting`, and the entries of `parity/custom.json` whose origin is
+  `extract`, from `packages/custom-clusters`: ids, names, types and
+  constraints, no descriptions. `parity/custom.json` is embedded in package
+  `parity`; a definition reaches a build that imports it.
 - **Ported tests:** in `controller/camera` the
   `*_parity_matterjsserver_test.go` files, `device_fabrictest_internal_test.go`
   and `manager_fixtures_internal_test.go`; in `controller/topology`
-  `build_internal_test.go` and `service_internal_test.go`. Each names its
+  `build_internal_test.go` and `service_internal_test.go`; in
+  `cluster/custom` `custom_parity_matterjsserver_test.go`. Each names its
   source.
 
 - Source: <https://github.com/matter-js/matterjs-server>
@@ -6766,8 +6773,8 @@ LICENSE.
 
 This NOTICE must be included on all copies of matter.js.
 
-######## thingfabric.dev/go-fabric-ui v0.33.0
-Source:  https://pkg.go.dev/thingfabric.dev/go-fabric-ui@v0.33.0
+######## thingfabric.dev/go-fabric-ui v0.34.0
+Source:  https://pkg.go.dev/thingfabric.dev/go-fabric-ui@v0.34.0
 Licence: Apache-2.0 AND ISC AND MIT
 
 -------- LICENSE
@@ -7684,8 +7691,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-######## @thingfabric/fabric-ui 0.33.0
-Source:  https://registry.npmjs.org/@thingfabric/fabric-ui/-/fabric-ui-0.33.0.tgz
+######## @thingfabric/fabric-ui 0.34.0
+Source:  https://registry.npmjs.org/@thingfabric/fabric-ui/-/fabric-ui-0.34.0.tgz
 Licence: Apache-2.0 AND MIT
 
 -------- LICENSE
