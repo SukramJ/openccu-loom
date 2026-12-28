@@ -6,6 +6,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The web interface is built with Svelte 5.63.0, bits-ui 2.24.3 and Vite 8.4.4.**
+
 ## [0.125.2] - 2026-12-28
 
 ### Fixed
