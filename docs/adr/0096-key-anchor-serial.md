@@ -97,6 +97,19 @@ stale, and the box shows up in discovery as a new system.
    the old serial finds it in `keys=` and recognises the moved daemon
    (homematicip_local#1427). REST API minor bump (20.3.0).
 
+### Amendment (2026-12-28): a provisional serial is not pinned
+
+An openccu-lite box reports its host name as the serial until the radio
+detection has written the board serial, and a daemon starting beside it could
+pin that name. The UPnP description names the host in its friendly name, so a
+serial equal to it is recognised as provisional
+(`internal/central/adapter/lite_hub.go`, `awaitFinalSerial`). A central without
+an anchor is held back in that state until occulited has run for five minutes;
+a container without a radio module keeps the host name as its serial and
+comes up after that. A central that has an anchor does not wait, and an anchor
+that already holds a host name is not changed, because that would move its keys
+(issue [#1365](https://github.com/SukramJ/openccu-loom/issues/1365)).
+
 ## Is this the best architecture?
 
 - **Better than the comparison targets.** Per homematicip_local#1427 the

@@ -46,7 +46,14 @@ func startLiteCentralWith(t *testing.T, fake *litefake.Fake, token string, behav
 // can stop one daemon generation and start the next over the same stores.
 func startLiteCentralDeps(t *testing.T, fake *litefake.Fake, token string, behavior config.CentralBehavior, deps adapter.WireDeps) (unit *central.Unit, stop func()) {
 	t.Helper()
-	u, err := url.Parse(fake.URL())
+	return startLiteCentralAt(t, fake.URL(), token, behavior, deps)
+}
+
+// startLiteCentralAt is [startLiteCentralDeps] for a box behind baseURL, so
+// a pin can put a proxy in front of the fake.
+func startLiteCentralAt(t *testing.T, baseURL, token string, behavior config.CentralBehavior, deps adapter.WireDeps) (unit *central.Unit, stop func()) {
+	t.Helper()
+	u, err := url.Parse(baseURL)
 	if err != nil {
 		t.Fatalf("parse fake URL: %v", err)
 	}

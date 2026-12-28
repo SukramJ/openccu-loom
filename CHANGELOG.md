@@ -11,6 +11,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The device editor in Home Assistant says why it cannot open a device.** When
   Home Assistant refused a request, the editor showed `[object Object]`; it now
   shows the message (homematicip_local#1506).
+- **A new openccu-lite central no longer takes the host name as its serial.**
+  Right after its start, a box reports its host name until it has read the
+  serial of the radio module. Loom kept that name for good as the central's key
+  anchor. It now waits for the real serial, for at most five minutes after the
+  box started. Existing centrals keep their anchor (#1365).
 
 ## [0.126.0] - 2026-12-28
 
