@@ -82,8 +82,8 @@ help: ## show this help
 # goimports, goose, govulncheck, go-licenses and gremlins stay on @latest,
 # matching ci.yml: none of them is a formatter, and for govulncheck and
 # go-licenses a floating answer is the point (see the security job).
-GOFUMPT_VERSION       ?= v0.10.0
-GOLANGCI_LINT_VERSION ?= v2.14.0
+GOFUMPT_VERSION       ?= v0.12.0
+GOLANGCI_LINT_VERSION ?= v2.16.0
 
 .PHONY: setup
 setup: ## install developer tooling and the pre-commit hook
