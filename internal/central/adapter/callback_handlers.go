@@ -77,17 +77,24 @@ type CallbackHandlers struct {
 	// firmwareStatusDebounce is how long a firmwareUpdateStatusChanged
 	// notification waits for the rest of its burst before the interface's
 	// descriptions are re-pulled; firmwareStatusPending marks the
-	// interfaces with a refresh already scheduled. Guarded by
-	// firmwareStatusMu.
+	// interfaces with a refresh already scheduled. linksDebounce and
+	// linksPending are the same for an updateDevice about links. burstMu
+	// guards both maps.
 	firmwareStatusDebounce time.Duration
-	firmwareStatusMu       sync.Mutex
 	firmwareStatusPending  map[hmtypes.WireInterfaceID]bool
+	linksDebounce          time.Duration
+	linksPending           map[hmtypes.WireInterfaceID]bool
+	burstMu                sync.Mutex
 }
 
 // defaultFirmwareStatusDebounce collects the HmIP server's back-to-back
 // firmwareUpdateStatusChanged calls — one per device of a finished
 // background delivery — into one refresh.
 const defaultFirmwareStatusDebounce = 2 * time.Second
+
+// defaultLinksDebounce collects the updateDevice calls of one link change,
+// which concerns both its ends, into one read of the links.
+const defaultLinksDebounce = time.Second
 
 // selfReloadConcurrency is the maximum number of concurrent self-reload
 // goroutines per CallbackHandlers instance. Chosen large enough to absorb
@@ -110,6 +117,8 @@ func NewCallbackHandlers(u *central.Unit, logger *slog.Logger) *CallbackHandlers
 
 		firmwareStatusDebounce: defaultFirmwareStatusDebounce,
 		firmwareStatusPending:  make(map[hmtypes.WireInterfaceID]bool),
+		linksDebounce:          defaultLinksDebounce,
+		linksPending:           make(map[hmtypes.WireInterfaceID]bool),
 	}
 }
 
@@ -689,17 +698,16 @@ func (h *CallbackHandlers) dropDevice(ctx context.Context, iface hmtypes.WireInt
 // cache is invalidated and a background refresh re-pulls the device
 // descriptions and then the paramset descriptions of the device and its
 // channels — the invalidation drops both, and without the paramset half the
-// device's values could not be typed until the daemon restarts. hint=1 is only
-// logged: the model's link peers are read again when an operator reloads the
-// device ([DeviceReloaderAdapter.ReloadDeviceConfig]), and by nothing else.
+// device's values could not be typed until the daemon restarts. For hint=1 the
+// links of the interface are read again.
 func (h *CallbackHandlers) UpdateDevice(ctx context.Context, interfaceID, address string, hint int) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Info("callback.update_device",
 		slog.String("interface", interfaceID),
 		slog.String("address", address),
 		slog.Int("hint", hint))
-	const hintFirmware = 0
-	if hint != hintFirmware || h.unit == nil || h.unit.Devices == nil {
+	const hintFirmware, hintLinks = 0, 1
+	if (hint != hintFirmware && hint != hintLinks) || h.unit == nil || h.unit.Devices == nil {
 		return nil
 	}
 	iface := hmtypes.ParseWireInterfaceID(interfaceID)
@@ -710,6 +718,12 @@ func (h *CallbackHandlers) UpdateDevice(ctx context.Context, interfaceID, addres
 	if !ok {
 		h.logger.Warn("callback.update_device.no_backend",
 			slog.String("interface", interfaceID))
+		return nil
+	}
+	if hint == hintLinks {
+		h.oncePerBurst(h.linksPending, iface, h.linksDebounce, func(ctx context.Context) { //nolint:contextcheck // background refresh uses h.ctx, not the caller's ctx which may be short-lived
+			refreshLinkPeers(ctx, h.unit, interfaceID, b, h.logger)
+		})
 		return nil
 	}
 	fetcher := &callbackDescFetcher{ops: b}
@@ -756,17 +770,36 @@ func (h *CallbackHandlers) FirmwareUpdateStatusChanged(_ context.Context, interf
 		return nil
 	}
 
-	h.firmwareStatusMu.Lock()
-	if h.firmwareStatusPending[iface] {
-		h.firmwareStatusMu.Unlock()
-		return nil
-	}
-	h.firmwareStatusPending[iface] = true
-	debounce := h.firmwareStatusDebounce
-	h.firmwareStatusMu.Unlock()
-
 	fetcher := &callbackDescFetcher{ops: b}
-	started := h.goBackground(func() { //nolint:contextcheck // background refresh uses h.ctx, not the caller's ctx which may be short-lived
+	h.oncePerBurst(h.firmwareStatusPending, iface, h.firmwareStatusDebounce, func(ctx context.Context) { //nolint:contextcheck // background refresh uses h.ctx, not the caller's ctx which may be short-lived
+		if err := h.unit.Devices.RefreshDeviceDescriptionsAndCreateMissingDevices(ctx, fetcher, iface); err != nil {
+			h.logger.Warn("callback.firmware_update_status_changed.refresh_failed",
+				slog.String("interface", interfaceID),
+				slog.String("err", err.Error()))
+		}
+	})
+	return nil
+}
+
+// oncePerBurst runs refresh in the background, debounce after the first of a
+// burst of notifications for iface. pending marks the interfaces whose
+// refresh is already scheduled and is guarded by burstMu.
+func (h *CallbackHandlers) oncePerBurst(
+	pending map[hmtypes.WireInterfaceID]bool, iface hmtypes.WireInterfaceID, debounce time.Duration, refresh func(ctx context.Context),
+) {
+	h.burstMu.Lock()
+	scheduled := pending[iface]
+	pending[iface] = true
+	h.burstMu.Unlock()
+	if scheduled {
+		return
+	}
+	done := func() {
+		h.burstMu.Lock()
+		delete(pending, iface)
+		h.burstMu.Unlock()
+	}
+	started := h.goBackground(func() {
 		timer := time.NewTimer(debounce)
 		defer timer.Stop()
 		select {
@@ -776,24 +809,14 @@ func (h *CallbackHandlers) FirmwareUpdateStatusChanged(_ context.Context, interf
 		}
 		// Clear the mark before refreshing, so a notification arriving
 		// during the refresh schedules another one instead of being lost.
-		h.firmwareStatusMu.Lock()
-		delete(h.firmwareStatusPending, iface)
-		h.firmwareStatusMu.Unlock()
-
-		bgCtx, cancel := context.WithTimeout(h.ctx, deviceRefreshTimeout)
+		done()
+		ctx, cancel := context.WithTimeout(h.ctx, deviceRefreshTimeout)
 		defer cancel()
-		if err := h.unit.Devices.RefreshDeviceDescriptionsAndCreateMissingDevices(bgCtx, fetcher, iface); err != nil {
-			h.logger.Warn("callback.firmware_update_status_changed.refresh_failed",
-				slog.String("interface", interfaceID),
-				slog.String("err", err.Error()))
-		}
+		refresh(ctx)
 	})
 	if !started {
-		h.firmwareStatusMu.Lock()
-		delete(h.firmwareStatusPending, iface)
-		h.firmwareStatusMu.Unlock()
+		done()
 	}
-	return nil
 }
 
 // ReplaceDevice evicts the old device and ingests the replacement by

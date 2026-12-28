@@ -811,6 +811,7 @@ func (g *ccuGeneration) ingestOnce(ctx context.Context, ci *ccuInterface) error 
 	}
 	seedRelevantInitParameters(ctx, unit, ci.iface, g.logger)
 	seedReadableEvents(ctx, unit, ci.iface, g.logger)
+	refreshLinkPeers(ctx, unit, ci.wireID, ci.backend, g.logger)
 	return nil
 }
 
@@ -896,7 +897,7 @@ func (g *ccuGeneration) announceReady(loaded, total int) {
 
 // afterReconnect reads back what the interface may have missed while it
 // was not registered or its events did not flow: the devices the system no
-// longer lists, the hub data, then a full value reseed of the interface.
+// longer lists, the links, the hub data, then a full value reseed of the interface.
 // An interface whose first ingest has not run yet has nothing to read
 // back; its ingest starts on the connected state that follows.
 func (g *ccuGeneration) afterReconnect(ctx context.Context, name string) error {
@@ -915,6 +916,9 @@ func (g *ccuGeneration) afterReconnect(ctx context.Context, name string) error {
 	if g.unit.Hub != nil {
 		refresher = g.unit.Hub
 	}
+	// Links can have changed unseen as well. Read before the values, so that
+	// the reseed reaches a newly linked thermostat.
+	refreshLinkPeers(ctx, g.unit, ci.wireID, ci.backend, g.logger)
 	hubRefresh := refreshHubAfterRecovery(refresher, g.cc.Name, g.logger)
 	return newRecoveryLoadData(hubRefresh, pipeline, iface, hub.ValueSeeder(), g.logger)(ctx)
 }

@@ -23,7 +23,6 @@ import (
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/central/registry"
 	clientpkg "github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -390,78 +389,14 @@ func TestReloadChannelConfigNoBackendReturnsError(t *testing.T) {
 	}
 }
 
-// ─── backendLinkPeerFetcher ───────────────────────────────────────────────────
-
-// linkPeerRecordingOps embeds fakeOperations and records GetLinkPeers calls
-// with configurable return values.
-type linkPeerRecordingOps struct {
-	fakeOperations
-	calls       int
-	lastChannel string
-	returnPeers []string
-	returnErr   error
-}
-
-func (f *linkPeerRecordingOps) GetLinkPeers(_ context.Context, channelAddr string) ([]string, error) {
-	f.calls++
-	f.lastChannel = channelAddr
-	return f.returnPeers, f.returnErr
-}
-
-func TestBackendLinkPeerFetcher_ForwardsChannelAddress(t *testing.T) {
-	t.Parallel()
-
-	want := []string{"0009ZZZZ:1", "0009ZZZZ:2"}
-	fake := &linkPeerRecordingOps{
-		kind:        backends.KindCCU,
-		returnPeers: want,
-	}
-	fetcher := &backendLinkPeerFetcher{ops: fake}
-
-	got, err := fetcher.GetLinkPeers(context.Background(), wireHmIPRF, "0001ABCD:1")
-	if err != nil {
-		t.Fatalf("GetLinkPeers: %v", err)
-	}
-	if fake.calls != 1 {
-		t.Errorf("expected 1 GetLinkPeers call, got %d", fake.calls)
-	}
-	if fake.lastChannel != "0001ABCD:1" {
-		t.Errorf("channelAddress forwarded as %q, want 0001ABCD:1", fake.lastChannel)
-	}
-	if len(got) != len(want) || got[0] != want[0] {
-		t.Errorf("got peers %v, want %v", got, want)
-	}
-}
-
-func TestBackendLinkPeerFetcher_IgnoresIfaceArg(t *testing.T) {
-	t.Parallel()
-
-	// Calling with a different interface must still forward only the channel
-	// address to the backend (iface is dropped because the backend is
-	// already interface-scoped).
-	fake := &linkPeerRecordingOps{
-		kind:        backends.KindCCU,
-		returnPeers: []string{"PEER:1"},
-	}
-	fetcher := &backendLinkPeerFetcher{ops: fake}
-
-	_, err := fetcher.GetLinkPeers(context.Background(), wireHmIPRF, "CHAN:3")
-	if err != nil {
-		t.Fatalf("GetLinkPeers: %v", err)
-	}
-	if fake.lastChannel != "CHAN:3" {
-		t.Errorf("channelAddress = %q, want CHAN:3", fake.lastChannel)
-	}
-}
-
 // reloadWithLinkPeerOps is a combined fake that records both
-// GetDeviceDescription and GetLinkPeers calls, used to verify that
+// GetDeviceDescription and GetLinks calls, used to verify that
 // ReloadDeviceConfig triggers the link-peer refresh path.
 type reloadWithLinkPeerOps struct {
 	fakeOperations
-	getDescCalls  int
-	linkPeerCalls int
-	descByAddr    map[string]map[string]any
+	getDescCalls int
+	linkCalls    int
+	descByAddr   map[string]map[string]any
 }
 
 func (f *reloadWithLinkPeerOps) GetDeviceDescription(_ context.Context, addr string) (map[string]any, error) {
@@ -472,8 +407,8 @@ func (f *reloadWithLinkPeerOps) GetDeviceDescription(_ context.Context, addr str
 	return nil, nil
 }
 
-func (f *reloadWithLinkPeerOps) GetLinkPeers(_ context.Context, _ string) ([]string, error) {
-	f.linkPeerCalls++
+func (f *reloadWithLinkPeerOps) GetLinks(_ context.Context, _ string) ([]hmproto.LinkDescription, error) {
+	f.linkCalls++
 	return nil, nil
 }
 
@@ -507,17 +442,6 @@ func TestReloadDeviceConfigInvokesLinkPeerRefresh(t *testing.T) {
 	})
 	c.ModelRegistry.Put(dev)
 
-	// Seed the DeviceRegistry so RefreshDeviceLinkPeers can find the device.
-	c.DeviceRegistry.Put(registry.DeviceEntry{
-		Interface: hmtypes.ParseWireInterfaceID(reloaderWireID),
-		Address:   "0001ABCD",
-		Model:     "HmIP-STH",
-	})
-	// Seed a channel description so the coordinator walks at least one channel.
-	c.DescRegistry.Put(hmtypes.ParseWireInterfaceID(reloaderWireID), hmproto.DeviceDescription{
-		Address: "0001ABCD:1", Type: "SWITCH_VIRTUAL_RECEIVER", Parent: "0001ABCD",
-	})
-
 	w := clientpkg.NewValueWriter()
 	w.Register("ccu-01", reloaderWireID, fake)
 
@@ -528,9 +452,7 @@ func TestReloadDeviceConfigInvokesLinkPeerRefresh(t *testing.T) {
 	if fake.getDescCalls == 0 {
 		t.Errorf("expected GetDeviceDescription to be called, got 0")
 	}
-	// The DeviceCoordinator's RefreshDeviceLinkPeers walks every channel of
-	// the device; each channel triggers one GetLinkPeers call on the backend.
-	if fake.linkPeerCalls == 0 {
-		t.Errorf("expected GetLinkPeers to be called at least once during reload, got 0")
+	if fake.linkCalls != 1 {
+		t.Errorf("reload read the links %d times, want once", fake.linkCalls)
 	}
 }

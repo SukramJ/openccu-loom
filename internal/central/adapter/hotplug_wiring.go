@@ -76,6 +76,7 @@ func newHotplugIngestor(
 		assignHubChannels(unit, logger)
 		seedRelevantInitParameters(ctx, unit, iface, logger)
 		seedReadableEvents(ctx, unit, iface, logger)
+		refreshLinkPeers(ctx, unit, interfaceID, b, logger)
 		if logger != nil {
 			logger.Info("hotplug.ingest.ok",
 				slog.String("interface", interfaceID),

@@ -7,15 +7,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"sukramj.dev/go-hmrpc/value"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
+	"github.com/SukramJ/openccu-loom/internal/client"
+	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
@@ -172,32 +176,182 @@ func TestClimateActivity_SiblingStateIsPushedAtOnce(t *testing.T) {
 	}
 }
 
-// TestClimateActivity_LinkedValveIsPushedAtOnce covers a wall thermostat
-// without an actuator of its own: its action follows the valve it is linked
-// to, which is another device.
-func TestClimateActivity_LinkedValveIsPushedAtOnce(t *testing.T) {
-	const thermostat, valve = "0001THERMO02", "0001VALVE002"
-	iface := string(hmenum.InterfaceHmIPRF)
-	valveDev := device.New(device.Config{InterfaceID: iface, Interface: hmenum.InterfaceHmIPRF, Address: valve, Model: "HmIP-FALMOT-C12"})
-	putCrossChannelDP(t, valveDev.AddChannel(valve+":1", 1, "CLIMATECONTROL_FLOOR_TRANSCEIVER", hmenum.ParamsetKeyValues),
-		"LEVEL", hmenum.ParameterTypeFloat, wireReadEvent)
-	rig := newActivityRig(t, newThermostatDevice(t, hmenum.InterfaceHmIPRF, thermostat, "HmIP-WTH-1", 0), valveDev)
-	t.Cleanup(WireClimateLinkPeerRefresh(rig.unit))
-	link := func(peers ...string) {
-		rig.unit.EventBus.Publish(hmevent.LinkPeerChangedEvent{Base: hmevent.NewBase(), Address: thermostat + ":1", Peers: peers})
+// linkOps answers getLinks with a list the test can change.
+type linkOps struct {
+	*fakeOperations
+	mu    sync.Mutex
+	links []hmproto.LinkDescription
+	err   error
+	calls int
+}
+
+func (o *linkOps) GetLinks(ctx context.Context, channelAddress string) ([]hmproto.LinkDescription, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if channelAddress != "" {
+		return nil, errors.New("want one request for the whole interface")
 	}
+	if _, bounded := ctx.Deadline(); !bounded {
+		return nil, errors.New("want a bounded request")
+	}
+	o.calls++
+	return o.links, o.err
+}
 
-	link(valve + ":1")
-	rig.event(iface, thermostat+":1", "SET_POINT_MODE", value.Int(1), thermostat+":1")
-	rig.event(iface, valve+":1", "LEVEL", value.Double(0), thermostat+":1")
-	rig.wantMQTT(iface, thermostat, "idle")
-	rig.wantPush(iface, valve+":1", "LEVEL", value.Double(0.4), thermostat+":1", "heating")
-	rig.wantMQTT(iface, thermostat, "heating")
-	rig.wantPush(iface, valve+":1", "LEVEL", value.Double(0), thermostat+":1", "idle")
+func (o *linkOps) set(err error, links ...hmproto.LinkDescription) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.links, o.err = links, err
+}
 
-	link()
-	if got := rig.event(iface, valve+":1", "LEVEL", value.Double(0.7), thermostat+":1"); got != nil {
-		t.Errorf("an unlinked valve still pushed the thermostat: %q", got)
+func link(sender, receiver string) hmproto.LinkDescription {
+	return hmproto.LinkDescription{Sender: sender, Receiver: receiver}
+}
+
+// linkedThermostat is a wall thermostat without an actuator of its own. Its
+// channel types and roles are those of the HmIP-WTH-2, plus a button and the
+// dehumidifier output other wall thermostats have.
+func linkedThermostat(t *testing.T, addr string) *device.Device {
+	t.Helper()
+	d := newThermostatDevice(t, hmenum.InterfaceHmIPRF, addr, "HmIP-WTH-2", 0)
+	d.Channel(addr+":1").SetLinkRoles([]string{"CLIMATE_CONTROL_WTH_TRV"}, nil)
+	d.AddChannel(addr+":4", 4, "HEATING_SHUTTER_CONTACT_RECEIVER", hmenum.ParamsetKeyValues).SetLinkRoles(nil, []string{"WINDOW_SWITCH"})
+	d.AddChannel(addr+":6", 6, "KEY_TRANSCEIVER", hmenum.ParamsetKeyValues).SetLinkRoles([]string{"REMOTE_CONTROL"}, nil)
+	d.AddChannel(addr+":15", 15, "CLIMATECONTROL_DEHUMIDIFIER_TRANSMITER", hmenum.ParamsetKeyValues).SetLinkRoles([]string{"CONDITIONAL_SWITCH"}, nil)
+	d.AddChannel(addr+":7", 7, "CLIMATECONTROL_FLOOR_TRANSMITTER", hmenum.ParamsetKeyValues).SetLinkRoles([]string{"CLIMATE_CONTROL_FLOOR"}, nil)
+	return d
+}
+
+func newLevelDevice(t *testing.T, addr, model string, channel int, channelType string) *device.Device {
+	t.Helper()
+	d := device.New(device.Config{InterfaceID: string(hmenum.InterfaceHmIPRF), Interface: hmenum.InterfaceHmIPRF, Address: addr, Model: model, Name: model})
+	putCrossChannelDP(t, d.AddChannel(addr+":"+itoaSmall(channel), channel, channelType, hmenum.ParamsetKeyValues),
+		"LEVEL", hmenum.ParameterTypeFloat, wireReadEvent)
+	return d
+}
+
+// TestClimateActivity_FollowsLinkedActuator covers a wall thermostat whose
+// heating is done by another device. The thermostat hosts its climate on
+// channel 1 but is linked on the channel for the kind of actuator.
+func TestClimateActivity_FollowsLinkedActuator(t *testing.T) {
+	const thermostat, actuator = "0001THERMO02", "0001VALVE002"
+	iface, climateCh := string(hmenum.InterfaceHmIPRF), thermostat+":1"
+	radiator := func() *device.Device {
+		d := newThermostatDevice(t, hmenum.InterfaceHmIPRF, actuator, "HmIP-eTRV-2", 0)
+		putCrossChannelDP(t, d.Channel(actuator+":1"), "LEVEL", hmenum.ParameterTypeFloat, wireReadEvent)
+		d.AddChannel(actuator+":6", 6, "HEATING_ROOM_TH_RECEIVER", hmenum.ParamsetKeyValues)
+		return d
+	}
+	for _, tc := range []struct {
+		name         string
+		dev          *device.Device
+		link         hmproto.LinkDescription
+		levelChannel string
+	}{
+		{
+			"floor heating actuator", newLevelDevice(t, actuator, "HmIP-FALMOT-C12", 3, "CLIMATECONTROL_FLOOR_TRANSCEIVER"),
+			link(thermostat+":7", actuator+":3"), actuator + ":3",
+		},
+		{"radiator thermostat", radiator(), link(climateCh, actuator+":6"), actuator + ":1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := newActivityRig(t, linkedThermostat(t, thermostat), tc.dev)
+			ops := &linkOps{fakeOperations: &fakeOperations{kind: backends.KindCCU}}
+			ops.set(nil, tc.link)
+			// The bring-up runs in the background and can read the links
+			// before the climate wiring subscribes.
+			refreshLinkPeers(context.Background(), rig.unit, iface, ops, nil)
+			t.Cleanup(WireClimateLinkPeerRefresh(rig.unit))
+
+			rig.event(iface, climateCh, "SET_POINT_MODE", value.Int(1), climateCh)
+			rig.event(iface, tc.levelChannel, "LEVEL", value.Double(0), climateCh)
+			rig.wantMQTT(iface, thermostat, "idle")
+			rig.wantPush(iface, tc.levelChannel, "LEVEL", value.Double(0.4), climateCh, "heating")
+			rig.wantMQTT(iface, thermostat, "heating")
+
+			// A failed read says nothing about the links.
+			ops.set(errors.New("busy"))
+			refreshLinkPeers(context.Background(), rig.unit, iface, ops, nil)
+			rig.wantPush(iface, tc.levelChannel, "LEVEL", value.Double(0), climateCh, "idle")
+			rig.wantPush(iface, tc.levelChannel, "LEVEL", value.Double(0.4), climateCh, "heating")
+
+			ops.set(nil, tc.link)
+			// A removed actuator takes its last level with it.
+			rig.unit.ModelRegistry.Remove(actuator)
+			rig.unit.EventBus.Publish(hmevent.DeviceRemovedEvent{Base: hmevent.NewBase(), CentralName: "ccu-01", Address: actuator})
+			if got := rig.event(iface, climateCh, "ACTUAL_TEMPERATURE", value.Double(19), climateCh); !slices.Equal(got, []string{""}) {
+				t.Errorf("activity after the actuator was removed = %q, want none", got)
+			}
+			rig.unit.ModelRegistry.Put(tc.dev)
+			refreshLinkPeers(context.Background(), rig.unit, iface, ops, nil)
+			rig.wantPush(iface, tc.levelChannel, "LEVEL", value.Double(0.4), climateCh, "heating")
+
+			ops.set(nil)
+			refreshLinkPeers(context.Background(), rig.unit, iface, ops, nil)
+			if got := rig.event(iface, tc.levelChannel, "LEVEL", value.Double(0.7), climateCh); got != nil {
+				t.Errorf("an unlinked actuator still pushed the thermostat: %q", got)
+			}
+			if got := rig.event(iface, climateCh, "ACTUAL_TEMPERATURE", value.Double(20), climateCh); !slices.Equal(got, []string{""}) {
+				t.Errorf("activity after the last link is gone = %q, want none", got)
+			}
+		})
+	}
+}
+
+// TestClimateActivity_IgnoresOtherLinks pins which links do not count: an
+// open window must not read as heating, nor a lamp that a button of the
+// thermostat switches.
+func TestClimateActivity_IgnoresOtherLinks(t *testing.T) {
+	const thermostat, contact, lamp = "0001THERMO05", "0001WINDOW05", "0001LAMP0005"
+	iface, climateCh := string(hmenum.InterfaceHmIPRF), thermostat+":1"
+	window := device.New(device.Config{InterfaceID: iface, Interface: hmenum.InterfaceHmIPRF, Address: contact, Model: "HmIP-SWDO-I"})
+	putStateDP(window.AddChannel(contact+":1", 1, "SHUTTER_CONTACT", hmenum.ParamsetKeyValues))
+	rig := newActivityRig(t, linkedThermostat(t, thermostat), window, newLevelDevice(t, lamp, "HmIP-BDT", 4, "DIMMER_VIRTUAL_RECEIVER"))
+	t.Cleanup(WireClimateLinkPeerRefresh(rig.unit))
+	ops := &linkOps{fakeOperations: &fakeOperations{kind: backends.KindCCU}}
+	ops.set(nil, link(contact+":1", thermostat+":4"), link(thermostat+":6", lamp+":4"), link(thermostat+":15", lamp+":4"))
+	refreshLinkPeers(context.Background(), rig.unit, iface, ops, nil)
+
+	rig.event(iface, contact+":1", "STATE", value.Bool(true), climateCh)
+	rig.event(iface, lamp+":4", "LEVEL", value.Double(1), climateCh)
+	if got := rig.event(iface, climateCh, "ACTUAL_TEMPERATURE", value.Double(20), climateCh); !slices.Equal(got, []string{""}) {
+		t.Errorf("activity = %q, want none", got)
+	}
+}
+
+// TestUpdateDevice_LinkChangeReadsTheLinksOnce pins that a link change on the
+// CCU, reported for both its ends, reaches the thermostat with one request.
+func TestUpdateDevice_LinkChangeReadsTheLinksOnce(t *testing.T) {
+	const thermostat, valve = "0001THERMO06", "0001VALVE006"
+	th := linkedThermostat(t, thermostat)
+	rig := newActivityRig(t, th, newLevelDevice(t, valve, "HmIP-FALMOT-C12", 3, "CLIMATECONTROL_FLOOR_TRANSCEIVER"))
+	iface := rig.handler.canonicalInterfaceID("HmIP-RF")
+	for _, d := range rig.unit.ModelRegistry.List() {
+		d.InterfaceID = iface
+	}
+	ops := &linkOps{fakeOperations: &fakeOperations{kind: backends.KindCCU}}
+	ops.set(nil, link(thermostat+":7", valve+":3"))
+	w := client.NewValueWriter()
+	w.Register(rig.unit.Name(), hmtypes.ParseWireInterfaceID(iface), ops)
+	rig.handler.SetWriter(w)
+	rig.handler.linksDebounce = 20 * time.Millisecond
+	t.Cleanup(rig.handler.Stop)
+
+	for _, addr := range []string{thermostat, valve} {
+		if err := rig.handler.UpdateDevice(context.Background(), "HmIP-RF", addr, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for deadline := time.Now().Add(2 * time.Second); th.Channel(thermostat+":7").LinkPeers() == nil && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := th.Channel(thermostat + ":7").LinkPeers(); !slices.Equal(got, []string{valve + ":3"}) {
+		t.Errorf("link peers = %v, want the valve", got)
+	}
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	if ops.calls != 1 {
+		t.Errorf("links read %d times, want once", ops.calls)
 	}
 }
 

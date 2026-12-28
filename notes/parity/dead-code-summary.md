@@ -1,14 +1,14 @@
 # Dead-Code Summary
 
-Generated: e8a65c1b8
-HEAD: e8a65c1b8
+Generated: 24813fbb2
+HEAD: 24813fbb2
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6229 |
-| Reachable | 4225 |
+| Total Exported | 6228 |
+| Reachable | 4224 |
 | Whitelisted | 1951 |
 | **Unreachable** | **53** |
 

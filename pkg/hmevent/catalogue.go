@@ -610,7 +610,9 @@ type DeviceTriggerEvent struct {
 // Type implements Event.
 func (DeviceTriggerEvent) Type() EventType { return EventTypeDeviceTrigger }
 
-// LinkPeerChangedEvent fires when a device's link peers change.
+// LinkPeerChangedEvent reports the receivers of the direct links that the
+// channel Address sends. Peers is empty once the last link is gone. It fires
+// on every read of the links, also for a channel whose receivers are the same.
 type LinkPeerChangedEvent struct {
 	Base
 	CentralName string
