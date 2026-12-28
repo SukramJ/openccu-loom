@@ -1,5 +1,14 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.125.2
+
+- **HmIP-eTRV-2 I9F**: the thermostat takes the name of its device, also if the
+  channel names on the CCU lack the "I9F". Before, model and address were
+  repeated in the names of its entities. The same applies to other models with
+  such a suffix, e.g. HmIP-eTRV-B-2 R4M.
+
+The full list is in the changelog of the project.
+
 ## 0.125.1
 
 - **New direct links can be created again with the suggested description.** It

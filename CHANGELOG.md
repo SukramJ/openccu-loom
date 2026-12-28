@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.125.2] - 2026-12-28
+
 ### Fixed
 
 - **Entities of a HmIP-eTRV-2 I9F take the device name if the CCU's channel
