@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.126.0] - 2026-12-28
+
 ### Changed
 
 - **The Matter bridge opens for pairing only when you ask it to.** A bridge

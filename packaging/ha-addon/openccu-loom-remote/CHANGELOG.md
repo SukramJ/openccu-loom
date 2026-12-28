@@ -4,6 +4,12 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.126.0
+
+- **Version follows OpenCCU-Loom 0.126.0**: the Matter bridge opens for pairing
+  only on request, and thermostats show heating as soon as it starts, also from
+  linked actuators.
+
 # 0.125.2
 
 - **Version follows OpenCCU-Loom 0.125.2**: an HmIP-eTRV-2 I9F takes the name of

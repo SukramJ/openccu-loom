@@ -1,5 +1,23 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.126.0
+
+- **Matter: the bridge opens for pairing only when you ask it to.** Use
+  **Matter → Pair**. Before, a bridge without a controller was open for up to
+  48 hours after a start. Controllers already paired are not affected. The
+  setting `north.matter.commissioning.window_while_unpaired` brings the old
+  behaviour back; it replaces `window_on_demand`, which is ignored.
+- **Thermostats and heating groups show heating as soon as it starts and ends**
+  (heating groups, HmIP-BWTH). Before, the display followed only with the next
+  room temperature.
+- **Wall thermostats show the heating of linked actuators** (HmIP-WTH,
+  HmIP-STHD with a floor heating actuator or radiator thermostats). An
+  HmIP-BWTH also shows heating while a linked valve is open.
+- **The "Debug log" recording** in the diagnostics really records at debug
+  level.
+
+The full list is in the changelog of the project.
+
 ## 0.125.2
 
 - **HmIP-eTRV-2 I9F**: the thermostat takes the name of its device, also if the
