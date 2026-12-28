@@ -2462,8 +2462,8 @@ Copyright 2011-2019 Canonical Ltd
 Copyright 2025 The go-yaml Project Contributors
 http://www.apache.org/licenses/LICENSE-2.0
 
-######## golang.org/x/crypto v0.61.0
-Source:  https://pkg.go.dev/golang.org/x/crypto@v0.61.0
+######## golang.org/x/crypto v0.62.0
+Source:  https://pkg.go.dev/golang.org/x/crypto@v0.62.0
 Licence: BSD-3-Clause
 
 -------- LICENSE
@@ -5303,8 +5303,8 @@ record exactly which Home Assistant release a given catalog was derived from.
 not affiliated with or endorsed by the Open Home Foundation or the Home
 Assistant project.
 
-######## sukramj.dev/go-hamqtt v0.44.0
-Source:  https://pkg.go.dev/sukramj.dev/go-hamqtt@v0.44.0
+######## sukramj.dev/go-hamqtt v0.45.0
+Source:  https://pkg.go.dev/sukramj.dev/go-hamqtt@v0.45.0
 Licence: MIT
 
 -------- LICENSE

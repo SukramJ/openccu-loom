@@ -48,7 +48,7 @@ require (
 	github.com/sasha-s/go-deadlock v0.3.9
 	github.com/spf13/cobra v1.10.2
 	go.uber.org/goleak v1.3.0
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/term v0.49.0
@@ -58,7 +58,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 	sukramj.dev/go-ha-catalog v0.6.1
-	sukramj.dev/go-hamqtt v0.44.0
+	sukramj.dev/go-hamqtt v0.45.0
 	sukramj.dev/go-hmrpc v0.2.14
 	sukramj.dev/go-mqtt v1.9.1
 	sukramj.dev/go-openccu-data v0.6.3
