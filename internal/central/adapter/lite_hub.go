@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -34,11 +35,26 @@ const liteScopeRefreshInterval = 10 * time.Minute
 // caps it at 5000.
 const liteStatePageLimit = 5000
 
+// liteIdentityHold bounds how long after occulited's start a serial that is
+// still the host name holds the first bring-up back. The radio detection
+// takes seconds as a rule, but it waits up to a minute for the route to a
+// network radio module and up to 45 s for a probe that hangs (occulited
+// internal/radio/detect.go).
+const liteIdentityHold = 5 * time.Minute
+
+// liteFriendlyNamePrefix precedes the host name in the friendly name of the
+// box's UPnP description (occulited internal/ssdp/ssdp.go, FriendlyName).
+const liteFriendlyNamePrefix = "openccu-lite - "
+
 // liteSystemModel is the model an openccu-lite central reports.
 const liteSystemModel = "openccu-lite"
 
 // errLiteTokenRejected reports a token the box does not accept at all.
 var errLiteTokenRejected = errors.New("openccu-lite: the API token is not accepted (revoked or mistyped)")
+
+// errLiteSerialProvisional reports a box that has booted so recently that
+// its serial is still the host name.
+var errLiteSerialProvisional = errors.New("openccu-lite identity: the box still reports its host name as the serial; waiting for the radio detection")
 
 // BringUpHub implements [SouthProfile]: identity, what the token may do,
 // the interfaces the box runs, and the metadata mirror — loaded before the
@@ -176,6 +192,31 @@ func (p *liteProfile) wireHubRefresh(ctx context.Context, in HubBringUpInput, se
 	}
 }
 
+// awaitFinalSerial refuses a serial the box is about to replace. The first
+// serial a central resolves becomes its key anchor for good (ADR 0096), and
+// a box answers with its host name until the radio detection, which runs
+// beside occulited at boot, has written the board serial (occulited
+// internal/ssdp/ssdp.go, Identity). The same description carries the host
+// name in its friendly name, so the two being equal marks that state.
+//
+// A container without a radio module keeps the host name as its serial, so
+// the state only counts while occulited, whose uptime the health answer
+// carries, is freshly started. A central with an anchor never gets here: its
+// keys do not depend on the live serial.
+func (p *liteProfile) awaitFinalSerial(ctx context.Context, dev occulited.UPnPDevice) error {
+	if dev.SerialNumber != strings.TrimPrefix(dev.FriendlyName, liteFriendlyNamePrefix) {
+		return nil
+	}
+	health, err := p.client.Health(ctx)
+	if err != nil {
+		return fmt.Errorf("openccu-lite identity: %w", err)
+	}
+	if time.Duration(health.UptimeS)*time.Second < liteIdentityHold {
+		return errLiteSerialProvisional
+	}
+	return nil
+}
+
 // stampIdentity resolves the central's identity from the box. The serial
 // is a hard prerequisite, as on a CCU: it is the central-id slot of every
 // hub and virtual-device routing key, and a central is held back rather
@@ -192,6 +233,11 @@ func (p *liteProfile) stampIdentity(ctx context.Context, unit *central.Unit) err
 		return errors.New("openccu-lite identity: the box reports no serial number")
 	}
 	si := unit.SystemInformation()
+	if si.KeySerial == "" {
+		if err := p.awaitFinalSerial(ctx, dev); err != nil {
+			return err
+		}
+	}
 	si.Serial = serial
 	si.Model = liteSystemModel
 	si.URL = ccuBaseURLFor(p.cc)
