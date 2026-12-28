@@ -8,8 +8,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **The web interface is built with Svelte 5.63.0, bits-ui 2.24.3 and Vite 8.4.4.**
-- **go-hamqtt v0.44.0 → v0.45.0** and golang.org/x/crypto v0.61.0 → v0.62.0.
+- **The web interface is built with Svelte 5.63.0, bits-ui 2.24.3 and Vite 8.4.5.**
+- **go-hamqtt v0.44.0 → v0.45.1**, go-mqtt v1.9.1 → v1.9.2, go-hmrpc
+  v0.2.14 → v0.2.15, go-ha-catalog v0.6.1 → v0.6.2 and golang.org/x/crypto
+  v0.61.0 → v0.62.0.
 
 ## [0.125.2] - 2026-12-28
 
