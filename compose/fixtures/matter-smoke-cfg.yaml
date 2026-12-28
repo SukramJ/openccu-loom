@@ -40,6 +40,8 @@ north:
 
     commissioning:
       passcode: 20202021
+      # chip-tool pairs right after the start; nobody opens a window here.
+      window_while_unpaired: true
       # 16-byte fixed dev salt — never ship.
       salt: "U1BBS0UyUF9TQUxUMTIz"
       iterations: 1000
