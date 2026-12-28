@@ -183,7 +183,7 @@ type Channel struct {
 
 	// dependents are the channels whose custom data point derives part of its
 	// state from a parameter of this channel; see [Channel.AddStateDependent].
-	dependentsMu sync.RWMutex // guards dependents only; never held with another lock
+	dependentsMu sync.RWMutex // guards dependents only; a leaf lock, no other is taken under it
 	dependents   []*stateDependent
 
 	device *Device

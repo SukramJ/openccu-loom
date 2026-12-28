@@ -463,7 +463,7 @@ func TestReachabilitySnapshotHasNoTestFiles(t *testing.T) {
 //
 // 56 -> 54: backends.ParamsetOps and sqlite.ErrMigrationFailed are not in the
 // tree any more. A change of the tree.
-const reachabilityUnreachableCeiling = 54
+const reachabilityUnreachableCeiling = 53
 
 // TestReachabilitySnapshotUnreachableCountHasACeiling is the one test in this
 // file that says something about the tree rather than about the snapshot's

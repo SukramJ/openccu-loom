@@ -220,3 +220,24 @@ func TestEvent_DebugLogCarriesTheValue(t *testing.T) {
 		}
 	}
 }
+
+// TestEvent_DebugLogOmitsText pins that a text value is not written out: an
+// access point reports its IP address that way, and logs get published.
+func TestEvent_DebugLogOmitsText(t *testing.T) {
+	const addr = "0001THERMO04"
+	d := newThermostatDevice(t, hmenum.InterfaceHmIPRF, addr, "HmIP-BWTH", 9)
+	ch := d.Channel(addr + ":1")
+	ch.Put(generic.NewSensor[string](generic.Spec{
+		Key:        hmtypes.DataPointKey{ChannelAddress: ch.Address, ParamsetKey: hmenum.ParamsetKeyValues, Parameter: "IP_ADDRESS"},
+		Descriptor: hmproto.ParameterData{Type: hmenum.ParameterTypeString, Operations: wireReadEvent},
+	}))
+	rig := newActivityRig(t, d)
+	var buf bytes.Buffer
+	h := NewCallbackHandlers(rig.unit, slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	if err := h.Event(context.Background(), "HmIP-RF", ch.Address, "IP_ADDRESS", value.String("192.0.2.7")); err != nil {
+		t.Fatal(err)
+	}
+	if out := buf.String(); !strings.Contains(out, "parameter=IP_ADDRESS") || strings.Contains(out, "192.0.2.7") {
+		t.Errorf("want the parameter without its text:\n%s", out)
+	}
+}

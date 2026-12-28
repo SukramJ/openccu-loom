@@ -1957,7 +1957,7 @@ func (c *Climate) Subscribe(ch *device.Channel) func() { //nolint:gocognit,gocyc
 	levels, states := c.ownActivitySources()
 	unsubs = append(unsubs, c.watchActivitySources(slices.Concat(levels, states))...)
 	if dp := paramFromAnyParamset(c.valveTypeChannel, hmenum.ParameterHeatingValveType); dp != nil {
-		unsubs = append(unsubs, dp.OnAnyUpdate(func(_, _ any) { c.refreshActivity() }))
+		unsubs = append(unsubs, c.watchActivitySources([]activitySource{{channel: c.valveTypeChannel, dp: dp}})...)
 	}
 	c.refreshActivity()
 	// TEMPERATURE_OFFSET is a MASTER-paramset DP on HmIP/RF thermostats —

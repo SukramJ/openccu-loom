@@ -26,13 +26,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Thermostats and heating groups report heating as soon as it starts.** When
   the heating state arrives on another channel than the thermostat's (heating
-  groups, HmIP-BWTH) or from a linked valve, Home Assistant and MQTT kept
-  showing "idle" until the next room temperature. A valve level of 0 also no
-  longer hides heating that the switch channel reports, and a valve configured
-  as normally open is taken into account (#1360).
+  groups, HmIP-BWTH), Home Assistant and MQTT kept showing "idle" until the
+  next room temperature. A valve level of 0 also no longer hides heating that
+  the switch channel reports, and a valve configured as normally open is taken
+  into account (#1360).
 - **The "Debug log" recording records at debug level.** It recorded at the
   configured level, so a recording was almost empty. At debug level the log now
-  also holds every value the CCU reports.
+  also holds every value the CCU reports; of texts only the length.
 
 ## [0.125.2] - 2026-12-28
 

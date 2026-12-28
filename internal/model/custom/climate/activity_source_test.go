@@ -276,6 +276,9 @@ func TestActivityFollowsValveType(t *testing.T) {
 			t.Errorf("%s: Activity() = (%v, %v), want (%v, true)", step, got, observed, w)
 		}
 	}
+	if got := valveCh.StateDependents(hmenum.ParameterHeatingValveType); len(got) != 1 || got[0] != climateCh {
+		t.Errorf("dependents of the valve type = %v, want the climate channel", got)
+	}
 	state.OnEvent(true)
 	want("relay on, type unknown", ActivityHeating)
 	valveType.OnEvent(1)
