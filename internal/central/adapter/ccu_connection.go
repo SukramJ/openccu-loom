@@ -61,7 +61,7 @@ var hubRetryBackoff = 5 * time.Second
 //     state, on a goroutine of its own — the connection refuses calls on
 //     an interface that is not connected;
 //   - the read-back after a reconnect (devices the system no longer lists,
-//     hub data and a value reseed), in the AfterReconnect hook;
+//     links, hub data and a value reseed), in the AfterReconnect hook;
 //   - the translation of the connection's events into the daemon's
 //     vocabulary ([connwatch.Watcher]).
 type ccuGeneration struct {
@@ -411,8 +411,8 @@ func connectionURL(cc config.CentralConfig, iface hmenum.Interface) string {
 func ccuPolicy(cc config.CentralConfig, rel config.ReliabilityConfig) ccu.Policy {
 	p := ccu.DefaultPolicy()
 	p.Calls = reliabilityPolicy(rel)
-	// The hub plane runs its own checkrega.cgi poll for the CCU-reachable
-	// sensor (hub_mqtt_publisher.go); a second one here would only double
+	// The bring-up runs its own checkrega.cgi poll for the CCU-reachable
+	// sensor ([runLivenessPoll]); a second one here would only double
 	// the requests.
 	p.Supervision.ReGaLivenessInterval = -1
 	p.Supervision.CheckInterval = connectionCheckerInterval

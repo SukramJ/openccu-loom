@@ -36,8 +36,9 @@ func NewDeviceReloaderAdapter(r *central.Registry, w *clientpkg.ValueWriter) *De
 	return &DeviceReloaderAdapter{registry: r, writer: w}
 }
 
-// ReloadDeviceConfig re-fetches the device descriptions of the interface that
-// owns deviceAddress into the description registries. It creates no channel
+// ReloadDeviceConfig re-fetches the descriptions of the device and its channels
+// into the description registries and reads the links of its interface. It
+// creates no channel
 // and no data point in the model. Returns an error when the device is unknown
 // or no backend can be resolved.
 func (a *DeviceReloaderAdapter) ReloadDeviceConfig(ctx context.Context, deviceAddress string) error {

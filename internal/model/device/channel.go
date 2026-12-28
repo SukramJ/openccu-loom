@@ -76,14 +76,15 @@ const ChannelNumberDevice = -1
 //
 // # Locking discipline
 //
-// Channel uses three independent mutexes. They are NEVER held simultaneously,
+// Channel uses four independent mutexes. They are NEVER held simultaneously,
 // so there is no lock-ordering constraint and no deadlock risk between them:
 //
 //   - mu (sync.RWMutex) — guards all data-point maps (valuePoints,
 //     masterPoints), the writer/refresher pointers, calculatedDPs,
 //     customDP, genericEvents, eventGroups, weekProfile,
-//     masterRefreshHook, centralName, groupNo, and the
-//     operator-assigned identity (name, rooms, functions, iseID).
+//     masterRefreshHook, centralName, groupNo, the link roles, the
+//     operator flags, and the operator-assigned identity (name, rooms,
+//     functions, iseID, taxonomy).
 //   - linkPeersMu (sync.RWMutex) — guards linkPeers only. Kept
 //     separate from mu so topology updates do not stall concurrent
 //     data-point reads on a busy channel.
@@ -91,10 +92,11 @@ const ChannelNumberDevice = -1
 //     subscriber slice for OnLinkPeerChanged). Released before
 //     invoking any handler in NotifyLinkPeerChanged; never held while
 //     calling back into the channel or acquiring mu / linkPeersMu.
+//   - dependentsMu (sync.RWMutex) — guards dependents, the registrations
+//     of AddStateDependent.
 //
-// Remove() releases mu before acquiring linkPeerMu (step 6), which is
-// the only method that touches two mutexes across its lifetime — and
-// it does so sequentially, not simultaneously.
+// A method that needs two of them, such as Remove or OnConfigChanged,
+// releases the first before it acquires the second.
 type Channel struct {
 	Address    string
 	Number     int
@@ -173,10 +175,7 @@ type Channel struct {
 	operatorLocked bool
 
 	// linkPeers caches the most recently observed link peer addresses for
-	// this channel. Set by WireClimateLinkPeerRefresh when it processes a
-	// LinkPeerChangedEvent, so the recovery path can immediately re-wire
-	// climate activity subscriptions without waiting for the next topology
-	// push. Guarded by linkPeersMu (separate from mu to avoid holding the
+	// this channel, see [Channel.LinkPeers]. Guarded by linkPeersMu (separate from mu to avoid holding the
 	// heavy data-point lock during topology updates).
 	linkPeersMu sync.RWMutex // guards linkPeers only; never held with mu or linkPeerMu
 	linkPeers   []string
@@ -1201,9 +1200,9 @@ func (c *Channel) GetEvents() []AttachableEvent {
 	return c.GenericEvents()
 }
 
-// configChangedDP is an optional interface implemented by data points that
-// need to react when the channel's device configuration is reloaded: generic
-// DPs, generic events, calculated DPs, combined DPs, and custom DPs.
+// configChangedDP is an optional hook for data points that need to react when
+// the channel's device configuration is reloaded. No production data point
+// implements it.
 type configChangedDP interface {
 	OnConfigChanged(ctx context.Context) error
 }

@@ -662,14 +662,15 @@ func (c *Climate) TemperatureStep() float64 {
 // added to it wherever the off state has to be lifted to the nearest
 // selectable setpoint.
 //
-// Declared once because three live readers act on the same decision and none
-// of them can see the others: [Climate.setIPMode] puts the sentinel on
+// Declared once because four live readers act on the same decision and none
+// of them can see the others: [Climate.Mode] reports a setpoint at or below it
+// as ModeOff, [Climate.setIPMode] puts the sentinel on
 // SET_POINT_TEMPERATURE for ModeOff, [Climate.MinTemp] bumps a resolved
 // minimum equal to it by one step so the slider never presents the off state
 // as a normal setpoint, and [Climate.temperatureForHeatMode] treats any
 // setpoint at or below it as "no usable value". Moving one alone makes the
 // daemon write an OFF value it simultaneously advertises as a selectable
-// minimum; off_sentinel_test.go crosses the three.
+// minimum; off_sentinel_test.go crosses the last three.
 //
 // Deliberately NOT folded in: [custom.ClimateCapabilities].MinTemperature and
 // the HM-CC-VG-1 descriptor patch in internal/store/patches, which carry 4.5
@@ -2559,8 +2560,8 @@ func (c *Climate) IsStateChange(temperature *float64, mode *Mode, profile *Profi
 // them.
 //
 // The adapter's link-peer refresh calls this
-// (internal/central/adapter/climate_link_peer_refresh.go) after a link peer
-// change and after a connection recovery, with the current set of peer
+// (internal/central/adapter/climate_link_peer_refresh.go) after the links were
+// read, after a linked device was removed and after a connection recovery, with the current set of peer
 // channels, and invokes the cancel function of the previous call first. Each valid
 // peer channel that exposes LEVEL (valve-style) or STATE (switch-style)
 // contributes an activity inference subscription.
