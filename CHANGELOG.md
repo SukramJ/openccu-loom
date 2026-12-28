@@ -6,6 +6,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **go-hamqtt v0.44.0 → v0.45.0** and golang.org/x/crypto v0.61.0 → v0.62.0.
+
 ## [0.125.2] - 2026-12-28
 
 ### Fixed
