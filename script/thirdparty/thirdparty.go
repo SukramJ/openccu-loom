@@ -220,8 +220,9 @@ var pointer = regexp.MustCompile(`(?:^|[\s(\x60"'])(?:\./)?(licenses/[\w./-]*\w\
 // pointedElsewhere are the paths a licence file names in another repository,
 // in the words it does.
 var pointedElsewhere = map[[3]string]string{
-	{"sukramj.dev/go-openccu-data", "NOTICE.md", "licenses/licenses.md"}: "per openccu-base's `licenses/licenses.md`",
-	{"sukramj.dev/go-openccu-data", "NOTICE.md", "licenses/HMSL2.txt"}:   "refer to openccu-base's `licenses/hmsl2.txt`",
+	{"sukramj.dev/go-hmrpc", "THIRD-PARTY-NOTICES.md", "licenses/licenses.md"}: "its `licenses/licenses.md` places the webui under the apache license 2.0",
+	{"sukramj.dev/go-openccu-data", "NOTICE.md", "licenses/licenses.md"}:       "per openccu-base's `licenses/licenses.md`",
+	{"sukramj.dev/go-openccu-data", "NOTICE.md", "licenses/HMSL2.txt"}:         "refer to openccu-base's `licenses/hmsl2.txt`",
 }
 
 // pointsAtAll reports a text a licence file points at and the component does

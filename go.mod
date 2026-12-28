@@ -57,10 +57,10 @@ require (
 	golang.org/x/tools v0.54.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
-	sukramj.dev/go-ha-catalog v0.6.1
-	sukramj.dev/go-hamqtt v0.45.0
-	sukramj.dev/go-hmrpc v0.2.14
-	sukramj.dev/go-mqtt v1.9.1
+	sukramj.dev/go-ha-catalog v0.6.2
+	sukramj.dev/go-hamqtt v0.45.1
+	sukramj.dev/go-hmrpc v0.2.15
+	sukramj.dev/go-mqtt v1.9.2
 	sukramj.dev/go-openccu-data v0.6.3
 	sukramj.dev/godevccu v0.17.0
 	thingfabric.dev/go-fabric v0.49.0

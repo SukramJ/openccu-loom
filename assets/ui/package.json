@@ -18,12 +18,12 @@
     "e2e:update": "playwright test --update-snapshots=all"
   },
   "overrides": {
-    "js-yaml": "^4.3.2",
-    "brace-expansion": "^5.0.8"
+    "js-yaml": "^4.3.3",
+    "brace-expansion": "^5.1.6"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
-    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/svelte": "^5.4.2",
@@ -32,19 +32,19 @@
     "happy-dom": "^21.0.4",
     "openapi-typescript": "^7.13.0",
     "svelte": "^5.63.0",
-    "svelte-check": "^4.8.1",
+    "svelte-check": "^4.8.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",
-    "@lucide/svelte": "^1.82.0",
+    "@lucide/svelte": "^1.94.0",
     "@thingfabric/fabric-ui": "0.34.0",
     "bits-ui": "^2.24.3",
     "clsx": "^2.1.1",
     "qrcode": "^1.5.4",
-    "tailwind-merge": "^3.7.1"
+    "tailwind-merge": "^3.7.3"
   }
 }
