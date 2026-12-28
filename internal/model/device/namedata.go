@@ -226,14 +226,26 @@ func isChannelNameAmbiguous(channel *Channel, parameter, channelName, model, dev
 // baseChannelName returns the operator-assigned channel name when it is a
 // real label, otherwise the synthetic "<device name>:<channel no>" form.
 func baseChannelName(channel *Channel, model, deviceName string) string {
-	autoDefault := strings.TrimSpace(model + " " + channel.Address)
-	if name := channel.Name(); name != "" && name != autoDefault {
+	if name := channel.Name(); name != "" && !isDefaultChannelName(name, model, channel.Address) {
 		return name
 	}
 	if deviceName == "" {
 		return ""
 	}
 	return fmt.Sprintf("%s:%d", deviceName, channel.Number)
+}
+
+// isDefaultChannelName reports whether name is the one the CCU generated,
+// "<model> <channel address>". The CCU keeps the name it generated when the
+// device was paired, and the model it reports can carry a suffix that name
+// does not have ("HmIP-eTRV-2" in the name, "HmIP-eTRV-2 I9F" as the model),
+// so the model without trailing words counts as well.
+func isDefaultChannelName(name, model, address string) bool {
+	if model == "" {
+		return name == address
+	}
+	namedModel, found := strings.CutSuffix(name, " "+address)
+	return found && namedModel != "" && strings.HasPrefix(model+" ", namedModel+" ")
 }
 
 // stripChannelAddressSuffix removes a trailing `:N` channel-number
