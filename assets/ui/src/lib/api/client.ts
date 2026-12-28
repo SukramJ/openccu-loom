@@ -2761,6 +2761,12 @@ export function friendlyError(
       }
       return t("api.error.server", { status: String(err.status) });
     }
+    // A text the CCU's ISO-8859-1 storage cannot hold; the title is the
+    // daemon's fixed marker for it (writeServerError in
+    // internal/north/rest/handlers/write.go and the paramset handlers).
+    if (err.problemTitle === "Unencodable string") {
+      return t("api.error.unencodable_string");
+    }
     // Everything else (400 / 409 / 422 / 423 …): `err.message` is the
     // machine string `API <status> <path>: <detail>`, which leaks the REST
     // path into an operator-facing surface and is never localized. Keep the

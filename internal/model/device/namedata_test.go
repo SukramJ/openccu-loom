@@ -99,6 +99,28 @@ func TestBaseChannelName(t *testing.T) {
 		}
 	})
 
+	// The CCU keeps the channel name it generated when the device was paired;
+	// the model it reports can carry a suffix that name does not have.
+	for _, tc := range []struct{ name, model, channelName, want string }{
+		{"auto-default without the model suffix falls back", "HmIP-eTRV-2 I9F", "HmIP-eTRV-2 000ABC:1", "WC:1"},
+		{"auto-default with the model suffix falls back", "HmIP-eTRV-2 I9F", "HmIP-eTRV-2 I9F 000ABC:1", "WC:1"},
+		{"part of a model word is a label", "HmIP-eTRV-2 I9F", "HmIP-eTRV 000ABC:1", "HmIP-eTRV 000ABC:1"},
+		{"another model is a label", "HmIP-eTRV-2", "HmIP-eTRV-2 I9F 000ABC:1", "HmIP-eTRV-2 I9F 000ABC:1"},
+		{"another address is a label", "HmIP-eTRV-2 I9F", "HmIP-eTRV-2 000DEF:1", "HmIP-eTRV-2 000DEF:1"},
+		{"own text before the address is a label", "HmIP-eTRV-2 I9F", "Bad 000ABC:1", "Bad 000ABC:1"},
+		{"the address alone is a label", "HmIP-eTRV-2 I9F", "000ABC:1", "000ABC:1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := makeDevice("WC", tc.model, "000ABC")
+			ch := d.AddChannel("000ABC:1", 1, "", hmenum.ParamsetKeyValues)
+			ch.SetName(tc.channelName)
+			if got := baseChannelName(ch, d.Model, d.Name()); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+
 	t.Run("empty Name falls back to deviceName:channelNo", func(t *testing.T) {
 		t.Parallel()
 		d := makeDevice("Schlafzimmer", "HmIP-eTRV", "000ABC")
@@ -389,6 +411,20 @@ func TestBuildCustomDataPointName_SinglePrimaryCollapses(t *testing.T) {
 	if nd4.TranslatedName() != "vch4" || nd4.ParameterName != "vch4" {
 		t.Fatalf("secondary: TranslatedName=%q ParameterName=%q, want vch4/vch4",
 			nd4.TranslatedName(), nd4.ParameterName)
+	}
+}
+
+func TestBuildCustomDataPointName_DefaultNameWithoutModelSuffix(t *testing.T) {
+	t.Parallel()
+	// The climate entity is the device's main entity: no name of its own.
+	d := makeDevice("WC", "HmIP-eTRV-2 I9F", "000ABC")
+	ch := d.AddChannel("000ABC:1", 1, "HEATING_CLIMATECONTROL_TRANSCEIVER", hmenum.ParamsetKeyValues)
+	ch.AssignGroupNumber(1)
+	attachCustomStub(ch, "climate")
+	ch.SetName("HmIP-eTRV-2 000ABC:1")
+
+	if got := BuildCustomDataPointName(ch, "", "").TranslatedName(); got != "" {
+		t.Fatalf("TranslatedName=%q, want empty", got)
 	}
 }
 
