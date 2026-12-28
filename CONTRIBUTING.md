@@ -261,7 +261,7 @@ it with `-g` so you only rewrite the view you changed:
 ```sh
 docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp \
   -v "$PWD":/work -w /work/assets/ui \
-  mcr.microsoft.com/playwright:v1.62.0-noble \
+  mcr.microsoft.com/playwright:v1.66.1-noble \
   npx playwright test --update-snapshots -g "<ViewName>"
 ```
 
