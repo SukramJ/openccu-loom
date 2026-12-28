@@ -70,6 +70,22 @@ function decodeRequestBody(body: HostRequest["body"]): unknown {
   return body === "" ? undefined : JSON.parse(body);
 }
 
+/**
+ * A transport's rejection as an `Error`, which is what every view reads its
+ * text from. Home Assistant refuses a WebSocket command with a plain
+ * `{code, message}` object, and a host may pass that on as it is.
+ */
+export function transportError(err: unknown): Error {
+  if (err instanceof Error) return err;
+  if (typeof err === "object" && err !== null) {
+    const { message, code } = err as { message?: unknown; code?: unknown };
+    if (typeof message === "string" && message) return new Error(message, { cause: err });
+    if (typeof code === "string" && code) return new Error(code, { cause: err });
+    return new Error("the host could not reach the daemon", { cause: err });
+  }
+  return new Error(String(err), { cause: err });
+}
+
 installHost({
   async request(req: HostRequest): Promise<HostResponse> {
     if (!transport) throw new Error("loom-device-editor: no transport set");
@@ -81,13 +97,17 @@ installHost({
       console.error(message);
       throw new Error(message);
     }
-    const res = await transport.request({
-      method: req.method,
-      path: url.pathname,
-      query: Object.fromEntries(url.searchParams),
-      headers: req.headers,
-      body: decodeRequestBody(req.body),
-    });
+    const res = await transport
+      .request({
+        method: req.method,
+        path: url.pathname,
+        query: Object.fromEntries(url.searchParams),
+        headers: req.headers,
+        body: decodeRequestBody(req.body),
+      })
+      .catch((err: unknown) => {
+        throw transportError(err);
+      });
     return { status: res.status, statusText: "", body: res.body };
   },
   events: () => streamFromFrames(transport?.subscribe ? (f) => transport!.subscribe!(f) : null),

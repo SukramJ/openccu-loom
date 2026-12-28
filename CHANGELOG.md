@@ -6,6 +6,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The device editor in Home Assistant says why it cannot open a device.** When
+  Home Assistant refused a request, the editor showed `[object Object]`; it now
+  shows the message (homematicip_local#1506).
+
 ## [0.126.0] - 2026-12-28
 
 ### Changed
