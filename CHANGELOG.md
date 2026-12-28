@@ -6,6 +6,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Entities of a HmIP-eTRV-2 I9F take the device name if the CCU's channel
+  names lack the model suffix.** A channel can still carry the name
+  `HmIP-eTRV-2 <address>:1` while the CCU reports the model as
+  `HmIP-eTRV-2 I9F`. That name was taken for the operator's own, so the climate
+  entity was not the main entity of the device and every entity of the channel
+  repeated model and address. Applies to every model with such a suffix, e.g.
+  `HmIP-eTRV-B-2 R4M` (homematicip_local#1500).
+
 ## [0.125.1] - 2026-12-27
 
 ### Changed
