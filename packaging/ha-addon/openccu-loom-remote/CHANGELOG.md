@@ -4,6 +4,11 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.125.2
+
+- **Version follows OpenCCU-Loom 0.125.2**: an HmIP-eTRV-2 I9F takes the name of
+  its device, also if the channel names on the CCU lack the suffix.
+
 # 0.125.1
 
 - **Version follows OpenCCU-Loom 0.125.1**: new direct links can be created
