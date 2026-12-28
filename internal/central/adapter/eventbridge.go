@@ -1661,52 +1661,54 @@ func (b *EventBridge) publishValueChangedWS(centralName string, envKind hmenum.W
 	// once per CDP instead of N times per slot. The look-up is
 	// cheap (in-memory) and only runs when a CDP exists.
 	//
-	// A slot on a sibling channel resolves to the channel that hosts
-	// the composing Custom-DPs — see [customDPHostChannels].
-	cdpChannels := []*device.Channel{ch}
-	if ch == nil || ch.CustomDataPoint() == nil {
-		cdpChannels = customDPHostChannels(b.registry, centralName, deviceAddr, e.Key)
+	// A slot on another channel resolves to the channels that host the
+	// Custom-DPs built on it — see [EventBridge.customDPHosts].
+	for _, host := range b.customDPHosts(centralName, deviceAddr, ch, e.Key) {
+		b.publishCustomDPStateWS(centralName, envKind, serialSuffix, host, e.Timestamp())
 	}
-	for _, cdpChannel := range cdpChannels {
-		if cdpChannel == nil {
-			continue
-		}
-		cdpChannelNo := cdpChannel.Number
-		if cdp := cdpChannel.CustomDataPoint(); cdp != nil {
-			if state, ok := customDPStatePayload(cdp); ok {
-				// The wire NAME must match the identity the cdps
-				// REST/WS surface assigns (`GET …/cdps`): a profile
-				// channel group materialises the same parameter as a
-				// CDP on several channels (a switch's STATE on
-				// ch3/vch4/vch5), so the bare parameter name no longer
-				// identifies one CDP. [custom.WireName] disambiguates
-				// colliding names as `PARAM@<channel>` (e.g. `STATE@3`)
-				// and keeps unique names bare. Publishing the bare name
-				// here would mismatch the client's `(addr, name)` CDP
-				// key and the event would be silently dropped — leaving
-				// channel-group switch entities stuck on the optimistic
-				// state. The reference stack re-renders each custom DP
-				// on its own member events; using the WireName keeps the
-				// state topic aligned with the catalogue entry.
-				wireName := cdp.DataPointKey().Parameter
-				if dev := lookupDeviceObject(b.registry, centralName, deviceAddr); dev != nil {
-					wireName = custom.WireName(dev, cdp, cdpChannelNo)
-				}
-				// CHANNEL-level key (no parameter): the reference stack keys
-				// custom data points by their primary channel; the summary
-				// (customDPUniqueID) and this payload must stamp the same
-				// shape so clients can correlate both surfaces.
-				b.wsHub.PublishCustomDataPointStateChangedKind(
-					envKind,
-					centralName, deviceAddr, cdpChannelNo,
-					wireName,
-					cdpkind.Of(cdp),
-					state, e.Timestamp(),
-					routingkey.CanonicalUniqueID(serialSuffix, cdp.DataPointKey().ChannelAddress, "", ""),
-				)
-			}
-		}
+}
+
+// publishCustomDPStateWS emits the state snapshot of the Custom-DP on host.
+func (b *EventBridge) publishCustomDPStateWS(centralName string, envKind hmenum.WSEnvelopeKind, serialSuffix string, host *device.Channel, at time.Time) {
+	cdp := host.CustomDataPoint()
+	if cdp == nil {
+		return
 	}
+	state, ok := customDPStatePayload(cdp)
+	if !ok {
+		return
+	}
+	deviceAddr, _ := deviceAddrAndChannel(host.Address)
+	// The wire NAME must match the identity the cdps
+	// REST/WS surface assigns (`GET …/cdps`): a profile
+	// channel group materialises the same parameter as a
+	// CDP on several channels (a switch's STATE on
+	// ch3/vch4/vch5), so the bare parameter name no longer
+	// identifies one CDP. [custom.WireName] disambiguates
+	// colliding names as `PARAM@<channel>` (e.g. `STATE@3`)
+	// and keeps unique names bare. Publishing the bare name
+	// here would mismatch the client's `(addr, name)` CDP
+	// key and the event would be silently dropped — leaving
+	// channel-group switch entities stuck on the optimistic
+	// state. The reference stack re-renders each custom DP
+	// on its own member events; using the WireName keeps the
+	// state topic aligned with the catalogue entry.
+	wireName := cdp.DataPointKey().Parameter
+	if dev := lookupDeviceObject(b.registry, centralName, deviceAddr); dev != nil {
+		wireName = custom.WireName(dev, cdp, host.Number)
+	}
+	// CHANNEL-level key (no parameter): the reference stack keys
+	// custom data points by their primary channel; the summary
+	// (customDPUniqueID) and this payload must stamp the same
+	// shape so clients can correlate both surfaces.
+	b.wsHub.PublishCustomDataPointStateChangedKind(
+		envKind,
+		centralName, deviceAddr, host.Number,
+		wireName,
+		cdpkind.Of(cdp),
+		state, at,
+		routingkey.CanonicalUniqueID(serialSuffix, cdp.DataPointKey().ChannelAddress, "", ""),
+	)
 }
 
 // publishValueChangedMQTT emits the MQTT-side fan-out for a value change: raw
@@ -1831,17 +1833,17 @@ func (b *EventBridge) publishValueChangedMQTT(ctx context.Context, centralName s
 	// re-publishes on every value change so DiscoveryDynamic
 	// (mode-aware Profiles, capability-conditional modes) gets
 	// reflected; the bridge diff-gates the broker traffic.
-	b.publishCustomDPState(ctx, centralName, iface, deviceAddr, channelNo, ch)
-	b.publishCustomDPConfig(ctx, centralName, iface, deviceAddr, channelNo, ch)
-	// A Custom-DP composes slots from sibling channels too (HM-CC-TC's
-	// setpoint). Those channels carry no Custom-DP of their own, so the
-	// two calls above are no-ops for them — resolve the hosting channel
-	// and publish its aggregate as well.
-	if ch == nil || ch.CustomDataPoint() == nil {
-		for _, host := range customDPHostChannels(b.registry, centralName, deviceAddr, e.Key) {
-			b.publishCustomDPState(ctx, centralName, iface, deviceAddr, host.Number, host)
-			b.publishCustomDPConfig(ctx, centralName, iface, deviceAddr, host.Number, host)
+	//
+	// The Custom-DP may sit on another channel, or on a linked device whose
+	// interface then names the topic — see [EventBridge.customDPHosts].
+	for _, host := range b.customDPHosts(centralName, deviceAddr, ch, e.Key) {
+		hostAddr, _ := deviceAddrAndChannel(host.Address)
+		hostIface := iface
+		if dev := host.Device(); dev != nil && hostAddr != deviceAddr {
+			hostIface = dev.InterfaceID
 		}
+		b.publishCustomDPState(ctx, centralName, hostIface, hostAddr, host.Number, host)
+		b.publishCustomDPConfig(ctx, centralName, hostIface, hostAddr, host.Number, host)
 	}
 	return true
 }
@@ -2968,6 +2970,26 @@ func customDPStatePayload(dp device.AttachableDataPoint) (map[string]any, bool) 
 		return nil, false
 	}
 	return state, true
+}
+
+// customDPHosts returns the channels whose Custom-DP state a value change of
+// key on ch can move: ch itself when it hosts one, otherwise the channels of
+// the device that compose the key ([customDPHostChannels]), and in both cases
+// the channels that derive state from it ([device.Channel.StateDependents]),
+// which may belong to a linked device.
+func (b *EventBridge) customDPHosts(centralName, deviceAddr string, ch *device.Channel, key hmtypes.DataPointKey) []*device.Channel {
+	var hosts []*device.Channel
+	if ch != nil && ch.CustomDataPoint() != nil {
+		hosts = append(hosts, ch)
+	} else {
+		hosts = customDPHostChannels(b.registry, centralName, deviceAddr, key)
+	}
+	for _, dep := range ch.StateDependents(hmenum.Parameter(key.Parameter)) {
+		if !slices.Contains(hosts, dep) {
+			hosts = append(hosts, dep)
+		}
+	}
+	return hosts
 }
 
 // customDPHostChannels resolves the channels whose Custom-DPs compose the

@@ -22,6 +22,18 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   v0.2.14 → v0.2.15, go-ha-catalog v0.6.1 → v0.6.2 and golang.org/x/crypto
   v0.61.0 → v0.62.0.
 
+### Fixed
+
+- **Thermostats and heating groups report heating as soon as it starts.** When
+  the heating state arrives on another channel than the thermostat's (heating
+  groups, HmIP-BWTH) or from a linked valve, Home Assistant and MQTT kept
+  showing "idle" until the next room temperature. A valve level of 0 also no
+  longer hides heating that the switch channel reports, and a valve configured
+  as normally open is taken into account (#1360).
+- **The "Debug log" recording records at debug level.** It recorded at the
+  configured level, so a recording was almost empty. At debug level the log now
+  also holds every value the CCU reports.
+
 ## [0.125.2] - 2026-12-28
 
 ### Fixed

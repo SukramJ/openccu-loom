@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -196,6 +197,12 @@ type Climate struct {
 	// consulted by [Climate.activityStateDPs] to resolve the heating-
 	// relay STATE data points on sibling channels at call time.
 	activityStateChannels []int
+	// valveTypeChannel carries HEATING_VALVE_TYPE per the profile schema
+	// (HmIP-BWTH: channel 8). Set at construction and never changed.
+	valveTypeChannel *device.Channel
+	// activityMu serialises [Climate.refreshActivity], so that of two
+	// concurrent source events the later derivation is the one that stays.
+	activityMu sync.Mutex
 	// channelRef is the climate channel handed to the constructor.
 	// Held only so [numWeekPrograms] can walk to the device root at
 	// call-time — the WEEK_PROGRAM_POINTER DP for several RF
@@ -208,13 +215,16 @@ type Climate struct {
 
 	// Mode and Profile are synthesised from several wire parameters
 	// and stay bespoke.
-	mu                sync.RWMutex
-	mode              Mode
-	hasMode           bool
-	profile           Profile
-	hasProfile        bool
-	activity          Activity
-	hasActivity       bool
+	mu          sync.RWMutex
+	mode        Mode
+	hasMode     bool
+	profile     Profile
+	hasProfile  bool
+	activity    Activity
+	hasActivity bool
+	// peerActivity holds the linked channels the activity falls back to, set
+	// by [Climate.RefreshLinkPeerActivitySources]. Guarded by mu.
+	peerActivity      *peerActivitySources
 	temperatureOffset string
 	hasTempOffset     bool
 	awayUntil         time.Time
@@ -287,6 +297,7 @@ func New(cfg Config) *Climate {
 	setpointCh, setpointParam := custom.ResolveSlotOr(cfg.Channel, cfg.Group, hmenum.FieldSetpoint, paramForSetpoint(cfg.Kind))
 	temperatureCh, temperatureParam := custom.ResolveSlotOr(cfg.Channel, cfg.Group, hmenum.FieldTemperature, hmenum.ParameterActualTemperature)
 	humidityCh, humidityParam := custom.ResolveSlotOr(cfg.Channel, cfg.Group, hmenum.FieldHumidity, hmenum.ParameterHumidity)
+	valveTypeCh, _ := custom.ResolveSlotOr(cfg.Channel, cfg.Group, hmenum.FieldHeatingValveType, hmenum.ParameterHeatingValveType)
 	setpointDP := custom.FloatField(setpointCh, setpointParam)
 
 	var key hmtypes.DataPointKey
@@ -335,6 +346,7 @@ func New(cfg Config) *Climate {
 		// populated only after Climate is registered.
 		channelRef:            cfg.Channel,
 		activityStateChannels: cfg.ActivityStateChannels,
+		valveTypeChannel:      valveTypeCh,
 	}
 	c.registerServices()
 	return c
@@ -835,7 +847,7 @@ func (c *Climate) HasActivitySource() bool {
 		if ch.Parameter(hmenum.ParameterLevel) != nil || ch.Parameter(hmenum.ParameterState) != nil {
 			return true
 		}
-		return len(c.activityStateDPs()) > 0
+		return len(c.activityStateSources()) > 0
 	case KindRF:
 		return ch.Parameter(hmenum.ParameterValveState) != nil
 	case KindSimpleRF:
@@ -845,13 +857,33 @@ func (c *Climate) HasActivitySource() bool {
 	}
 }
 
-// activityStateDPs resolves the STATE data points of the profile-
+// activitySource is one wire data point the activity is derived from, with
+// the channel it sits on.
+type activitySource struct {
+	channel *device.Channel
+	dp      device.ParameterDataPoint
+}
+
+// peerActivitySources are the activity sources on linked channels.
+type peerActivitySources struct {
+	levels, states []activitySource
+}
+
+// sourceOn returns parameter p of ch as an activity source, or none.
+func sourceOn(ch *device.Channel, p hmenum.Parameter) []activitySource {
+	if dp := ch.Parameter(p); dp != nil {
+		return []activitySource{{channel: ch, dp: dp}}
+	}
+	return nil
+}
+
+// activityStateSources resolves the STATE data points of the profile-
 // mapped activity-state channels ([Config.ActivityStateChannels])
 // against the device at call time, so pipeline ordering (channels
 // hydrated after Climate construction) does not matter. Channels that
 // the device lacks — the profile schema lists offsets for
 // the whole family, e.g. the HmIP-WGTC config channel — are skipped.
-func (c *Climate) activityStateDPs() []device.ParameterDataPoint {
+func (c *Climate) activityStateSources() []activitySource {
 	ch := c.channelRef
 	if ch == nil || len(c.activityStateChannels) == 0 {
 		return nil
@@ -860,23 +892,162 @@ func (c *Climate) activityStateDPs() []device.ParameterDataPoint {
 	if dev == nil {
 		return nil
 	}
-	var out []device.ParameterDataPoint
+	var out []activitySource
 	for _, no := range c.activityStateChannels {
 		for _, sibling := range dev.Channels() {
 			if sibling == nil || sibling.Number != no {
 				continue
 			}
-			if dp := sibling.Parameter(hmenum.ParameterState); dp != nil {
-				out = append(out, dp)
-			}
+			out = append(out, sourceOn(sibling, hmenum.ParameterState)...)
 			break
 		}
 	}
 	return out
 }
 
-// OnActivity records an inferred activity state. Coordinator-side
-// subscriptions (VALVE_STATE on RF, LEVEL/STATE on IP) feed this.
+// ownActivitySources returns the activity sources of the thermostat itself.
+// It is kind-gated to mirror the reference stack:
+//
+//   - KindIP derives activity from LEVEL (valve openness) and STATE
+//     (heating relay — possibly on a profile-mapped sibling channel,
+//     e.g. the HmIP-BWTH relay on channel 9). HmIP VALVE_STATE is an
+//     adaption-state ENUM (4 == ADAPTION_DONE), NOT a valve-openness
+//     percentage; treating it as one reported "heating" on idle
+//     eTRVs whose LEVEL was 0.
+//   - KindRF derives activity from VALVE_STATE (0–100 %).
+//   - KindSimpleRF has no activity source at all — hvac_action stays
+//     absent for these thermostats.
+func (c *Climate) ownActivitySources() (levels, states []activitySource) {
+	ch := c.channelRef
+	if ch == nil {
+		return nil, nil
+	}
+	switch c.Kind {
+	case KindIP:
+		return sourceOn(ch, hmenum.ParameterLevel),
+			append(sourceOn(ch, hmenum.ParameterState), c.activityStateSources()...)
+	case KindRF:
+		return sourceOn(ch, hmenum.ParameterValveState), nil
+	case KindSimpleRF:
+		return nil, nil
+	}
+	return nil, nil
+}
+
+// valveNormallyOpen reports whether the configured valve is open while its
+// actuator is off, so that an active relay means a closed valve. Unknown
+// counts as normally closed.
+func (c *Climate) valveNormallyOpen() bool {
+	if c.valveTypeChannel == nil {
+		return false
+	}
+	dp := paramFromAnyParamset(c.valveTypeChannel, hmenum.ParameterHeatingValveType)
+	if dp == nil {
+		return false
+	}
+	raw, observed := dp.RawValue()
+	if !observed {
+		return false
+	}
+	label, ok := custom.EnumWireLabel(dp, raw)
+	return ok && HeatingValveType(label) == HeatingValveTypeNormallyOpen
+}
+
+// deriveActivity computes the activity from the values every source holds
+// now, and false while none has reported. The sources are read together
+// because each covers a different actuator: a heating group reports LEVEL 0
+// while its switch channel heats. The thermostat's own LEVEL and STATE each
+// win over those of the linked channels once observed.
+func (c *Climate) deriveActivity() (Activity, bool) {
+	ownLevels, ownStates := c.ownActivitySources()
+	c.mu.RLock()
+	peers := c.peerActivity
+	c.mu.RUnlock()
+
+	levels, states := observedLevels(ownLevels), observedStates(ownStates)
+	if peers != nil {
+		if len(levels) == 0 {
+			levels = observedLevels(peers.levels)
+		}
+		if len(states) == 0 {
+			states = observedStates(peers.states)
+		}
+	}
+	if len(levels) == 0 && len(states) == 0 {
+		return ActivityIdle, false
+	}
+	running := slices.ContainsFunc(levels, func(level float64) bool { return level > 0 }) ||
+		(len(states) > 0 && slices.Contains(states, !c.valveNormallyOpen()))
+	switch {
+	case !running:
+		return ActivityIdle, true
+	case c.Kind == KindIP && c.heatingMode() == "COOLING":
+		// RF / SimpleRF thermostats are heat-only.
+		return ActivityCooling, true
+	default:
+		return ActivityHeating, true
+	}
+}
+
+func observedLevels(sources []activitySource) []float64 {
+	var out []float64
+	for _, src := range sources {
+		if raw, observed := src.dp.RawValue(); observed {
+			if v, ok := toFloat(raw); ok {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
+func observedStates(sources []activitySource) []bool {
+	var out []bool
+	for _, src := range sources {
+		if raw, observed := src.dp.RawValue(); observed {
+			if v, ok := raw.(bool); ok {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
+// refreshActivity derives the activity again and records it. Without any
+// observed source the recorded activity stays.
+func (c *Climate) refreshActivity() {
+	c.activityMu.Lock()
+	a, ok := c.deriveActivity()
+	if ok {
+		c.mu.Lock()
+		c.activity = a
+		c.hasActivity = true
+		c.mu.Unlock()
+	}
+	c.activityMu.Unlock()
+	if ok {
+		c.syncMatterRunningState()
+	}
+}
+
+// watchActivitySources refreshes the activity on every update of a source.
+// A source on another channel also makes the climate channel its state
+// dependent: the event bridge renders the state of the channel an event
+// arrived on, and would otherwise report the new activity only with the next
+// unrelated event of the climate channel.
+func (c *Climate) watchActivitySources(sources []activitySource) []func() {
+	var unsubs []func()
+	for _, src := range sources {
+		unsubs = append(unsubs, src.dp.OnAnyUpdate(func(_, _ any) { c.refreshActivity() }))
+		if src.channel != c.channelRef {
+			unsubs = append(unsubs, src.channel.AddStateDependent(src.dp.Parameter(), c.channelRef))
+		}
+	}
+	return unsubs
+}
+
+// OnActivity records an activity directly. The subscribed sources do not go
+// through it; they derive the activity together ([Climate.refreshActivity]).
 func (c *Climate) OnActivity(a Activity) {
 	c.mu.Lock()
 	c.activity = a
@@ -1763,13 +1934,13 @@ func replayCurrentValue(dp interface {
 	custom.ReplayCurrentValue(custom.RawValuer(dp), apply)
 }
 
-// Subscribe wires the channel's activity-source parameters into [OnActivity]
+// Subscribe wires the thermostat's activity sources into [Climate.refreshActivity]
 // so callers do not need to forward VALVE_STATE / LEVEL / STATE updates
 // themselves. Implements [device.SubscribingDataPoint].
 //
 // - KindIP: subscribes to LEVEL (valve openness) and STATE (heating/idle
 // bool, own channel plus the profile-mapped activity-state channels);
-// LEVEL > 0 ⇒ heating, otherwise idle. Also subscribes to
+// either of them active ⇒ heating, otherwise idle. Also subscribes to
 // SET_POINT_MODE to update Mode / Profile. - KindRF: subscribes to
 // VALVE_STATE (0–100 %); >0 ⇒ heating, =0 ⇒ idle, plus CONTROL_MODE to
 // update Mode / Profile. - KindSimpleRF: no activity source.
@@ -1783,69 +1954,12 @@ func (c *Climate) Subscribe(ch *device.Channel) func() { //nolint:gocognit,gocyc
 		return func() {}
 	}
 	var unsubs []func()
-	// runningActivity picks HEAT vs. COOL when the channel is currently active
-	// (LEVEL > 0 / VALVE_STATE > 0 / STATE = true). HmIP thermostats take the
-	// direction from HEATING_COOLING; RF / SimpleRF thermostats are heat-only.
-	runningActivity := func() Activity {
-		if c.Kind == KindIP && c.heatingMode() == "COOLING" {
-			return ActivityCooling
-		}
-		return ActivityHeating
+	levels, states := c.ownActivitySources()
+	unsubs = append(unsubs, c.watchActivitySources(slices.Concat(levels, states))...)
+	if dp := paramFromAnyParamset(c.valveTypeChannel, hmenum.ParameterHeatingValveType); dp != nil {
+		unsubs = append(unsubs, dp.OnAnyUpdate(func(_, _ any) { c.refreshActivity() }))
 	}
-	classify := func(level float64) Activity {
-		if level > 0 {
-			return runningActivity()
-		}
-		return ActivityIdle
-	}
-	// activity producers — VALVE_STATE / LEVEL (numeric) and STATE (bool).
-	applyActivityFloat := func(next any) {
-		if v, ok := toFloat(next); ok {
-			c.OnActivity(classify(v))
-		}
-	}
-	applyActivityBool := func(next any) {
-		if b, ok := next.(bool); ok {
-			if b {
-				c.OnActivity(runningActivity())
-			} else {
-				c.OnActivity(ActivityIdle)
-			}
-		}
-	}
-	// Activity wiring is kind-gated to mirror the reference stack:
-	//
-	// - KindIP derives activity from LEVEL (valve openness) and STATE
-	//   (heating relay — possibly on a profile-mapped sibling channel,
-	//   e.g. the HmIP-BWTH relay on channel 9). HmIP VALVE_STATE is an
-	//   adaption-state ENUM (4 == ADAPTION_DONE), NOT a valve-openness
-	//   percentage; treating it as one reported "heating" on idle
-	//   eTRVs whose LEVEL was 0.
-	// - KindRF derives activity from VALVE_STATE (0–100 %).
-	// - KindSimpleRF has no activity source at all — hvac_action stays
-	//   absent for these thermostats.
-	switch c.Kind {
-	case KindIP:
-		if dp := ch.Parameter(hmenum.ParameterLevel); dp != nil {
-			unsubs = append(unsubs, dp.OnAnyUpdate(func(_, next any) { applyActivityFloat(next) }))
-			replayCurrentValue(dp, applyActivityFloat)
-		}
-		if dp := ch.Parameter(hmenum.ParameterState); dp != nil {
-			unsubs = append(unsubs, dp.OnAnyUpdate(func(_, next any) { applyActivityBool(next) }))
-			replayCurrentValue(dp, applyActivityBool)
-		}
-		for _, dp := range c.activityStateDPs() {
-			unsubs = append(unsubs, dp.OnAnyUpdate(func(_, next any) { applyActivityBool(next) }))
-			replayCurrentValue(dp, applyActivityBool)
-		}
-	case KindRF:
-		if dp := ch.Parameter(hmenum.ParameterValveState); dp != nil {
-			unsubs = append(unsubs, dp.OnAnyUpdate(func(_, next any) { applyActivityFloat(next) }))
-			replayCurrentValue(dp, applyActivityFloat)
-		}
-	case KindSimpleRF:
-		// No activity source.
-	}
+	c.refreshActivity()
 	// TEMPERATURE_OFFSET is a MASTER-paramset DP on HmIP/RF thermostats —
 	// channel-configuration item, not runtime state. It sits on the climate
 	// channel's MASTER for HmIP thermostats but on the device-root MASTER for
@@ -2052,6 +2166,7 @@ func (c *Climate) OnHeatingCooling(mode string) {
 	c.heatingCooling = mode
 	c.hasHC = true
 	c.muHC.Unlock()
+	c.refreshActivity()
 	c.syncMatterMode()
 	c.syncMatterSchedules()
 }
@@ -2454,52 +2569,31 @@ func (c *Climate) IsStateChange(temperature *float64, mode *Mode, profile *Profi
 // The caller is responsible for storing and invoking it when peer topology
 // changes again or the Climate is torn down.
 func (c *Climate) RefreshLinkPeerActivitySources(peerChannels []*device.Channel) func() {
-	var unsubs []func()
-	// Peer-sourced activity must honour HEATING_COOLING so that HmIP
-	// thermostats linked to a valve actuator (e.g. HmIP-WTH-1 + HmIP-FALMOT-C12)
-	// report COOL while HEATING_COOLING == "COOLING".
-	runningActivity := func() Activity {
-		if c.Kind == KindIP && c.heatingMode() == "COOLING" {
-			return ActivityCooling
-		}
-		return ActivityHeating
-	}
-	classify := func(level float64) Activity {
-		if level > 0 {
-			return runningActivity()
-		}
-		return ActivityIdle
-	}
+	peers := &peerActivitySources{}
 	for _, ch := range peerChannels {
 		if ch == nil {
 			continue
 		}
 		// Prefer LEVEL (valve openness percentage) over STATE (binary on/off).
-		if dp := ch.Parameter(hmenum.ParameterLevel); dp != nil {
-			unsubs = append(unsubs, dp.OnAnyUpdate(func(_, next any) {
-				if v, ok := toFloat(next); ok {
-					c.OnActivity(classify(v))
-				}
-			}))
+		if level := sourceOn(ch, hmenum.ParameterLevel); level != nil {
+			peers.levels = append(peers.levels, level...)
 			continue
 		}
-		if dp := ch.Parameter(hmenum.ParameterState); dp != nil {
-			unsubs = append(unsubs, dp.OnAnyUpdate(func(_, next any) {
-				if b, ok := next.(bool); ok {
-					if b {
-						c.OnActivity(runningActivity())
-					} else {
-						c.OnActivity(ActivityIdle)
-					}
-				}
-			}))
-		}
+		peers.states = append(peers.states, sourceOn(ch, hmenum.ParameterState)...)
 	}
+	c.mu.Lock()
+	c.peerActivity = peers
+	c.mu.Unlock()
+	unsubs := c.watchActivitySources(slices.Concat(peers.levels, peers.states))
+	c.refreshActivity()
 	return func() {
 		for _, u := range unsubs {
-			if u != nil {
-				u()
-			}
+			u()
 		}
+		c.mu.Lock()
+		if c.peerActivity == peers {
+			c.peerActivity = nil
+		}
+		c.mu.Unlock()
 	}
 }

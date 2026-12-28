@@ -17,6 +17,7 @@ const {
   mockIncidents,
   mockListLogLevels,
   mockListCaptures,
+  mockStartCapture,
   mockListRpcRecordings,
   mockDiagnostics,
   mockGetReliability,
@@ -37,6 +38,7 @@ const {
   mockIncidents: vi.fn(),
   mockListLogLevels: vi.fn(),
   mockListCaptures: vi.fn(),
+  mockStartCapture: vi.fn(),
   mockListRpcRecordings: vi.fn(),
   mockDiagnostics: vi.fn(),
   mockGetReliability: vi.fn(),
@@ -60,6 +62,7 @@ vi.mock("$lib/api/client", () => ({
     incidents: (...args: unknown[]) => mockIncidents(...args),
     listLogLevels: (...args: unknown[]) => mockListLogLevels(...args),
     listCaptures: (...args: unknown[]) => mockListCaptures(...args),
+    startCapture: (...args: unknown[]) => mockStartCapture(...args),
     listRpcRecordings: (...args: unknown[]) => mockListRpcRecordings(...args),
     diagnostics: (...args: unknown[]) => mockDiagnostics(...args),
     getReliability: (...args: unknown[]) => mockGetReliability(...args),
@@ -711,5 +714,20 @@ describe("Diagnostics — warnings panel", () => {
     );
 
     await waitFor(() => expect(mockGetWarnings).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("Diagnostics — debug-log recording", () => {
+  it("raises the daemon and its CCU transports to debug for the recording", async () => {
+    // Without log levels the capture records at the configured level, so a
+    // "debug log" of a daemon running at info was all but empty.
+    mockStartCapture.mockResolvedValue({ id: "cap-1", status: "running" });
+    render(Diagnostics);
+
+    await fireEvent.click(await screen.findByText("diagnostics.recordings.start"));
+    await waitFor(() => expect(mockStartCapture).toHaveBeenCalledTimes(1));
+    expect(mockStartCapture.mock.calls[0]?.[0]).toMatchObject({
+      log_levels: { "openccu-loom": "debug", "go-hmrpc": "debug" },
+    });
   });
 });

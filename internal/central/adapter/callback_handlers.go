@@ -311,6 +311,13 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 		return nil
 	}
 	goValue := xmlRPCValueToGo(v)
+	if h.logger.Enabled(ctx, slog.LevelDebug) {
+		h.logger.Debug("callback.event.value",
+			slog.String("interface", interfaceID),
+			slog.String("channel", channelAddress),
+			slog.String("parameter", parameter),
+			slog.Any("value", goValue))
+	}
 	// CCU quirk: for a numeric (INTEGER/FLOAT) descriptor the CCU
 	// sometimes ships an empty string instead of the numeric default.
 	// That's an "absent value" sentinel, not a coerce failure — skip
