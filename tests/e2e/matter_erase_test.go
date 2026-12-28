@@ -23,7 +23,7 @@ const bootReasonSoftwareReset = 6
 //
 //   - the status page offers the erase;
 //   - after it the pages read a new node: it states BootReason
-//     SoftwareReset, is unpaired with its own window open, and holds the
+//     SoftwareReset, is unpaired without a window, as window_while_unpaired is off, and holds the
 //     operator's selection again (the daemon's exposure rows survive);
 //   - a restart afterwards boots on the erased store with the selection.
 func TestE2EMatterEraseBringsAFreshNodeBack(t *testing.T) {
@@ -54,8 +54,8 @@ func TestE2EMatterEraseBringsAFreshNodeBack(t *testing.T) {
 	if st.BootReason == nil || *st.BootReason != bootReasonSoftwareReset {
 		t.Fatalf("boot_reason after the erase = %v, want %d: the pages do not read a new node", st.BootReason, bootReasonSoftwareReset)
 	}
-	if !st.WindowOpen {
-		t.Fatalf("the erased bridge has no window open (kind %q); a new, unpaired node opens its own", st.WindowKind)
+	if st.WindowOpen {
+		t.Fatalf("the erased bridge opened a window by itself (kind %q)", st.WindowKind)
 	}
 	if got := awaitEndpointCount(t, h, selected); got != selected {
 		t.Fatalf("the new node holds %d bridged endpoints, want the %d selected before the erase", got, selected)
@@ -69,8 +69,8 @@ func TestE2EMatterEraseBringsAFreshNodeBack(t *testing.T) {
 	if got := awaitEndpointCount(t, h, selected); got != selected {
 		t.Fatalf("after a restart on the erased store the node holds %d bridged endpoints, want %d", got, selected)
 	}
-	if st := h.NodeStatus(t); !st.WindowOpen {
-		t.Fatal("after a restart on the erased store the unpaired node has no window open")
+	if st := h.NodeStatus(t); st.WindowOpen {
+		t.Fatalf("after a restart on the erased store the unpaired node opened a window by itself (kind %q)", st.WindowKind)
 	}
 }
 

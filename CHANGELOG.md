@@ -8,6 +8,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The Matter bridge opens for pairing only when you ask it to.** A bridge
+  without a controller opened its commissioning window at start and kept it
+  open for up to 48 hours; without a configured passcode on codes nobody was
+  shown. It now opens none: use **Matter → Pair**. Controllers already paired
+  are not affected. The new setting
+  `north.matter.commissioning.window_while_unpaired` (default off) brings the
+  old behaviour back, for a bridge that is paired with a fixed code without the
+  web interface. It replaces `window_on_demand`, which is ignored: a stored
+  configuration carried its default, so its value did not say what was wanted.
 - **The web interface is built with Svelte 5.63.0, bits-ui 2.24.3 and Vite 8.4.5.**
 - **go-hamqtt v0.44.0 → v0.45.1**, go-mqtt v1.9.1 → v1.9.2, go-hmrpc
   v0.2.14 → v0.2.15, go-ha-catalog v0.6.1 → v0.6.2 and golang.org/x/crypto

@@ -27,6 +27,7 @@ func windowBundle(t *testing.T, central string, mutate func(*config.Config)) (*m
 	t.Helper()
 	cfg := config.Default()
 	cfg.North.Matter.Enabled = true
+	cfg.North.Matter.Commissioning.WindowWhileUnpaired = true // commissioned as it starts
 	cfg.North.Matter.MDNSAdvertise = "noop"
 	cfg.North.Matter.Listen = "127.0.0.1:0"
 	cfg.DataDir = t.TempDir()
@@ -73,7 +74,7 @@ func TestOperatorWindowReplacesTheBootWindow(t *testing.T) {
 		cfg.North.Matter.Commissioning.Passcode = 20202021
 	})
 	if w := bundle.Node().Window(); !w.Open || !w.Own {
-		t.Skipf("the node did not open its own window at Start (open=%v own=%v)", w.Open, w.Own)
+		t.Fatalf("the node did not open its own window at Start (open=%v own=%v)", w.Open, w.Own)
 	}
 	api := newNodeAPI(t, opts)
 
@@ -165,7 +166,7 @@ func TestRefusedWindowRequestKeepsTheBootWindow(t *testing.T) {
 			})
 			before := bundle.Node().Window()
 			if !before.Open || !before.Own {
-				t.Skipf("the node did not open its own window at Start (open=%v own=%v)", before.Open, before.Own)
+				t.Fatalf("the node did not open its own window at Start (open=%v own=%v)", before.Open, before.Own)
 			}
 			opts.AllowEmptyTopology = tc.emptyReady
 			api := newNodeAPI(t, opts)

@@ -1156,15 +1156,19 @@ type NorthMatterCommissioning struct {
 	// credentials; the configured ones return when it closes.
 	EphemeralWindow bool `yaml:"ephemeral_window" json:"ephemeral_window" cfg:"basic"`
 
-	// WindowOnDemand, when true, makes the bridge open no commissioning
-	// window by itself: not at start while it has no controller, not
-	// after the last controller is removed, not when a window the web
-	// interface opened closes. The bridge is not commissionable until the
-	// operator opens a window on the Matter pairing page. False keeps the
-	// window an uncommissioned bridge opens at start (on the configured
-	// passcode, or on random credentials nobody was shown when none is
-	// configured). go-fabric's node.Commissioning.WindowOnDemand.
-	WindowOnDemand bool `yaml:"window_on_demand" json:"window_on_demand" cfg:"basic"`
+	// WindowWhileUnpaired, when true, keeps the bridge open for pairing
+	// for as long as it has no controller: it opens its commissioning
+	// window at start and after the last controller is removed, for up to
+	// 48 hours, on the configured passcode, or on random credentials nobody
+	// is shown when none is configured. False, the default, opens none: the
+	// bridge is not commissionable until the operator opens a window on the
+	// Matter pairing page. The inverse of go-fabric's
+	// node.Commissioning.WindowOnDemand.
+	//
+	// It replaces `window_on_demand`, whose default was the open window. A
+	// stored section carries every key, so its false says nothing about
+	// what the operator wants; the old key is dropped when it is read.
+	WindowWhileUnpaired bool `yaml:"window_while_unpaired" json:"window_while_unpaired" cfg:"basic"`
 
 	// retiredSalt records that the source still set `salt`, a key the
 	// daemon no longer reads: go-fabric draws a fresh PBKDF salt for every
@@ -1222,6 +1226,8 @@ func (c *NorthMatterCommissioning) UnmarshalJSON(data []byte) error {
 		// Salt takes the retired key a section stored by an earlier
 		// release still carries, which the strict decode would refuse.
 		Salt *string `json:"salt"`
+		// WindowOnDemand is the key WindowWhileUnpaired replaced.
+		WindowOnDemand *bool `json:"window_on_demand"`
 		*alias
 	}{Passcode: flexUint32(c.Passcode), alias: (*alias)(c)}
 	dec := json.NewDecoder(bytes.NewReader(data))

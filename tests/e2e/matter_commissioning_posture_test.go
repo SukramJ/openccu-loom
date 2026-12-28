@@ -11,17 +11,16 @@ import (
 	"github.com/SukramJ/openccu-loom/tests/e2e/harness"
 )
 
-// TestE2EMatterWindowOnDemandFollowsTheSetting drives
-// north.matter.commissioning.window_on_demand through the built daemon,
+// TestE2EMatterWindowWhileUnpairedFollowsTheSetting drives
+// north.matter.commissioning.window_while_unpaired through the built daemon,
 // both values, the way the Web UI sets it — a north.matter section save:
 //
-//   - off (the default): the unpaired bridge opens its own commissioning
-//     window at start;
+//   - off (the default): the unpaired bridge has no window open at start,
+//     and the pairing page's open makes it commissionable;
 //   - the save of true is kept for the next start (restart-required, not
-//     applied live), and after the restart the unpaired bridge has no
-//     window open;
-//   - the pairing page's open makes it commissionable.
-func TestE2EMatterWindowOnDemandFollowsTheSetting(t *testing.T) {
+//     applied live), and after the restart the unpaired bridge opens its own
+//     commissioning window.
+func TestE2EMatterWindowWhileUnpairedFollowsTheSetting(t *testing.T) {
 	h := harness.Start(t, harness.Options{EnableMatter: true, StartCCUNotReady: true, AuthMode: harness.AuthSession})
 	if err := h.REST().LoginSession(harness.AdminUser, harness.AdminPass); err != nil {
 		t.Fatalf("login: %v", err)
@@ -29,24 +28,8 @@ func TestE2EMatterWindowOnDemandFollowsTheSetting(t *testing.T) {
 	h.CCU().V().SetReady(true)
 	awaitCentralReady(t, h, harness.CentralName)
 
-	if st := h.NodeStatus(t); !st.WindowOpen {
-		t.Fatalf("window_on_demand off: the unpaired bridge has no window open at start (kind %q)", st.WindowKind)
-	}
-
-	applied, restart := h.SaveMatterSection(t, func(s map[string]any) {
-		cm, _ := s["commissioning"].(map[string]any)
-		if cm == nil {
-			t.Fatal("the effective north.matter section carries no commissioning block")
-		}
-		cm["window_on_demand"] = true
-	})
-	if applied || !restart {
-		t.Fatalf("north.matter save with window_on_demand true = applied %v, restart_required %v; want saved for the next start (applied false, restart_required true)", applied, restart)
-	}
-
-	h.Restart(t)
 	if st := h.NodeStatus(t); st.WindowOpen {
-		t.Fatalf("window_on_demand on: the unpaired bridge opened a window by itself after the restart (kind %q)", st.WindowKind)
+		t.Fatalf("window_while_unpaired off: the unpaired bridge opened a window by itself at start (kind %q)", st.WindowKind)
 	}
 
 	// The pairing page refuses a window while the node exposes no endpoint
@@ -56,6 +39,22 @@ func TestE2EMatterWindowOnDemandFollowsTheSetting(t *testing.T) {
 	}
 	h.OpenPairingWindow(t, 180)
 	if st := h.NodeStatus(t); !st.WindowOpen {
-		t.Fatal("window_on_demand on: no window is open after the pairing page's open")
+		t.Fatal("window_while_unpaired off: no window is open after the pairing page's open")
+	}
+
+	applied, restart := h.SaveMatterSection(t, func(s map[string]any) {
+		cm, _ := s["commissioning"].(map[string]any)
+		if cm == nil {
+			t.Fatal("the effective north.matter section carries no commissioning block")
+		}
+		cm["window_while_unpaired"] = true
+	})
+	if applied || !restart {
+		t.Fatalf("north.matter save with window_while_unpaired true = applied %v, restart_required %v; want saved for the next start (applied false, restart_required true)", applied, restart)
+	}
+
+	h.Restart(t)
+	if st := h.NodeStatus(t); !st.WindowOpen {
+		t.Fatalf("window_while_unpaired on: the unpaired bridge has no window open after the restart (kind %q)", st.WindowKind)
 	}
 }

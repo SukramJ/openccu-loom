@@ -479,10 +479,10 @@ north:
       # discriminator + passcode. Recommended for production.  [default: false]
       ephemeral_window: false
 
-      # Window on demand: the bridge opens no commissioning window by
-      # itself (not at start while unpaired, not after the last controller
-      # is removed); open one on the Matter pairing page.  [default: false]
-      window_on_demand: false
+      # Window while unpaired: the bridge opens its commissioning window by
+      # itself at start and after the last controller is removed. Off, you
+      # open one on the Matter pairing page.  [default: false]
+      window_while_unpaired: false
 
     # ─── CASE / Operational session ─────────────────────────────────────
     case:
