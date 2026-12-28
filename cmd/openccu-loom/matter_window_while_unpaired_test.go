@@ -12,26 +12,26 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/config"
 )
 
-// TestWindowOnDemandOpensNoWindowAtStart drives
-// north.matter.commissioning.window_on_demand through startMatterBridge,
-// one case per value. Off, the uncommissioned node opens its own window at
-// Start; on, it opens none, and the operator's request on the node page is
-// the only thing that makes it commissionable.
-func TestWindowOnDemandOpensNoWindowAtStart(t *testing.T) {
+// TestWindowWhileUnpairedAtStart drives
+// north.matter.commissioning.window_while_unpaired through startMatterBridge,
+// one case per value. On, the uncommissioned node opens its own window at
+// Start; off, the default, it opens none, and the operator's request on the
+// node page is the only thing that makes it commissionable.
+func TestWindowWhileUnpairedAtStart(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name     string
-		onDemand bool
-		wantOpen bool
+		name          string
+		whileUnpaired bool
+		wantOpen      bool
 	}{
-		{name: "off", onDemand: false, wantOpen: true},
-		{name: "on", onDemand: true, wantOpen: false},
+		{name: "on", whileUnpaired: true, wantOpen: true},
+		{name: "off", whileUnpaired: false, wantOpen: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			bundle, opts := windowBundle(t, "ccu-on-demand-"+tc.name, func(cfg *config.Config) {
 				cfg.North.Matter.Commissioning.Passcode = 20202021
-				cfg.North.Matter.Commissioning.WindowOnDemand = tc.onDemand
+				cfg.North.Matter.Commissioning.WindowWhileUnpaired = tc.whileUnpaired
 			})
 			if w := bundle.Node().Window(); w.Open != tc.wantOpen {
 				t.Fatalf("window open at start = %v (own=%v), want %v", w.Open, w.Own, tc.wantOpen)
@@ -47,25 +47,25 @@ func TestWindowOnDemandOpensNoWindowAtStart(t *testing.T) {
 	}
 }
 
-// TestWindowOnDemandKeepsTheBridgeClosedAfterTheOperatorsWindow: without a
+// TestWindowWhileUnpairedAfterTheOperatorsWindow: without a
 // configured passcode the operator's window runs on fresh credentials
 // (node.OpenBasicWindow). When it is closed, a node without a fabric
-// reopens its own window on credentials nobody was shown — unless
-// window_on_demand leaves every window to the operator.
-func TestWindowOnDemandKeepsTheBridgeClosedAfterTheOperatorsWindow(t *testing.T) {
+// leaves every window to the operator, unless window_while_unpaired reopens
+// its own on credentials nobody was shown.
+func TestWindowWhileUnpairedAfterTheOperatorsWindow(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name           string
-		onDemand       bool
+		whileUnpaired  bool
 		wantOpenOnStop bool
 	}{
-		{name: "off", onDemand: false, wantOpenOnStop: true},
-		{name: "on", onDemand: true, wantOpenOnStop: false},
+		{name: "on", whileUnpaired: true, wantOpenOnStop: true},
+		{name: "off", whileUnpaired: false, wantOpenOnStop: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			bundle, opts := windowBundle(t, "ccu-on-demand-basic-"+tc.name, func(cfg *config.Config) {
-				cfg.North.Matter.Commissioning.WindowOnDemand = tc.onDemand
+				cfg.North.Matter.Commissioning.WindowWhileUnpaired = tc.whileUnpaired
 			})
 			api := newNodeAPI(t, opts)
 			if rec := serveNodeAPIOn(t, api, http.MethodPost, "/api/v1/node/pairing/window", `{"duration_seconds":180}`); rec.Code != http.StatusOK {

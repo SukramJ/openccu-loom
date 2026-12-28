@@ -34,6 +34,8 @@ north:
 
 The bridge listens on UDP port **5540** by default. With a **passcode** under `north.matter.commissioning.passcode`, the pairing codes are fixed and always available. Left at `0`, the bridge runs on a random passcode nobody holds: there are no fixed pairing codes, and you pair by opening a commissioning window in the web UI, which shows one-time codes for that window.
 
+The bridge is open for pairing only while a commissioning window is open, and you open it: **Matter → Pair**. While no controller is paired it opens none by itself, so no other device on your network can try to pair with it. If you want the bridge to stay open until the first controller has paired, for example with a printed code, set `north.matter.commissioning.window_while_unpaired: true`; it then opens its window at start and after the last controller is removed, for up to 48 hours.
+
 If you configured your own attestation files (`north.matter.attestation.*`) and they do not load, the bridge keeps serving every controller already paired but refuses every new pairing until the files are fixed and the daemon restarts. You see it in three places: the **Diagnostics** view lists the health component `matter.bridge` as unhealthy with the note *commissioning disabled: the configured attestation chain does not load*, opening a commissioning window answers `409 Conflict` with the same reason, and the daemon log names the cause (message `matter.bridge.attestation`). Without own attestation files this does not apply.
 
 For the full set of keys (vendor/product IDs, discriminator, attestation, CASE), see [Configuration](../admin/configuration.md). Restart the daemon after changing the config — see [Getting started](../getting-started.md).

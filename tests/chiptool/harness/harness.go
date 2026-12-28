@@ -889,7 +889,8 @@ func buildChipToolConfigYAML(in chipToolConfigInputs) string {
 	fmt.Fprintf(&b, "    discriminator: 0x%X\n", in.MatterDiscriminator)
 	fmt.Fprintf(&b, "    mdns_advertise: %s\n", in.MatterMDNS)
 	fmt.Fprintf(&b, "    commissioning:\n")
-	fmt.Fprintf(&b, "      passcode: %d\n", in.MatterPasscode)
+	// chip-tool pairs with the bridge as it starts, without the pairing page.
+	fmt.Fprintf(&b, "      passcode: %d\n      window_while_unpaired: true\n", in.MatterPasscode)
 	// 16-byte dev salt — base64 of "SPAKE2P_SALT123!" (deterministic).
 	fmt.Fprintf(&b, "      salt: \"U1BBS0UyUF9TQUxUMTIzIQ==\"\n")
 	fmt.Fprintf(&b, "      iterations: 1000\n")

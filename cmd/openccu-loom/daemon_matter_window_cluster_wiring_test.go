@@ -32,6 +32,7 @@ func TestMatterCommissioningWindowReachesTheAdminCommissioningCluster(t *testing
 
 	cfg := config.Default()
 	cfg.North.Matter.Enabled = true
+	cfg.North.Matter.Commissioning.WindowWhileUnpaired = true // commissioned as it starts
 	cfg.North.Matter.MDNSAdvertise = "noop"
 	cfg.North.Matter.Listen = "127.0.0.1:0"
 	cfg.North.Matter.Commissioning.Passcode = 20202021
@@ -124,6 +125,7 @@ func TestMatterNodePagesRevokeTheWindowTheyCloseOrReplace(t *testing.T) {
 
 	cfg := config.Default()
 	cfg.North.Matter.Enabled = true
+	cfg.North.Matter.Commissioning.WindowWhileUnpaired = true // commissioned as it starts
 	cfg.North.Matter.MDNSAdvertise = "noop"
 	cfg.North.Matter.Listen = "127.0.0.1:0"
 	cfg.North.Matter.Commissioning.Passcode = 20202021

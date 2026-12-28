@@ -83,6 +83,21 @@ func TestRetiredMatterSaltLoadsAndIsNoted(t *testing.T) {
 		}
 	})
 
+	// The key's false was the default an earlier release stored with the
+	// section, so it must not open the window.
+	t.Run("stored section with window_on_demand", func(t *testing.T) {
+		t.Parallel()
+		for _, v := range []string{"false", "true"} {
+			var c NorthMatterCommissioning
+			if err := strictDecode(t, `{"passcode":20202021,"window_on_demand":`+v+`}`, &c); err != nil {
+				t.Fatalf("a stored section with the replaced key must still decode: %v", err)
+			}
+			if c.WindowWhileUnpaired || c.Passcode != 20202021 {
+				t.Errorf("window_on_demand %s: decoded as %+v", v, c)
+			}
+		}
+	})
+
 	t.Run("restart comparison ignores the mark", func(t *testing.T) {
 		t.Parallel()
 		b, e := Default(), Default()

@@ -165,6 +165,9 @@ func matterTestConfig(t *testing.T, central string) *config.Config {
 	cfg.North.Matter.Listen = ":0"
 	cfg.DataDir = t.TempDir()
 	cfg.Centrals = []config.CentralConfig{{Name: central, Host: "127.0.0.1"}}
+	// These tests commission the node as it starts; the default opens no
+	// window (matter_window_while_unpaired_test.go).
+	cfg.North.Matter.Commissioning.WindowWhileUnpaired = true
 	return cfg
 }
 

@@ -101,7 +101,7 @@ func TestE2EMatterSealedStoreFailsClosedAndResetRecovers(t *testing.T) {
 	if got := awaitEndpointCount(t, h, selected); got != selected {
 		t.Fatalf("after the reset the bridge holds %d bridged endpoints, want the %d selected before", got, selected)
 	}
-	if st := h.NodeStatus(t); !st.WindowOpen {
-		t.Fatal("after the reset the unpaired bridge has no window open")
+	if st := h.NodeStatus(t); st.WindowOpen {
+		t.Fatalf("after the reset the unpaired bridge opened a window by itself (kind %q)", st.WindowKind)
 	}
 }

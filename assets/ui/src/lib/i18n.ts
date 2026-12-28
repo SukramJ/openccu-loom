@@ -1431,8 +1431,8 @@ const EN: Catalog = {
     "Concurrent pairings",
   "config.field.north.matter.commissioning.ephemeral_window":
     "Ephemeral commissioning window",
-  "config.field.north.matter.commissioning.window_on_demand":
-    "Commissioning window on demand only",
+  "config.field.north.matter.commissioning.window_while_unpaired":
+    "Keep the pairing window open while unpaired",
   "config.field.north.matter.case.node_id": "Node ID",
   "config.field.north.matter.case.fabric_id": "Fabric ID",
   "config.field.north.matter.attestation.dac_path": "DAC certificate path",
@@ -1685,8 +1685,8 @@ const EN: Catalog = {
     "No effect since the bridge runs on go-fabric's node facade: the PASE adapter is isolated per exchange always, so multiple commissioners can pair in parallel. Kept for compatibility with existing configs.",
   "config.help.north.matter.commissioning.ephemeral_window":
     "Generate a fresh discriminator + passcode + verifier each time the SPA opens a commissioning window. Recommended for production: pairing codes auto-rotate and the static configured passcode acts only as the long-lived label-code fallback.",
-  "config.help.north.matter.commissioning.window_on_demand":
-    "The bridge opens no commissioning window by itself — not at start while no controller is paired, not after the last one is removed. It is not discoverable for pairing until you open a window on the Matter pairing page. Off keeps the window an unpaired bridge opens at start; without a configured passcode that window runs on random codes nobody was shown. Takes effect after a restart.",
+  "config.help.north.matter.commissioning.window_while_unpaired":
+    "The bridge opens its commissioning window by itself: at start while no controller is paired, and after the last one is removed, for up to 48 hours. Off (the default), it is not discoverable for pairing until you open a window on the Matter pairing page. Without a configured passcode the window it opens by itself runs on random codes nobody is shown. Takes effect after a restart.",
   "config.help.north.matter.case.node_id":
     "No effect: the operational node id is the one each commissioner assigns in the NOC it installs, persisted per fabric. Kept for compatibility with existing configs.",
   "config.help.north.matter.case.fabric_id":
@@ -5861,8 +5861,8 @@ const DE: Catalog = {
     "Parallele Pairings",
   "config.field.north.matter.commissioning.ephemeral_window":
     "Ephemeres Pairing-Fenster",
-  "config.field.north.matter.commissioning.window_on_demand":
-    "Pairing-Fenster nur auf Anforderung",
+  "config.field.north.matter.commissioning.window_while_unpaired":
+    "Pairing-Fenster offen halten, solange nichts gekoppelt ist",
   "config.field.north.matter.case.node_id": "Node-ID",
   "config.field.north.matter.case.fabric_id": "Fabric-ID",
   "config.field.north.matter.attestation.dac_path": "DAC-Zertifikatspfad",
@@ -6117,8 +6117,8 @@ const DE: Catalog = {
     "Ohne Wirkung, seit die Bridge auf go-fabrics Node-Fassade läuft: der PASE-Adapter ist immer pro Exchange isoliert, mehrere Commissioner können parallel pairen. Bleibt für bestehende Konfigurationen erhalten.",
   "config.help.north.matter.commissioning.ephemeral_window":
     "Erzeugt bei jedem in der SPA geöffneten Commissioning-Fenster einen frischen Discriminator + Passcode + Verifier. Empfohlen für Produktion: Pairing-Codes rotieren automatisch, der statische Passcode dient nur noch als langlebiger Label-Code-Fallback.",
-  "config.help.north.matter.commissioning.window_on_demand":
-    "Die Bridge öffnet von sich aus kein Pairing-Fenster – weder beim Start, solange kein Controller gekoppelt ist, noch nachdem der letzte entfernt wurde. Sie ist erst zum Koppeln auffindbar, wenn du auf der Matter-Pairing-Seite ein Fenster öffnest. Aus: Eine ungekoppelte Bridge öffnet beim Start ihr Fenster; ohne konfigurierten Passcode läuft es auf Zufallscodes, die niemand angezeigt bekommt. Wirkt nach einem Neustart.",
+  "config.help.north.matter.commissioning.window_while_unpaired":
+    "Die Bridge öffnet ihr Pairing-Fenster von selbst: beim Start, solange kein Controller gekoppelt ist, und nachdem der letzte entfernt wurde, für bis zu 48 Stunden. Aus (Standard): Sie ist erst zum Koppeln auffindbar, wenn du auf der Matter-Pairing-Seite ein Fenster öffnest. Ohne konfigurierten Passcode läuft das selbst geöffnete Fenster auf Zufallscodes, die niemand angezeigt bekommt. Wirkt nach einem Neustart.",
   "config.help.north.matter.case.node_id":
     "Ohne Wirkung: die Operational-Node-ID vergibt jeder Commissioner im NOC, den er installiert; sie wird pro Fabric persistiert. Bleibt für bestehende Konfigurationen erhalten.",
   "config.help.north.matter.case.fabric_id":
