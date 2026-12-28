@@ -311,6 +311,19 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 		return nil
 	}
 	goValue := xmlRPCValueToGo(v)
+	if h.logger.Enabled(ctx, slog.LevelDebug) {
+		// Text can identify the installation (an access point reports its
+		// IP address), and recordings end up in public issues.
+		logged := goValue
+		if s, isText := goValue.(string); isText {
+			logged = fmt.Sprintf("<text, %d bytes>", len(s))
+		}
+		h.logger.Debug("callback.event.value",
+			slog.String("interface", interfaceID),
+			slog.String("channel", channelAddress),
+			slog.String("parameter", parameter),
+			slog.Any("value", logged))
+	}
 	// CCU quirk: for a numeric (INTEGER/FLOAT) descriptor the CCU
 	// sometimes ships an empty string instead of the numeric default.
 	// That's an "absent value" sentinel, not a coerce failure — skip

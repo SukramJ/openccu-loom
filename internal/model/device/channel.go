@@ -181,6 +181,11 @@ type Channel struct {
 	linkPeersMu sync.RWMutex // guards linkPeers only; never held with mu or linkPeerMu
 	linkPeers   []string
 
+	// dependents are the channels whose custom data point derives part of its
+	// state from a parameter of this channel; see [Channel.AddStateDependent].
+	dependentsMu sync.RWMutex // guards dependents only; a leaf lock, no other is taken under it
+	dependents   []*stateDependent
+
 	device *Device
 
 	mu           sync.RWMutex // guards data-point maps, writer/refresher, and most fields; see locking discipline above
@@ -1618,6 +1623,50 @@ func (c *Channel) SetLinkPeers(peers []string) {
 		c.linkPeers = append([]string(nil), peers...)
 	}
 	c.linkPeersMu.Unlock()
+}
+
+// stateDependent is one registration of [Channel.AddStateDependent]. It is
+// held by pointer, so that its release removes exactly this registration.
+type stateDependent struct {
+	parameter hmenum.Parameter
+	host      *Channel
+}
+
+// AddStateDependent records that the custom data point on host derives part
+// of its state from parameter p of this channel, although the two sit on
+// different channels or devices: a heating group reads its activity from the
+// STATE of its switch channel, a wall thermostat from the LEVEL of a linked
+// valve. The event bridge renders the state of every dependent host when the
+// parameter changes. The returned function removes the registration.
+func (c *Channel) AddStateDependent(p hmenum.Parameter, host *Channel) func() {
+	if c == nil || host == nil {
+		return func() {}
+	}
+	reg := &stateDependent{parameter: p, host: host}
+	c.dependentsMu.Lock()
+	c.dependents = append(c.dependents, reg)
+	c.dependentsMu.Unlock()
+	return func() {
+		c.dependentsMu.Lock()
+		defer c.dependentsMu.Unlock()
+		c.dependents = slices.DeleteFunc(c.dependents, func(d *stateDependent) bool { return d == reg })
+	}
+}
+
+// StateDependents returns the channels registered for parameter p, each once.
+func (c *Channel) StateDependents(p hmenum.Parameter) []*Channel {
+	if c == nil {
+		return nil
+	}
+	c.dependentsMu.RLock()
+	defer c.dependentsMu.RUnlock()
+	var out []*Channel
+	for _, d := range c.dependents {
+		if d.parameter == p && !slices.Contains(out, d.host) {
+			out = append(out, d.host)
+		}
+	}
+	return out
 }
 
 // snapshotSorted builds a slice from a paramset map, sorted by

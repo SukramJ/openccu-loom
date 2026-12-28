@@ -1,16 +1,16 @@
 # Dead-Code Summary
 
-Generated: 376c2c8e3
-HEAD: 376c2c8e3
+Generated: e8a65c1b8
+HEAD: e8a65c1b8
 
 ## Overview
 
 | Metric | Count |
 |---|---|
 | Total Exported | 6229 |
-| Reachable | 4224 |
+| Reachable | 4225 |
 | Whitelisted | 1951 |
-| **Unreachable** | **54** |
+| **Unreachable** | **53** |
 
 ## What these numbers cannot see
 
@@ -54,7 +54,7 @@ live. Each needs a different question than "is there an edge to it".
 | internal/central/events | 0 | 1 | 0 |
 | internal/client/backends | 0 | 5 | 0 |
 | internal/model/custom | 0 | 3 | 0 |
-| internal/model/custom/climate | 0 | 1 | 3 |
+| internal/model/custom/climate | 0 | 0 | 3 |
 | internal/model/custom/cover | 0 | 0 | 6 |
 | internal/model/custom/light | 0 | 0 | 6 |
 | internal/model/custom/lock | 0 | 0 | 3 |
@@ -83,7 +83,7 @@ live. Each needs a different question than "is there an edge to it".
 | internal/central/events | 0 | 1 | 0 |
 | internal/client/backends | 0 | 5 | 0 |
 | internal/model/custom | 0 | 3 | 0 |
-| internal/model/custom/climate | 0 | 1 | 3 |
+| internal/model/custom/climate | 0 | 0 | 3 |
 | internal/model/custom/cover | 0 | 0 | 6 |
 | internal/model/custom/light | 0 | 0 | 6 |
 | internal/model/custom/lock | 0 | 0 | 3 |

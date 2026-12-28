@@ -245,3 +245,49 @@ func TestActivityStateChannelsFromProfileSchema(t *testing.T) {
 		t.Errorf("activityStateChannels = %v, want %v", got, want)
 	}
 }
+
+// TestActivityFollowsValveType covers HEATING_VALVE_TYPE on the HmIP-BWTH: an
+// active relay closes a normally open valve, so it means idle.
+func TestActivityFollowsValveType(t *testing.T) {
+	t.Parallel()
+	dev := device.New(device.Config{InterfaceID: "HmIP-RF", Address: "000C9709AEF299", Model: "HmIP-BWTH"})
+	climateCh := dev.AddChannel("000C9709AEF299:1", 1, "HEATING_CLIMATECONTROL_TRANSCEIVER", hmenum.ParamsetKeyValues)
+	valveCh := dev.AddChannel("000C9709AEF299:8", 8, "CLIMATECONTROL_FLOOR_DIRECT_TRANSMITTER", hmenum.ParamsetKeyMaster)
+	valveType := generic.NewSensor[int32](generic.Spec{
+		Key: hmtypes.DataPointKey{
+			ChannelAddress: valveCh.Address, ParamsetKey: hmenum.ParamsetKeyMaster,
+			Parameter: string(hmenum.ParameterHeatingValveType),
+		},
+		Descriptor: hmproto.ParameterData{
+			Type: hmenum.ParameterTypeEnum, Operations: hmenum.OperationsRead,
+			ValueList: []string{string(HeatingValveTypeNormallyClose), string(HeatingValveTypeNormallyOpen)},
+		},
+	})
+	valveCh.Put(valveType)
+	state := putBoolSensor(dev.AddChannel("000C9709AEF299:9", 9, "SWITCH_TRANSMITTER", hmenum.ParamsetKeyValues), hmenum.ParameterState)
+	if err := custom.CreateCustomDataPoints(dev, custom.DefaultRegistry()); err != nil {
+		t.Fatalf("materialize custom data points: %v", err)
+	}
+	c := climateOnCh(t, climateCh)
+
+	want := func(step string, w Activity) {
+		t.Helper()
+		if got, observed := c.Activity(); !observed || got != w {
+			t.Errorf("%s: Activity() = (%v, %v), want (%v, true)", step, got, observed, w)
+		}
+	}
+	if got := valveCh.StateDependents(hmenum.ParameterHeatingValveType); len(got) != 1 || got[0] != climateCh {
+		t.Errorf("dependents of the valve type = %v, want the climate channel", got)
+	}
+	state.OnEvent(true)
+	want("relay on, type unknown", ActivityHeating)
+	valveType.OnEvent(1)
+	want("relay on, normally open", ActivityIdle)
+	state.OnEvent(false)
+	want("relay off, normally open", ActivityHeating)
+	valveType.OnEvent(0)
+	want("relay off, normally closed", ActivityIdle)
+	state.OnEvent(true)
+	c.OnHeatingCooling("COOLING")
+	want("relay on, cooling", ActivityCooling)
+}

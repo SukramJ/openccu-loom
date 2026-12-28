@@ -358,6 +358,9 @@
       if (recType === "log" || recType === "both") {
         await api.startCapture({
           duration_seconds: captureDuration,
+          // The daemon and its CCU transports; without these the capture
+          // records at the configured level, not at debug.
+          log_levels: { "openccu-loom": "debug", "go-hmrpc": "debug" },
           anonymise: captureAnonymise,
         });
         captures = await api.listCaptures();
