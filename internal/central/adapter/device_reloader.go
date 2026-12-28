@@ -57,19 +57,13 @@ func (a *DeviceReloaderAdapter) ReloadDeviceConfig(ctx context.Context, deviceAd
 		// description / paramset registries are keyed by the canonical wire id
 		// (`<central>-<iface>`) — that is what the callback path writes under.
 		// Passing the bare interface writes a second, duplicate key space that
-		// no other reader ever finds, and leaves RefreshDeviceLinkPeers looking
-		// for descriptions that are not there.
+		// no other reader ever finds.
 		iface := hmtypes.ParseWireInterfaceID(dev.InterfaceID)
 		fetcher := &singleDeviceDescFetcher{ops: b, address: deviceAddress}
 		if err := unit.Devices.RefreshDeviceDescriptionsAndCreateMissingDevices(ctx, fetcher, iface); err != nil {
 			return err
 		}
-		// Also re-pull link-peer addresses on demand. Folding this into the
-		// (already RPC-bound) reload keeps a manually-reloaded device's link
-		// data current without a boot-time per-device RPC sweep over the whole
-		// fleet. RefreshDeviceLinkPeers logs+skips per-channel errors and never
-		// returns one, so it cannot fail the reload.
-		unit.Devices.RefreshDeviceLinkPeers(ctx, &backendLinkPeerFetcher{ops: b}, iface, deviceAddress)
+		refreshLinkPeers(ctx, unit, dev.InterfaceID, b, slog.Default())
 		return nil
 	}
 	return fmt.Errorf("device_reloader: device not found: %s", deviceAddress)
@@ -140,21 +134,6 @@ type backendDescFetcher struct {
 func (f *backendDescFetcher) ListDevices(ctx context.Context, _ hmtypes.WireInterfaceID) ([]hmproto.DeviceDescription, error) {
 	return f.ops.ListDevices(ctx)
 }
-
-// backendLinkPeerFetcher wraps a [backends.Operations] as a
-// coordinators.LinkPeerFetcher. The backend's GetLinkPeers is already
-// interface-scoped (one backend per interface), so the iface parameter is
-// accepted but not forwarded.
-type backendLinkPeerFetcher struct {
-	ops backends.Operations
-}
-
-// GetLinkPeers satisfies coordinators.LinkPeerFetcher.
-func (f *backendLinkPeerFetcher) GetLinkPeers(ctx context.Context, _ hmtypes.WireInterfaceID, channelAddress string) ([]string, error) {
-	return f.ops.GetLinkPeers(ctx, channelAddress)
-}
-
-var _ coordinators.LinkPeerFetcher = (*backendLinkPeerFetcher)(nil)
 
 // singleDeviceDescFetcher fetches a description for exactly one device
 // and its channels by address, satisfying coordinators.DeviceDescriptionFetcher.

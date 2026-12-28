@@ -2988,15 +2988,13 @@ Go path: `internal/model/device/device.go::ReloadDeviceConfig`, `internal/centra
 
 ---
 
-### BD-A1-V07 — `DeviceCoordinator.RefreshDeviceLinkPeers` has no production caller
+### BD-A1-V07 — Link peers are read per interface, and only a thermostat's heat-demand links count
 
-`DeviceCoordinator.RefreshDeviceLinkPeers` (`internal/central/coordinators/device.go`) re-fetches link-peer addresses for every channel of a device and publishes a `LinkPeerChangedEvent`. The method exists to support the boot-time link-peer initialisation that the reference implementation performs in `Channel.__init__ → init_link_peer`.
+The reference asks `getLinkPeers` once per channel with a link source role at start (`aiohomematic/model/device.py::init_link_peer`). Loom asks `getLinks("")` once per interface (`internal/central/adapter/climate_link_peer_refresh.go::refreshLinkPeers`): after the ingest, after a hot-plug, after a reconnect, on `updateDevice` with hint 1 and on a manual device reload. The one answer also carries the direction of each link, which `getLinkPeers` does not.
 
-For 0.1.0, boot-time link-peer fetching was deferred because it requires one RPC call per channel with link peers and the performance cost on a large inventory had not been profiled. The method was exercised in contract tests to keep the implementation correct. Until wired, the `RecoveryCompletedEvent` subscriber in `climate_link_peer_refresh.go` used the cached `ch.LinkPeers()` slice from the initial paramset load.
+The activity of a thermostat follows the links it *sends* on a climate channel. The reference takes every peer whose receiver roles contain CLIMATE, SWITCH or LEVEL (`aiohomematic/const.py::get_link_target_categories`), so a lamp switched by a button of the thermostat would count as heating. Loom also goes further for a radiator thermostat: the linked channel (HmIP-eTRV channel 6) has no LEVEL, so the valve is read from that device's climate channel, where the reference finds no source.
 
-**Status (2026-06): implemented as on-demand refresh — `config.reload_device_config` now also calls `RefreshDeviceLinkPeers` (`internal/central/adapter/device_reloader.go`). Note: this is on-demand-on-reload, NOT a boot-time per-device sweep; the boot-time sweep remains intentionally avoided to prevent an RPC storm on large inventories.**
-
-Go path: `internal/central/coordinators/device.go::RefreshDeviceLinkPeers`, `internal/central/adapter/device_reloader.go`.
+Go path: `internal/central/adapter/climate_link_peer_refresh.go`. Tests: `internal/central/adapter/eventbridge_climate_activity_test.go`, `tests/e2e/linked_valve_activity_test.go`.
 
 ---
 

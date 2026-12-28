@@ -1582,17 +1582,12 @@ func (c *Channel) IsLocked() bool {
 
 // ─── LinkPeers cache ──────────────────────────────────────────────────
 
-// LinkPeers returns a copy of the most recently cached link peer
-// addresses for this channel. Returns nil when no peers have been
-// observed yet (i.e. before the first [hmevent.LinkPeerChangedEvent] is
-// processed). Callers should treat a nil result and an empty slice the
-// same way — both mean "no known peers".
+// LinkPeers returns a copy of the addresses this channel sends to over a
+// direct link, as last read from the CCU. Links on which it is the receiver
+// are not part of it. Returns nil when it has none or none were read yet.
 //
-// The cache is populated by [WireClimateLinkPeerRefresh] whenever it
-// handles a [hmevent.LinkPeerChangedEvent], and is consumed by the
-// recovery path of that same function so it can immediately re-wire
-// climate activity subscriptions after a reconnect without waiting for
-// the CCU to re-deliver topology pushes.
+// The adapter's link refresh fills the cache (internal/central/adapter/
+// climate_link_peer_refresh.go), whose climate wiring reads it.
 func (c *Channel) LinkPeers() []string {
 	if c == nil {
 		return nil
@@ -1610,8 +1605,7 @@ func (c *Channel) LinkPeers() []string {
 
 // SetLinkPeers caches the link peer addresses for this channel. Passing
 // an empty or nil slice clears the cache (models "no peers configured").
-// Thread-safe; called from [WireClimateLinkPeerRefresh] on every
-// [hmevent.LinkPeerChangedEvent] for this channel's address.
+// Thread-safe.
 func (c *Channel) SetLinkPeers(peers []string) {
 	if c == nil {
 		return

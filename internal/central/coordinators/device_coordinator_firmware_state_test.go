@@ -1,39 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The openccu-loom Authors.
 
-// device_coordinator_link_firmware_test.go — tests for
-// DeviceCoordinator.RefreshDeviceLinkPeers and
+// device_coordinator_firmware_state_test.go — tests for
 // DeviceCoordinator.RefreshFirmwareDataByState.
 
 package coordinators
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
-	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
 // ─── stubs ───────────────────────────────────────────────────────────────────
-
-// stubLinkPeerFetcher implements LinkPeerFetcher.
-type stubLinkPeerFetcher struct {
-	peers map[string][]string // channelAddress → peers
-	err   error
-}
-
-func (s *stubLinkPeerFetcher) GetLinkPeers(_ context.Context, _ hmtypes.WireInterfaceID, channelAddress string) ([]string, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-	return s.peers[channelAddress], nil
-}
 
 // stubFirmwareStateReader implements FirmwareStateReader.
 type stubFirmwareStateReader struct {
@@ -65,130 +49,6 @@ func newDCForW10(t *testing.T) (*DeviceCoordinator, *events.Bus, *registry.Devic
 	psets := registry.NewParamsetRegistry()
 	dc := NewDeviceCoordinator("c1", bus, devs, descs, psets, nil, nil)
 	return dc, bus, devs, descs
-}
-
-// seedDevice adds a top-level device and its channel to the registries.
-func seedDevice(
-	devs *registry.DeviceRegistry,
-	descs *registry.DeviceDescriptionRegistry,
-	iface hmtypes.WireInterfaceID,
-	deviceAddr, channelAddr string,
-) {
-	devs.Put(registry.DeviceEntry{
-		Interface: iface,
-		Address:   deviceAddr,
-		Model:     "HmIP-WTH",
-	})
-	descs.Put(iface, hmproto.DeviceDescription{
-		Address: deviceAddr,
-	})
-	descs.Put(iface, hmproto.DeviceDescription{
-		Address: channelAddr,
-		Parent:  deviceAddr,
-	})
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// RefreshDeviceLinkPeers
-// ─────────────────────────────────────────────────────────────────────────────
-
-// TestRefreshDeviceLinkPeersPublishesEvent verifies that a LinkPeerChangedEvent
-// is published for each channel that the fetcher reports as having peers.
-func TestRefreshDeviceLinkPeersPublishesEvent(t *testing.T) {
-	t.Parallel()
-	dc, bus, devs, descs := newDCForW10(t)
-
-	iface := wireKey(hmenum.InterfaceHmIPRF)
-	seedDevice(devs, descs, iface, "ABC123", "ABC123:1")
-
-	fetcher := &stubLinkPeerFetcher{
-		peers: map[string][]string{
-			"ABC123":   {}, // top-level device — no peers expected
-			"ABC123:1": {"DEF456:1"},
-		},
-	}
-
-	var got []hmevent.LinkPeerChangedEvent
-	unsub := bus.Subscribe(func(e hmevent.LinkPeerChangedEvent) { got = append(got, e) })
-	defer unsub()
-
-	dc.RefreshDeviceLinkPeers(context.Background(), fetcher, iface, "ABC123")
-
-	if len(got) != 1 {
-		t.Fatalf("expected 1 LinkPeerChangedEvent, got %d", len(got))
-	}
-	if got[0].Address != "ABC123:1" {
-		t.Errorf("event address: want ABC123:1, got %s", got[0].Address)
-	}
-	if len(got[0].Peers) != 1 || got[0].Peers[0] != "DEF456:1" {
-		t.Errorf("event peers: want [DEF456:1], got %v", got[0].Peers)
-	}
-}
-
-// TestRefreshDeviceLinkPeersNilFetcherIsNoOp verifies that passing a nil
-// fetcher does not panic and emits no events.
-func TestRefreshDeviceLinkPeersNilFetcherIsNoOp(t *testing.T) {
-	t.Parallel()
-	dc, bus, devs, descs := newDCForW10(t)
-
-	iface := wireKey(hmenum.InterfaceHmIPRF)
-	seedDevice(devs, descs, iface, "ABC123", "ABC123:1")
-
-	var called int
-	unsub := bus.Subscribe(func(_ hmevent.LinkPeerChangedEvent) { called++ })
-	defer unsub()
-
-	dc.RefreshDeviceLinkPeers(context.Background(), nil, iface, "ABC123")
-
-	if called != 0 {
-		t.Errorf("expected 0 events with nil fetcher, got %d", called)
-	}
-}
-
-// TestRefreshDeviceLinkPeersUnknownDeviceIsNoOp verifies that a device
-// not in the registry causes no event emission.
-func TestRefreshDeviceLinkPeersUnknownDeviceIsNoOp(t *testing.T) {
-	t.Parallel()
-	dc, bus, _, _ := newDCForW10(t)
-
-	iface := wireKey(hmenum.InterfaceHmIPRF)
-	fetcher := &stubLinkPeerFetcher{peers: map[string][]string{"GHOST:1": {"X"}}}
-
-	var called int
-	unsub := bus.Subscribe(func(_ hmevent.LinkPeerChangedEvent) { called++ })
-	defer unsub()
-
-	dc.RefreshDeviceLinkPeers(context.Background(), fetcher, iface, "GHOST")
-
-	if called != 0 {
-		t.Errorf("expected 0 events for unknown device, got %d", called)
-	}
-}
-
-// TestRefreshDeviceLinkPeersFetcherErrorSkipsChannel verifies that a CCU
-// error on one channel does not abort the entire refresh.
-func TestRefreshDeviceLinkPeersFetcherErrorSkipsChannel(t *testing.T) {
-	t.Parallel()
-	dc, bus, devs, descs := newDCForW10(t)
-
-	iface := wireKey(hmenum.InterfaceHmIPRF)
-	devs.Put(registry.DeviceEntry{Interface: iface, Address: "D1"})
-	descs.Put(iface, hmproto.DeviceDescription{Address: "D1"})
-	descs.Put(iface, hmproto.DeviceDescription{Address: "D1:1", Parent: "D1"})
-	descs.Put(iface, hmproto.DeviceDescription{Address: "D1:2", Parent: "D1"})
-
-	fetcher := &stubLinkPeerFetcher{err: errors.New("CCU unavailable")}
-
-	var called int
-	unsub := bus.Subscribe(func(_ hmevent.LinkPeerChangedEvent) { called++ })
-	defer unsub()
-
-	// Should not panic even though every GetLinkPeers call fails.
-	dc.RefreshDeviceLinkPeers(context.Background(), fetcher, iface, "D1")
-
-	if called != 0 {
-		t.Errorf("expected 0 events on fetch error, got %d", called)
-	}
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
