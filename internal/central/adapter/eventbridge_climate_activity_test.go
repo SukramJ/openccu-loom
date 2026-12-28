@@ -69,14 +69,44 @@ func newActivityRig(t *testing.T, devices ...*device.Device) *activityRig {
 	return rig
 }
 
+// busMarker is an event only [activityRig.settle] publishes.
+type busMarker struct{ hmevent.Base }
+
+func (busMarker) Type() hmevent.EventType { return "test.bus_marker" }
+
+// settle waits until the bus has handled every event published so far and
+// what their handlers published in turn. The bus runs one dispatch at a time:
+// while the bridge's background work publishes, an event is queued and handled
+// on that goroutine, after Publish has returned here. A marker that finds the
+// queue empty behind it was the last event to handle.
+func (r *activityRig) settle() {
+	r.t.Helper()
+	empty := make(chan bool, 1)
+	defer r.unit.EventBus.Subscribe(func(busMarker) { empty <- r.unit.EventBus.DeferredDepth() == 0 })()
+	timeout := time.After(10 * time.Second)
+	for {
+		r.unit.EventBus.Publish(busMarker{Base: hmevent.NewBase()})
+		select {
+		case done := <-empty:
+			if done {
+				return
+			}
+		case <-timeout:
+			r.t.Fatal("the event bus did not settle")
+		}
+	}
+}
+
 // event delivers one wire event and returns the actions the WebSocket pushed
 // for the climate channel in response.
 func (r *activityRig) event(iface, channel, parameter string, v value.Value, climateChannel string) []string {
 	r.t.Helper()
+	r.settle()
 	before := len(r.hub.Replay(0, nil).Events)
 	if err := r.handler.Event(context.Background(), iface, channel, parameter, v); err != nil {
 		r.t.Fatalf("event %s.%s: %v", channel, parameter, err)
 	}
+	r.settle()
 	var actions []string
 	for _, ev := range r.hub.Replay(0, nil).Events[before:] {
 		p, ok := ev.Payload.(ws.CustomDataPointStateChangedPayload)
