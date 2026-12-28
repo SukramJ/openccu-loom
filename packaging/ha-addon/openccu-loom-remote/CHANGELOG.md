@@ -4,6 +4,18 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.125.2
+
+- **Version follows OpenCCU-Loom 0.125.2**: an HmIP-eTRV-2 I9F takes the name of
+  its device, also if the channel names on the CCU lack the suffix.
+
+# 0.125.1
+
+- **Version follows OpenCCU-Loom 0.125.1**: new direct links can be created
+  again with the suggested description, the CCU's gas and IEC counters of an
+  HM-ES-TX-WM have the right unit, and pairing with an iPhone is fixed for one
+  case.
+
 # 0.125.0
 
 - **Version follows OpenCCU-Loom 0.125.0**: MAX! thermostats on Homegear get

@@ -269,10 +269,14 @@ func featureCommandError(op string, err error) (*CommandError, bool) {
 
 // commandErr builds a handler's error from a domain failure: the
 // feature_unavailable error when the failure is a refusal naming a
-// missing feature, otherwise code with prefix and the error text.
+// missing feature, unencodable_string when a text cannot reach the CCU,
+// otherwise code with prefix and the error text.
 func commandErr(code, prefix string, err error) *CommandError {
 	if ce, ok := featureCommandError(prefix, err); ok {
 		return ce
+	}
+	if errors.Is(err, hmerr.ErrUnencodableString) {
+		code = CommandErrorUnencodableString
 	}
 	return NewCommandError(code, prefix+err.Error())
 }
@@ -349,10 +353,7 @@ func classifyDomainErrorCode(err error) string {
 // wrapDomainError classifies a domain-layer failure into a CommandError,
 // prefixed with op for log correlation.
 func wrapDomainError(op string, err error) *CommandError {
-	if ce, ok := featureCommandError(op+": ", err); ok {
-		return ce
-	}
-	return NewCommandError(classifyDomainErrorCode(err), op+": "+err.Error())
+	return commandErr(classifyDomainErrorCode(err), op+": ", err)
 }
 
 // Router routes inbound `call` frames to a registered handler by command name

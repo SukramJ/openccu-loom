@@ -3200,7 +3200,7 @@ const EN: Catalog = {
   "links.wizard.no_devices": "No devices.",
   "links.wizard.not_chosen": "not selected yet",
   "links.wizard.default_name": "{sender} with {receiver}",
-  "links.wizard.default_description": "Standard link {sender} – {receiver}",
+  "links.wizard.default_description": "Standard link {sender} - {receiver}",
   "links.wizard.exists": "Caution: this link already exists and will be overwritten.",
   "links.wizard.create_failed": "Could not create the link",
   "links.wizard.all_devices": "Show all devices",
@@ -3493,6 +3493,8 @@ const EN: Catalog = {
   // --- Friendly API errors ---
   "api.error.upstream_unavailable":
     "CCU temporarily unavailable. Try again in a few seconds.",
+  "api.error.unencodable_string":
+    "The text contains a character the CCU cannot store (such as –, €, “ or an emoji). Replace it and try again.",
   "api.error.unauthorized": "Session expired. Please sign in again.",
   "auth.error.invalid_credentials": "Invalid username or password.",
   "auth.session_expiring":
@@ -7644,7 +7646,7 @@ const DE: Catalog = {
   "links.wizard.no_devices": "Keine Geräte.",
   "links.wizard.not_chosen": "noch nicht gewählt",
   "links.wizard.default_name": "{sender} mit {receiver}",
-  "links.wizard.default_description": "Standardverknüpfung {sender} – {receiver}",
+  "links.wizard.default_description": "Standardverknüpfung {sender} - {receiver}",
   "links.wizard.exists": "Achtung! Die Verknüpfung existiert bereits und wird überschrieben.",
   "links.wizard.create_failed": "Verknüpfung konnte nicht erstellt werden",
   "links.wizard.all_devices": "Alle Geräte anzeigen",
@@ -7934,6 +7936,8 @@ const DE: Catalog = {
   // --- Friendly API errors ---
   "api.error.upstream_unavailable":
     "CCU vorübergehend nicht erreichbar. In wenigen Sekunden erneut versuchen.",
+  "api.error.unencodable_string":
+    "Der Text enthält ein Zeichen, das die CCU nicht speichern kann (z. B. –, €, „ oder ein Emoji). Bitte ersetzen und erneut versuchen.",
   "api.error.unauthorized": "Sitzung abgelaufen. Bitte erneut anmelden.",
   "auth.error.invalid_credentials": "Ungültige Anmeldedaten.",
   "auth.session_expiring":

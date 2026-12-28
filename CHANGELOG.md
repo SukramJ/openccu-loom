@@ -6,6 +6,20 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.125.2] - 2026-12-28
+
+### Fixed
+
+- **Entities of a HmIP-eTRV-2 I9F take the device name if the CCU's channel
+  names lack the model suffix.** A channel can still carry the name
+  `HmIP-eTRV-2 <address>:1` while the CCU reports the model as
+  `HmIP-eTRV-2 I9F`. That name was taken for the operator's own, so the climate
+  entity was not the main entity of the device and every entity of the channel
+  repeated model and address. Applies to every model with such a suffix, e.g.
+  `HmIP-eTRV-B-2 R4M` (homematicip_local#1500).
+
+## [0.125.1] - 2026-12-27
+
 ### Changed
 
 - **go-fabric v0.48.0 → v0.49.0.** Pairing with Apple Home: an iPhone's mDNS
@@ -19,6 +33,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A new direct link can be created with the suggested description again.** The
+  link wizard suggested a description with an en dash, which the CCU cannot
+  store, so the link was not created (#1352). It now uses a hyphen, as the CCU
+  WebUI does.
+- **A text the CCU cannot store is reported as such.** Names and descriptions
+  with characters outside ISO-8859-1 were answered with 502 and shown as "CCU
+  temporarily unreachable". REST now answers 400 and WebSocket commands
+  `unencodable_string`, and the web interface says that a character has to be
+  replaced.
 - **MQTT: the CCU's gas and IEC total counters of an HM-ES-TX-WM have the right
   unit.** Home Assistant showed the gas counter in Wh; it is now a gas sensor in
   m³. The counter of an IEC sensor was too low by a factor of 1000 and is now in
