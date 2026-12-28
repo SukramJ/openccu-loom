@@ -86,7 +86,7 @@ func daemonServeWithReload(ctx context.Context, cfg *config.Config, configPath s
 // back to the previous config snapshot, leaving the running stack
 // untouched. Restart-required diffs are logged as informational
 // warnings and never abort the reload.
-func hotReloadHandler(logger *slog.Logger, deps *reloadDeps) config.ReloadHandler {
+func hotReloadHandler(logger *slog.Logger, deps *reloadDeps) config.ReloadHandler { //nolint:gocognit // one branch per hot-reloadable section, in the order they apply
 	return func(prev, next *config.Config) error {
 		if prev == nil || next == nil {
 			return nil
