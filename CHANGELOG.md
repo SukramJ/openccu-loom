@@ -33,9 +33,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Wall thermostats show the heating of linked actuators.** A thermostat
   without a valve or relay of its own (HmIP-WTH, HmIP-STHD) now reports
   heating or idle from the floor heating actuators and radiator thermostats it
-  is directly linked to. Loom reads the links at start, after a reconnect and
-  when they change on the CCU; before, it did so only when a device was
-  reloaded by hand, and missed the channels these links use (#1360).
+  is directly linked to. One with its own relay (HmIP-BWTH) also reports
+  heating while a linked valve is open. Loom reads the links at start, after a
+  reconnect and when the CCU reports a change; before, it did so only when a
+  device was reloaded by hand, and missed the channels these links use (#1360).
 - **The "Debug log" recording records at debug level.** It recorded at the
   configured level, so a recording was almost empty. At debug level the log now
   also holds every value the CCU reports; of texts only the length.

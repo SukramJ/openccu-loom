@@ -26,6 +26,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
@@ -184,11 +185,14 @@ type linkOps struct {
 	calls int
 }
 
-func (o *linkOps) GetLinks(_ context.Context, channelAddress string) ([]hmproto.LinkDescription, error) {
+func (o *linkOps) GetLinks(ctx context.Context, channelAddress string) ([]hmproto.LinkDescription, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if channelAddress != "" {
 		return nil, errors.New("want one request for the whole interface")
+	}
+	if _, bounded := ctx.Deadline(); !bounded {
+		return nil, errors.New("want a bounded request")
 	}
 	o.calls++
 	return o.links, o.err
@@ -205,13 +209,15 @@ func link(sender, receiver string) hmproto.LinkDescription {
 }
 
 // linkedThermostat is a wall thermostat without an actuator of its own. Its
-// channel types and roles are those of the HmIP-WTH-2.
+// channel types and roles are those of the HmIP-WTH-2, plus a button and the
+// dehumidifier output other wall thermostats have.
 func linkedThermostat(t *testing.T, addr string) *device.Device {
 	t.Helper()
 	d := newThermostatDevice(t, hmenum.InterfaceHmIPRF, addr, "HmIP-WTH-2", 0)
 	d.Channel(addr+":1").SetLinkRoles([]string{"CLIMATE_CONTROL_WTH_TRV"}, nil)
 	d.AddChannel(addr+":4", 4, "HEATING_SHUTTER_CONTACT_RECEIVER", hmenum.ParamsetKeyValues).SetLinkRoles(nil, []string{"WINDOW_SWITCH"})
 	d.AddChannel(addr+":6", 6, "KEY_TRANSCEIVER", hmenum.ParamsetKeyValues).SetLinkRoles([]string{"REMOTE_CONTROL"}, nil)
+	d.AddChannel(addr+":15", 15, "CLIMATECONTROL_DEHUMIDIFIER_TRANSMITER", hmenum.ParamsetKeyValues).SetLinkRoles([]string{"CONDITIONAL_SWITCH"}, nil)
 	d.AddChannel(addr+":7", 7, "CLIMATECONTROL_FLOOR_TRANSMITTER", hmenum.ParamsetKeyValues).SetLinkRoles([]string{"CLIMATE_CONTROL_FLOOR"}, nil)
 	return d
 }
@@ -269,6 +275,17 @@ func TestClimateActivity_FollowsLinkedActuator(t *testing.T) {
 			rig.wantPush(iface, tc.levelChannel, "LEVEL", value.Double(0), climateCh, "idle")
 			rig.wantPush(iface, tc.levelChannel, "LEVEL", value.Double(0.4), climateCh, "heating")
 
+			ops.set(nil, tc.link)
+			// A removed actuator takes its last level with it.
+			rig.unit.ModelRegistry.Remove(actuator)
+			rig.unit.EventBus.Publish(hmevent.DeviceRemovedEvent{Base: hmevent.NewBase(), CentralName: "ccu-01", Address: actuator})
+			if got := rig.event(iface, climateCh, "ACTUAL_TEMPERATURE", value.Double(19), climateCh); !slices.Equal(got, []string{""}) {
+				t.Errorf("activity after the actuator was removed = %q, want none", got)
+			}
+			rig.unit.ModelRegistry.Put(tc.dev)
+			refreshLinkPeers(context.Background(), rig.unit, iface, ops, nil)
+			rig.wantPush(iface, tc.levelChannel, "LEVEL", value.Double(0.4), climateCh, "heating")
+
 			ops.set(nil)
 			refreshLinkPeers(context.Background(), rig.unit, iface, ops, nil)
 			if got := rig.event(iface, tc.levelChannel, "LEVEL", value.Double(0.7), climateCh); got != nil {
@@ -292,7 +309,7 @@ func TestClimateActivity_IgnoresOtherLinks(t *testing.T) {
 	rig := newActivityRig(t, linkedThermostat(t, thermostat), window, newLevelDevice(t, lamp, "HmIP-BDT", 4, "DIMMER_VIRTUAL_RECEIVER"))
 	t.Cleanup(WireClimateLinkPeerRefresh(rig.unit))
 	ops := &linkOps{fakeOperations: &fakeOperations{kind: backends.KindCCU}}
-	ops.set(nil, link(contact+":1", thermostat+":4"), link(thermostat+":6", lamp+":4"))
+	ops.set(nil, link(contact+":1", thermostat+":4"), link(thermostat+":6", lamp+":4"), link(thermostat+":15", lamp+":4"))
 	refreshLinkPeers(context.Background(), rig.unit, iface, ops, nil)
 
 	rig.event(iface, contact+":1", "STATE", value.Bool(true), climateCh)

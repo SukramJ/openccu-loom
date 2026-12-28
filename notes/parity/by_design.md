@@ -2988,11 +2988,11 @@ Go path: `internal/model/device/device.go::ReloadDeviceConfig`, `internal/centra
 
 ---
 
-### BD-A1-V07 — Link peers are read per interface, and only a thermostat's heat-demand links count
+### BD-A1-V07 — Link peers are read per interface, and only links that drive a room's heating count
 
-The reference asks `getLinkPeers` once per channel with a link source role at start (`aiohomematic/model/device.py::init_link_peer`). Loom asks `getLinks("")` once per interface (`internal/central/adapter/climate_link_peer_refresh.go::refreshLinkPeers`): after the ingest, after a hot-plug, after a reconnect, on `updateDevice` with hint 1 and on a manual device reload. The one answer also carries the direction of each link, which `getLinkPeers` does not.
+The reference asks `getLinkPeers` once per channel with a link source role (`aiohomematic/model/device.py::init_link_peer`): at start, on a configuration change and on `updateDevice` with hint 1. Loom asks `getLinks("")` once per interface (`internal/central/adapter/climate_link_peer_refresh.go::refreshLinkPeers`): after the ingest, after a hot-plug, after a reconnect, on `updateDevice` with hint 1 and on a manual device reload. The one answer also carries the direction of each link, which `getLinkPeers` does not.
 
-The activity of a thermostat follows the links it *sends* on a climate channel. The reference takes every peer whose receiver roles contain CLIMATE, SWITCH or LEVEL (`aiohomematic/const.py::get_link_target_categories`), so a lamp switched by a button of the thermostat would count as heating. Loom also goes further for a radiator thermostat: the linked channel (HmIP-eTRV channel 6) has no LEVEL, so the valve is read from that device's climate channel, where the reference finds no source.
+The activity of a thermostat follows the links it *sends* on a climate channel, except the CONDITIONAL_SWITCH ones for boiler, pump and dehumidifier. The reference takes every peer whose receiver roles contain CLIMATE, SWITCH or LEVEL (`aiohomematic/const.py::get_link_target_categories`), so a lamp switched by a button of the thermostat would count as heating. Loom also goes further for a radiator thermostat: the linked channel (HmIP-eTRV channel 6) has no LEVEL, so the valve is read from that device's climate channel, where the reference finds no source. Loom does not push the thermostat's state at the moment a link is added or removed, as the reference does; it follows with the next event of the thermostat or the actuator.
 
 Go path: `internal/central/adapter/climate_link_peer_refresh.go`. Tests: `internal/central/adapter/eventbridge_climate_activity_test.go`, `tests/e2e/linked_valve_activity_test.go`.
 

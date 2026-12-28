@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"sync"
+	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/model/custom/climate"
@@ -22,6 +22,11 @@ import (
 type linkLister interface {
 	GetLinks(ctx context.Context, channelAddress string) ([]hmproto.LinkDescription, error)
 }
+
+// linkReadTimeout bounds one read of an interface's links. The bring-up and
+// the recovery wait for it, and must not hang on an interface process that
+// accepts the request and never answers.
+const linkReadTimeout = 30 * time.Second
 
 // refreshLinkPeers reads every link of an interface with one request, caches
 // the receivers on the sending channels and publishes a
@@ -38,6 +43,8 @@ func refreshLinkPeers(ctx context.Context, unit *central.Unit, interfaceID strin
 	if logger == nil {
 		logger = slog.Default()
 	}
+	ctx, cancel := context.WithTimeout(ctx, linkReadTimeout)
+	defer cancel()
 	// The empty address asks for the links of the whole interface.
 	list, err := links.GetLinks(ctx, "")
 	if err != nil {
@@ -77,9 +84,14 @@ func refreshLinkPeers(ctx context.Context, unit *central.Unit, interfaceID strin
 }
 
 // sendsHeatDemand reports whether links sent by ch drive a heating actuator.
-// A thermostat has other senders as well: the buttons of a glass thermostat
-// can switch a lamp, whose state says nothing about heating.
+// A thermostat has other senders as well, whose receivers say nothing about
+// the heating of its room: the buttons of a glass thermostat can switch a
+// lamp, and the CONDITIONAL_SWITCH channels of an HmIP-BWTH drive a boiler, a
+// pump and a dehumidifier.
 func sendsHeatDemand(ch *device.Channel) bool {
+	if slices.Contains(ch.LinkSourceRoles(), "CONDITIONAL_SWITCH") {
+		return false
+	}
 	return strings.Contains(ch.Type, "CLIMATE") ||
 		slices.ContainsFunc(ch.LinkSourceRoles(), func(role string) bool { return strings.Contains(role, "CLIMATE") })
 }
@@ -112,6 +124,49 @@ func actuatorChannels(receiver *device.Channel) []*device.Channel {
 	return out
 }
 
+// modelChannel returns the channel at addr, or nil if the model has none.
+func modelChannel(unit *central.Unit, addr string) *device.Channel {
+	d, ok := unit.ModelRegistry.Get(deviceAddressOf(addr))
+	if !ok {
+		return nil
+	}
+	return d.Channel(addr)
+}
+
+// linkedActuators returns the channels of the actuators that d drives.
+func linkedActuators(unit *central.Unit, d *device.Device) []*device.Channel {
+	var out []*device.Channel
+	for _, ch := range d.Channels() {
+		if !sendsHeatDemand(ch) {
+			continue
+		}
+		for _, addr := range ch.LinkPeers() {
+			// A link inside the device adds nothing: its own channels are
+			// activity sources through the device profile.
+			receiver := modelChannel(unit, addr)
+			if receiver == nil || receiver.Device() == d {
+				continue
+			}
+			for _, actuator := range actuatorChannels(receiver) {
+				if !slices.Contains(out, actuator) {
+					out = append(out, actuator)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// linkedTo reports whether d sends a link to the device at address.
+func linkedTo(d *device.Device, address string) bool {
+	for _, peers := range d.LinkPeerChannels() {
+		if slices.ContainsFunc(peers, func(addr string) bool { return deviceAddressOf(addr) == address }) {
+			return true
+		}
+	}
+	return false
+}
+
 // WireClimateLinkPeerRefresh keeps every [climate.Climate] subscribed to the
 // actuators its thermostat is linked to. A wall thermostat without a valve or
 // relay of its own derives its activity (heating/idle) from them.
@@ -127,10 +182,13 @@ func actuatorChannels(receiver *device.Channel) []*device.Channel {
 //
 //   - once at wiring, from the links the bring-up may have read before,
 //   - on [hmevent.LinkPeerChangedEvent], for the device of the named channel,
+//   - on [hmevent.DeviceRemovedEvent], for the devices linked to it,
 //   - on [hmevent.RecoveryCompletedEvent] with Result Success or Partial, for
 //     every device of the recovered interface.
 //
-// Returns a closer that drops both bus subscriptions. Safe to call on daemon
+// All of them run as bus handlers, which the bus calls one at a time.
+//
+// Returns a closer that drops the bus subscriptions. Safe to call on daemon
 // shutdown — it does not touch the Climate's own peer closers.
 func WireClimateLinkPeerRefresh(unit *central.Unit) func() {
 	if unit == nil || unit.EventBus == nil || unit.ModelRegistry == nil {
@@ -139,41 +197,11 @@ func WireClimateLinkPeerRefresh(unit *central.Unit) func() {
 	bus := unit.EventBus
 
 	// peerClosers maps a climate channel's address to the closer of its
-	// current subscriptions. mu also serialises the rebuilds: the wiring
-	// itself and several interfaces' bring-ups can run them at once.
-	var mu sync.Mutex
+	// current subscriptions. Only bus handlers touch it.
 	peerClosers := make(map[string]func())
 
-	resolveChannel := func(channelAddr string) *device.Channel {
-		d, ok := unit.ModelRegistry.Get(deviceAddressOf(channelAddr))
-		if !ok {
-			return nil
-		}
-		return d.Channel(channelAddr)
-	}
-
 	refreshDevice := func(d *device.Device) {
-		mu.Lock()
-		defer mu.Unlock()
-		var peers []*device.Channel
-		for _, ch := range d.Channels() {
-			if !sendsHeatDemand(ch) {
-				continue
-			}
-			for _, addr := range ch.LinkPeers() {
-				// A link inside the device adds nothing: its own channels
-				// are activity sources through the device profile.
-				receiver := resolveChannel(addr)
-				if receiver == nil || receiver.Device() == d {
-					continue
-				}
-				for _, actuator := range actuatorChannels(receiver) {
-					if !slices.Contains(peers, actuator) {
-						peers = append(peers, actuator)
-					}
-				}
-			}
-		}
+		peers := linkedActuators(unit, d)
 		for _, ch := range d.Channels() {
 			clim := climateOn(ch)
 			if clim == nil {
@@ -202,18 +230,31 @@ func WireClimateLinkPeerRefresh(unit *central.Unit) func() {
 	})
 
 	unsub2 := bus.Subscribe(func(e hmevent.LinkPeerChangedEvent) {
-		if ch := resolveChannel(e.Address); ch != nil {
+		if ch := modelChannel(unit, e.Address); ch != nil {
 			ch.SetLinkPeers(e.Peers)
 			refreshDevice(ch.Device())
 		}
 	})
 
+	unsub3 := bus.Subscribe(func(e hmevent.DeviceRemovedEvent) {
+		for _, d := range unit.ModelRegistry.List() {
+			if linkedTo(d, e.Address) {
+				refreshDevice(d)
+			}
+		}
+	})
+
 	for _, d := range unit.ModelRegistry.List() {
-		refreshDevice(d)
+		for addr, peers := range d.LinkPeerChannels() {
+			bus.Publish(hmevent.LinkPeerChangedEvent{
+				Base: hmevent.NewBase(), CentralName: unit.Name(), Address: addr, Peers: peers,
+			})
+		}
 	}
 
 	return func() {
 		unsub1()
 		unsub2()
+		unsub3()
 	}
 }

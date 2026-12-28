@@ -2584,14 +2584,16 @@ func (c *Climate) RefreshLinkPeerActivitySources(peerChannels []*device.Channel)
 	c.mu.Lock()
 	c.peerActivity = peers
 	c.mu.Unlock()
-	sources := slices.Concat(peers.levels, peers.states)
-	unsubs := c.watchActivitySources(sources)
-	if ownLevels, ownStates := c.ownActivitySources(); len(sources)+len(ownLevels)+len(ownStates) == 0 {
+	unsubs := c.watchActivitySources(slices.Concat(peers.levels, peers.states))
+	if ownLevels, ownStates := c.ownActivitySources(); len(peers.levels)+len(peers.states)+len(ownLevels)+len(ownStates) == 0 {
 		// The last actuator was unlinked. Its activity must not stay behind
-		// on a thermostat that can no longer report one.
+		// on a thermostat that can no longer report one. activityMu keeps a
+		// refresh that still read the old actuators from recording after it.
+		c.activityMu.Lock()
 		c.mu.Lock()
 		c.activity, c.hasActivity = ActivityIdle, false
 		c.mu.Unlock()
+		c.activityMu.Unlock()
 		c.syncMatterRunningState()
 	}
 	c.refreshActivity()
