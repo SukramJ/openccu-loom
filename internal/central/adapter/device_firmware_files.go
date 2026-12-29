@@ -7,8 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
+	"slices"
 	"sync"
 	"time"
 
@@ -27,6 +26,12 @@ import (
 // changed file whether or not the caller still waits.
 const firmwareTakeUpTimeout = time.Minute
 
+// firmwareChangeTimeout bounds a change to the stored files. A change runs
+// detached from the request too: the REST server ends a request after 30
+// seconds, and a call to the CCU that is cut off leaves open whether it stored
+// the file.
+const firmwareChangeTimeout = 5 * time.Minute
+
 // deviceFirmwareStore is the capability a backend exposes when it can manage
 // the device firmware files of its CCU. Only the CCU backend implements it.
 type deviceFirmwareStore interface {
@@ -42,6 +47,7 @@ type deviceFirmwareStore interface {
 type ccuFirmwareFiles struct {
 	unit   *central.Unit
 	writer *client.ValueWriter
+	source devicefirmware.Source
 	// change serializes the changes, each of which reads the list first.
 	change sync.Mutex
 }
@@ -90,6 +96,8 @@ func (f *ccuFirmwareFiles) Upload(ctx context.Context, filename string, data []b
 	if err != nil {
 		return devicefirmware.Stored{}, err
 	}
+	ctx, cancel := detachedChange(ctx)
+	defer cancel()
 	f.change.Lock()
 	defer f.change.Unlock()
 	if err := s.AddDeviceFirmware(ctx, filename, data); err != nil {
@@ -104,6 +112,8 @@ func (f *ccuFirmwareFiles) Delete(ctx context.Context, id string) (devicefirmwar
 	if err != nil {
 		return devicefirmware.Stored{}, err
 	}
+	ctx, cancel := detachedChange(ctx)
+	defer cancel()
 	f.change.Lock()
 	defer f.change.Unlock()
 	file, err := findFirmwareFile(ctx, s, id)
@@ -114,6 +124,57 @@ func (f *ccuFirmwareFiles) Delete(ctx context.Context, id string) (devicefirmwar
 		return devicefirmware.Stored{}, err
 	}
 	return devicefirmware.Stored{File: file, RefreshFailed: f.takeUp(ctx, s)}, nil
+}
+
+// Offers implements [central.DeviceFirmwareFiles].
+func (f *ccuFirmwareFiles) Offers(ctx context.Context) ([]devicefirmware.Offer, error) {
+	files, err := f.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	releases, err := f.source.Releases(ctx, f.unit.SystemInformation().Version)
+	if err != nil {
+		return nil, err
+	}
+	return devicefirmware.Offers(releases, f.installed(), files), nil
+}
+
+// Download implements [central.DeviceFirmwareFiles]. Only an offered type is
+// fetched, in the server's spelling.
+func (f *ccuFirmwareFiles) Download(ctx context.Context, deviceType string) (devicefirmware.Stored, error) {
+	ctx, cancel := detachedChange(ctx)
+	defer cancel()
+	offers, err := f.Offers(ctx)
+	if err != nil {
+		return devicefirmware.Stored{}, err
+	}
+	i := slices.IndexFunc(offers, func(o devicefirmware.Offer) bool { return o.Type == deviceType })
+	if i < 0 {
+		return devicefirmware.Stored{}, devicefirmware.ErrNotFound
+	}
+	name, data, err := f.source.Download(ctx, f.unit.SystemInformation().Version, offers[i].Release)
+	if err != nil {
+		return devicefirmware.Stored{}, err
+	}
+	return f.Upload(ctx, name, data)
+}
+
+// installed returns the firmware of every device that can be updated.
+func (f *ccuFirmwareFiles) installed() []devicefirmware.Installation {
+	var out []devicefirmware.Installation
+	for _, dev := range f.unit.ModelRegistry.List() {
+		if dev == nil || dev.Firmware() == nil {
+			continue
+		}
+		if info := dev.Firmware().Info(); info.Updatable {
+			out = append(out, devicefirmware.Installation{Type: dev.Model, Version: info.Current})
+		}
+	}
+	return out
+}
+
+func detachedChange(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), firmwareChangeTimeout)
 }
 
 // takeUp has the interfaces read the stored files again and refreshes the
@@ -136,7 +197,7 @@ func (f *ccuFirmwareFiles) explain(err error, file devicefirmware.File) error {
 		return err
 	}
 	have := f.unit.SystemInformation().Version
-	if !olderVersion(have, file.MinSystemVersion) {
+	if !devicefirmware.OlderVersion(have, file.MinSystemVersion) {
 		return err
 	}
 	return &devicefirmware.RejectedError{
@@ -144,38 +205,6 @@ func (f *ccuFirmwareFiles) explain(err error, file devicefirmware.File) error {
 		MinSystemVersion: file.MinSystemVersion,
 		Detail:           fmt.Sprintf("needs CCU firmware %s, the CCU runs %s; %s", file.MinSystemVersion, have, rejected.Detail),
 	}
-}
-
-// olderVersion reports whether the dotted version have is older than want. A
-// version with a part that is not a number is not compared.
-func olderVersion(have, want string) bool {
-	h, okH := versionParts(have)
-	w, okW := versionParts(want)
-	if !okH || !okW {
-		return false
-	}
-	for i, n := range w {
-		switch {
-		case i >= len(h):
-			return n > 0
-		case h[i] != n:
-			return h[i] < n
-		}
-	}
-	return false
-}
-
-func versionParts(v string) ([]int, bool) {
-	fields := strings.Split(v, ".")
-	out := make([]int, len(fields))
-	for i, p := range fields {
-		n, err := strconv.Atoi(p)
-		if err != nil {
-			return nil, false
-		}
-		out[i] = n
-	}
-	return out, true
 }
 
 func findFirmwareFile(ctx context.Context, s deviceFirmwareStore, id string) (devicefirmware.File, error) {
@@ -211,6 +240,16 @@ func (f liteFirmwareFiles) Changelog(context.Context, string) (string, error) {
 
 // Upload implements [central.DeviceFirmwareFiles].
 func (f liteFirmwareFiles) Upload(context.Context, string, []byte) (devicefirmware.Stored, error) {
+	return devicefirmware.Stored{}, f.refuse()
+}
+
+// Offers implements [central.DeviceFirmwareFiles].
+func (f liteFirmwareFiles) Offers(context.Context) ([]devicefirmware.Offer, error) {
+	return nil, f.refuse()
+}
+
+// Download implements [central.DeviceFirmwareFiles].
+func (f liteFirmwareFiles) Download(context.Context, string) (devicefirmware.Stored, error) {
 	return devicefirmware.Stored{}, f.refuse()
 }
 
@@ -288,6 +327,30 @@ func (d *FirmwareFilesDomain) Upload(ctx context.Context, centralName, filename 
 		return out, err
 	}
 	d.record(ctx, centralName, "upload", out.File)
+	return out, nil
+}
+
+// Offers returns the firmware eQ-3 publishes that is newer than what devices
+// of the central run.
+func (d *FirmwareFilesDomain) Offers(ctx context.Context, centralName string) ([]devicefirmware.Offer, error) {
+	p, err := d.port(centralName)
+	if err != nil {
+		return nil, err
+	}
+	return p.Offers(ctx)
+}
+
+// Download fetches an offered file from eQ-3 and stores it on the central.
+func (d *FirmwareFilesDomain) Download(ctx context.Context, centralName, deviceType string) (devicefirmware.Stored, error) {
+	p, err := d.port(centralName)
+	if err != nil {
+		return devicefirmware.Stored{}, err
+	}
+	out, err := p.Download(ctx, deviceType)
+	if err != nil {
+		return out, err
+	}
+	d.record(ctx, centralName, "download", out.File)
 	return out, nil
 }
 

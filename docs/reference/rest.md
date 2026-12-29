@@ -461,6 +461,8 @@ Daemon-level system operations (add-on self-update)
 | POST | `/backups/upload` | Import an externally-supplied CCU backup | admin |
 | GET | `/device-firmware/{central}` | List the device firmware files a CCU stores (admin-only) | admin |
 | POST | `/device-firmware/{central}` | Store a device firmware file on a CCU (admin-only) | admin |
+| GET | `/device-firmware/{central}/downloads` | List newer device firmware eQ-3 publishes (admin-only) | admin |
+| POST | `/device-firmware/{central}/downloads` | Store a device firmware file from eQ-3 on a CCU (admin-only) | admin |
 | DELETE | `/device-firmware/{central}/{id}` | Delete a device firmware file from a CCU (admin-only) | admin |
 | GET | `/device-firmware/{central}/{id}/changelog` | Read the changelog of a stored device firmware file (admin-only) | admin |
 | GET | `/system/addon-update` | Self-update status of the daemon's own CCU add-on package. | viewer |

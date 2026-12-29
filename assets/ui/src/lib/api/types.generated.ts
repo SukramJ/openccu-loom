@@ -1863,6 +1863,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/device-firmware/{central}/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List newer device firmware eQ-3 publishes (admin-only)
+         * @description Asks eQ-3's firmware server and returns what is newer than the firmware of at least one updatable device of this central. eQ-3 learns the CCU's firmware version, not its serial number or devices.
+         */
+        get: operations["listDeviceFirmwareOffers"];
+        put?: never;
+        /**
+         * Store a device firmware file from eQ-3 on a CCU (admin-only)
+         * @description Fetches an offered file from eQ-3's server and stores it like an uploaded one. Audited.
+         */
+        post: operations["downloadDeviceFirmwareFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/device-firmware/{central}/{id}": {
         parameters: {
             query?: never;
@@ -14043,6 +14067,23 @@ export interface components {
             /** @description Interfaces that did not read the stored files again. The change itself is done; they take it up at their next start. */
             refresh_failed: string[];
         };
+        DeviceFirmwareOffer: {
+            /** @description Device type, in the spelling a download names. */
+            name: string;
+            version: string;
+            /** @description Oldest firmware among the devices it is for. */
+            installed_version: string;
+            device_count: number;
+            /** @description Whether the CCU already stores this version. */
+            stored: boolean;
+        };
+        DeviceFirmwareOfferList: {
+            items: components["schemas"]["DeviceFirmwareOffer"][];
+        };
+        DownloadDeviceFirmwareFileRequest: {
+            /** @description The `name` of an offer. */
+            name: string;
+        };
         DeviceFirmwareChangelog: {
             /** @description Plain text; empty when the file has no readable changelog. */
             text: string;
@@ -18103,6 +18144,114 @@ export interface operations {
                 };
             };
             502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listDeviceFirmwareOffers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Target central name (matches `SystemCCUEntry.name`). */
+                central: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newer firmware, by device type */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceFirmwareOfferList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The system does not offer this (`feature_unavailable`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The CCU failed, or eQ-3's server did not answer; the latter carries `errors[0].reason` `source_unavailable`. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    downloadDeviceFirmwareFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Target central name (matches `SystemCCUEntry.name`). */
+                central: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadDeviceFirmwareFileRequest"];
+            };
+        };
+        responses: {
+            /** @description File stored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceFirmwareFileChange"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Unknown central, or a device type that is not offered. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file exceeds 64 MiB, packed or unpacked. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file was rejected, with the reasons of the upload, or the system does not offer this (`feature_unavailable`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The CCU failed, or eQ-3's server did not answer; the latter carries `errors[0].reason` `source_unavailable`. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };

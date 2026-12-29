@@ -10,6 +10,7 @@
 import type { components } from "./types.generated";
 
 export type DeviceFirmwareFileEntry = components["schemas"]["DeviceFirmwareFileEntry"];
+export type DeviceFirmwareOffer = components["schemas"]["DeviceFirmwareOffer"];
 export type DeviceFirmwareFileChange = components["schemas"]["DeviceFirmwareFileChange"];
 
 // DeviceSummary re-exported from generated schema — openapi.yaml now

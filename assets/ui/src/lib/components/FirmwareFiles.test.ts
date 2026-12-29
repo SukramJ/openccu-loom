@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({ role: "admin", centrals: [] as unknown[] }));
 const list = vi.hoisted(() => vi.fn());
 const upload = vi.hoisted(() => vi.fn());
 const remove = vi.hoisted(() => vi.fn());
+const offers = vi.hoisted(() => vi.fn());
+const download = vi.hoisted(() => vi.fn());
 const changelog = vi.hoisted(() => vi.fn());
 
 vi.mock("$lib/stores/auth.svelte", () => ({
@@ -23,6 +25,8 @@ vi.mock("$lib/api/client", () => ({
     listDeviceFirmwareFiles: list,
     uploadDeviceFirmwareFile: upload,
     deleteDeviceFirmwareFile: remove,
+    listDeviceFirmwareOffers: offers,
+    downloadDeviceFirmwareFile: download,
     getDeviceFirmwareChangelog: changelog,
   },
   ApiError: class ApiError extends Error {
@@ -59,6 +63,8 @@ describe("FirmwareFiles", () => {
     upload.mockReset();
     remove.mockReset();
     changelog.mockReset();
+    offers.mockReset();
+    download.mockReset();
     vi.mocked(confirmStore.ask).mockReset().mockResolvedValue(true);
     success = vi.spyOn(toastStore, "success");
     error = vi.spyOn(toastStore, "error");
@@ -139,5 +145,30 @@ describe("FirmwareFiles", () => {
     await fireEvent.click(getByText("Changelog"));
     await findByText(/fixes/);
     expect(changelog).toHaveBeenCalledWith("ccu", "321");
+  });
+
+  it("searches at eQ-3 only on request and stores an offer", async () => {
+    offers.mockResolvedValue([
+      { name: "HmIP-STHD", version: "3.2.0", installed_version: "3.0.0", device_count: 2, stored: false },
+      { name: "HmIP-FSM", version: "1.22.8", installed_version: "1.20.0", device_count: 1, stored: true },
+    ]);
+    download.mockResolvedValue({ file: sthd, refresh_failed: [] });
+    const { findByText, getAllByText, getByText, queryByText } = render(FirmwareFiles);
+    await findByText("HmIP-SWDO-I");
+    expect(offers).not.toHaveBeenCalled();
+    await fireEvent.click(getByText("Search at eQ-3…"));
+    await fireEvent.click(await findByText("Store on the CCU"));
+    await waitFor(() => expect(getAllByText("On the CCU")).toHaveLength(2));
+    expect(download.mock.calls).toEqual([["ccu", "HmIP-STHD"]]);
+    expect(queryByText("Store on the CCU")).toBeNull();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it("says when eQ-3 does not answer", async () => {
+    offers.mockRejectedValue(new ApiError(502, { errors: [{ field: "source", reason: "source_unavailable" }] }, "bad gateway"));
+    const { findByText, getByText } = render(FirmwareFiles);
+    await findByText("HmIP-SWDO-I");
+    await fireEvent.click(getByText("Search at eQ-3…"));
+    await findByText(/eQ-3 firmware server did not answer/);
   });
 });

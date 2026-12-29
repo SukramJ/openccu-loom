@@ -41,8 +41,21 @@ A gzipped tar with `info`, `changelog.txt` and the image (`.efw`, `.eq3` or
 `FirmwareVersion`, `CCUFirmwareVersionMin` and `CCU3FirmwareVersionMin`. The
 list shows the last one as the minimum CCU version.
 
-## Other ways to the files
+## eQ-3's firmware server
 
-The WebUI's start page builds download links to eQ-3's firmware server
-(`../OpenCCU-Base/www/webui/webui.js:26527`). Loom does not fetch files from
-there yet.
+The WebUI's start page compares the devices with an index on eQ-3's server and
+links to the files (`../OpenCCU-Base/www/webui/webui.js:26523-26527`,
+`:26715-26850` and `:31682-31692`). Loom asks the same two addresses on
+`https://ccu3-update.homematic.com`; the answers were recorded on 2026-12-29.
+
+| Call | Answer |
+|---|---|
+| `GET /firmware/api/firmware/search/DEVICE?product=HM-CCU3&version=<CCU version>` | A script: `homematic.com.setDeviceFirmwareVersions([{"type":"HmIP-SMI55","version":"1.2.4"},…]);` with 245 types for 3.89.16 and 38 for 3.41.1. Without `version` it lists 257. |
+| `GET /firmware/download?cmd=download&product=<type>&serial=0` | A redirect to `/firmware/download/?…`, then the `.tgz` with its name in `Content-Disposition`. An unknown type gets status 500 with an HTML page. |
+
+- **Device types are spelled in several ways.** The index has `HmIP-STHD_L9D`
+  and `HmIP-HAP-JS1`, the files name themselves `HMIP-HAP-JS1`, and the WebUI
+  maps a space in a device's type to the underscore. The HmIP-HAP-B1 takes the
+  HmIP-HAP's firmware.
+- **BidCos devices report two parts of the version** and are compared on those.
+- **The WebUI offers every version that differs; Loom only a newer one.**

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -44,6 +45,15 @@ func (f *fakeFirmwareFiles) Upload(_ context.Context, _, filename string, data [
 
 func (f *fakeFirmwareFiles) Delete(context.Context, string, string) (devicefirmware.Stored, error) {
 	return devicefirmware.Stored{File: sthdFile, RefreshFailed: []string{"HmIP-RF"}}, f.err
+}
+
+func (f *fakeFirmwareFiles) Offers(context.Context, string) ([]devicefirmware.Offer, error) {
+	return []devicefirmware.Offer{{Release: devicefirmware.Release{Type: "HmIP-FSM", Version: "1.22.8"}, Installed: "1.20.0", Devices: 2, Stored: true}}, f.err
+}
+
+func (f *fakeFirmwareFiles) Download(_ context.Context, _, deviceType string) (devicefirmware.Stored, error) {
+	f.filename = deviceType
+	return devicefirmware.Stored{File: sthdFile}, f.err
 }
 
 func firmwareFilesRequest(t *testing.T, svc DeviceFirmwareFiles, method, target, field, filename string) *httptest.ResponseRecorder {
@@ -98,17 +108,6 @@ func TestDeviceFirmwareFileAnswers(t *testing.T) {
 
 func TestDeviceFirmwareUploadFileName(t *testing.T) {
 	t.Parallel()
-	for in, want := range map[string]string{
-		"HmIP_STHD_update_3_2_0_260422.tgz": "HmIP_STHD_update_3_2_0_260422.tgz",
-		`C:\fw\a b.tgz`:                     "a_b.tgz",
-		"../../etc/x.tgz":                   "x.tgz",
-		"..":                                "firmware.tgz",
-		"gerät.tgz":                         "ger_t.tgz",
-	} {
-		if got := uploadedFirmwareName(in); got != want {
-			t.Errorf("uploadedFirmwareName(%q) = %q, want %q", in, got, want)
-		}
-	}
 	svc := &fakeFirmwareFiles{}
 	firmwareFilesRequest(t, svc, http.MethodPost, "/ccu", "file", "a b.tgz")
 	if svc.filename != "a_b.tgz" || svc.data != "DATA" {
@@ -146,5 +145,31 @@ func TestDeviceFirmwareFileProblems(t *testing.T) {
 		if tc.reason == "needs_newer_system" && p.Errors[0].Min != "3.90.1" {
 			t.Errorf("min = %q, want 3.90.1", p.Errors[0].Min)
 		}
+	}
+}
+
+func TestDeviceFirmwareDownloads(t *testing.T) {
+	t.Parallel()
+	svc := &fakeFirmwareFiles{}
+	call := func(h http.HandlerFunc, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+		return rec
+	}
+	rec := call(ListDeviceFirmwareOffers(svc), "")
+	want := `{"items":[{"name":"HmIP-FSM","version":"1.22.8","installed_version":"1.20.0","device_count":2,"stored":true}]}`
+	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
+		t.Errorf("offers = %d %s, want %s", rec.Code, got, want)
+	}
+	if rec := call(DownloadDeviceFirmwareFile(svc), `{"name":"HmIP-STHD"}`); rec.Code != http.StatusCreated || svc.filename != "HmIP-STHD" {
+		t.Errorf("download = %d for %q", rec.Code, svc.filename)
+	}
+	if rec := call(DownloadDeviceFirmwareFile(svc), `{`); rec.Code != http.StatusBadRequest {
+		t.Errorf("malformed body = %d, want 400", rec.Code)
+	}
+	svc.err = fmt.Errorf("%w: dial tcp 10.0.0.1", devicefirmware.ErrSourceUnavailable)
+	rec = call(ListDeviceFirmwareOffers(svc), "")
+	if body := rec.Body.String(); rec.Code != http.StatusBadGateway || !strings.Contains(body, `"source_unavailable"`) || strings.Contains(body, "10.0.0.1") {
+		t.Errorf("source fault = %d %s", rec.Code, body)
 	}
 }

@@ -16,6 +16,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `/api/v1/device-firmware/{central}` (API 21.20.0). Not offered on
   openccu-lite, which manages these files itself; the new feature key
   `device.firmware_files` says so per central.
+- **Loom fetches device firmware from eQ-3.** On the Firmware page, **Search at
+  eQ-3** lists the firmware eQ-3 publishes that is newer than what your devices
+  run; one click stores a file on the CCU, without a download to your computer.
+  Loom contacts eQ-3 only when you use this. eQ-3 learns the CCU's firmware
+  version and the device type you fetch, not a serial number. REST:
+  `/api/v1/device-firmware/{central}/downloads` (API 21.21.0).
 
 ### Changed
 
