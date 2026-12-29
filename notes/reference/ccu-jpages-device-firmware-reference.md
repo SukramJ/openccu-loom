@@ -43,5 +43,6 @@ list shows the last one as the minimum CCU version.
 
 ## Other ways to the files
 
-Following up: the CCU's WebUI can also download a file from eQ-3 and store it.
-Loom does not do that yet.
+The WebUI's start page builds download links to eQ-3's firmware server
+(`../OpenCCU-Base/www/webui/webui.js:26527`). Loom does not fetch files from
+there yet.

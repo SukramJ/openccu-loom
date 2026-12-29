@@ -19,6 +19,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **go-openccu-data v0.6.3 → v0.6.4** (openccu-data 2026.12.9): the feature
+  catalogue knows `device.firmware_files`, and pushed system variables name
+  OpenCCU 3.89.16.20261223 as the version they need.
 - **go-fabric v0.49.0 → v0.51.0.** What it adds is for Matter controllers; the
   schema snapshot and the store schema are unchanged.
 - **go-fabric-ui v0.34.0 → v0.35.0** (Go module and npm package).
