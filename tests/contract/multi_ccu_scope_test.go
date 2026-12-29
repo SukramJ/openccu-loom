@@ -221,11 +221,10 @@ func TestCoordinatorMethodsCarryCentralName(t *testing.T) {
 		// owned by Unit). DataPointKey carries InterfaceID which
 		// is already unique per central — no separate central key needed.
 		// All cache callers hold an already-scoped coordinator reference.
-		"CacheCoordinator.Set":                    "reason: CacheCoordinator is per-Unit; DataPointKey is the discriminator — no additional central param needed",
-		"CacheCoordinator.Get":                    "reason: CacheCoordinator is per-Unit; DataPointKey is the discriminator",
-		"CacheCoordinator.Delete":                 "reason: CacheCoordinator is per-Unit; DataPointKey is the discriminator",
-		"CacheCoordinator.SetSizeProviders":       "reason: wiring method only — installs size providers at central-construction time, not a data-path I/O operation",
-		"CacheCoordinator.SetParamsetInvalidator": "reason: wiring method only — installs a paramset-invalidator hook at construction time, not a data-path I/O operation",
+		"CacheCoordinator.Set":              "reason: CacheCoordinator is per-Unit; DataPointKey is the discriminator — no additional central param needed",
+		"CacheCoordinator.Get":              "reason: CacheCoordinator is per-Unit; DataPointKey is the discriminator",
+		"CacheCoordinator.Delete":           "reason: CacheCoordinator is per-Unit; DataPointKey is the discriminator",
+		"CacheCoordinator.SetSizeProviders": "reason: wiring method only — installs size providers at central-construction time, not a data-path I/O operation",
 		// ClientCoordinator is per-Unit — one instance per central.
 		// The map is keyed by interface_id which is unique within a central.
 		"ClientCoordinator.Get":               "reason: ClientCoordinator is per-Unit; interface_id is the discriminator within one central",
@@ -240,30 +239,20 @@ func TestCoordinatorMethodsCarryCentralName(t *testing.T) {
 		"EventCoordinator.SetOnConfigSettled": "reason: wiring/hook method, not a data-path I/O operation; SetOnConfigSettled configures behaviour at startup",
 		// LinkCoordinator has no centralName field; it delegates through
 		// ClientResolver which is already scoped to one central's clients.
-		"LinkCoordinator.SetRecorder":                  "reason: wiring method only — installs an observability recorder, not a data operation",
-		"LinkCoordinator.SetResolver":                  "reason: wiring method only — installs the client resolver, not a data operation",
-		"LinkCoordinator.AddLink":                      "reason: LinkCoordinator is per-Unit; resolver is pre-scoped to one central's clients",
-		"LinkCoordinator.RemoveLink":                   "reason: LinkCoordinator is per-Unit; resolver is pre-scoped",
-		"LinkCoordinator.GetLinks":                     "reason: LinkCoordinator is per-Unit; resolver is pre-scoped",
-		"LinkCoordinator.GetLinkableChannels":          "reason: LinkCoordinator is per-Unit; resolver is pre-scoped",
-		"LinkCoordinator.GetLinksForLocale":            "reason: LinkCoordinator is per-Unit; resolver is pre-scoped; locale/role-filtered variant",
-		"LinkCoordinator.GetLinkableChannelsForLocale": "reason: LinkCoordinator is per-Unit; resolver is pre-scoped; locale/role-filtered variant",
-		"LinkCoordinator.SetLinkInfo":                  "reason: LinkCoordinator is per-Unit; resolver is pre-scoped",
-		"LinkCoordinator.GetLinkInfo":                  "reason: LinkCoordinator is per-Unit; resolver is pre-scoped",
+		"LinkCoordinator.SetRecorder":         "reason: wiring method only — installs an observability recorder, not a data operation",
+		"LinkCoordinator.SetResolver":         "reason: wiring method only — installs the client resolver, not a data operation",
+		"LinkCoordinator.AddLink":             "reason: LinkCoordinator is per-Unit; resolver is pre-scoped to one central's clients",
+		"LinkCoordinator.RemoveLink":          "reason: LinkCoordinator is per-Unit; resolver is pre-scoped",
+		"LinkCoordinator.GetLinks":            "reason: LinkCoordinator is per-Unit; resolver is pre-scoped",
+		"LinkCoordinator.GetLinkableChannels": "reason: LinkCoordinator is per-Unit; resolver is pre-scoped",
+		"LinkCoordinator.SetLinkInfo":         "reason: LinkCoordinator is per-Unit; resolver is pre-scoped",
+		"LinkCoordinator.GetLinkInfo":         "reason: LinkCoordinator is per-Unit; resolver is pre-scoped",
 		// ConfigurationCoordinator reads registries scoped to one central
 		// — no runtime central param needed.
 		"ConfigurationCoordinator.GetParameterData":           "reason: ConfigurationCoordinator wraps per-central registries; scope is established at construction",
 		"ConfigurationCoordinator.GetChannelParamset":         "reason: per-central registries",
 		"ConfigurationCoordinator.HasParameter":               "reason: per-central registries",
-		"ConfigurationCoordinator.SetParameter":               "reason: per-central registries",
-		"ConfigurationCoordinator.SetLinkParameter":           "reason: per-central registries",
-		"ConfigurationCoordinator.GetLinkParameter":           "reason: per-central registries",
-		"ConfigurationCoordinator.GetLinkParamset":            "reason: per-central registries",
 		"ConfigurationCoordinator.PatchParameter":             "reason: per-central registries",
-		"ConfigurationCoordinator.GetLinkParamsets":           "reason: per-central registries",
-		"ConfigurationCoordinator.GetParamset":                "reason: per-central registries; takes injected LiveParamsetReader scoped at wire-up",
-		"ConfigurationCoordinator.GetLinkParamsetDescription": "reason: per-central registries; takes injected LinkParamsetDescriptionFetcher scoped at wire-up",
-		"ConfigurationCoordinator.GetLinkParameterData":       "reason: per-central registries",
 		"ConfigurationCoordinator.ConfigurableChannels":       "reason: per-central registries",
 		"ConfigurationCoordinator.GetAllParamsetDescriptions": "reason: per-central registries — paramset registry is pre-scoped to one central at construction",
 		"ConfigurationCoordinator.GetConfigurableDevices":     "reason: per-central registries — description + paramset registries are pre-scoped at construction",

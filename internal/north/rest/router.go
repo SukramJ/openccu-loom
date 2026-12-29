@@ -918,8 +918,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// image itself rather than hand the URL to the browser.
 			// Nil proxy → 404 (SPA falls back to a generic glyph).
 			pr.With(dc).Get("/devices/{addr}/icon", handlers.GetDeviceIcon(d.DeviceIcons))
-			// UI telemetry — fire-and-forget endpoint the SPA uses to
-			// log toggle / view-selector events (ADR 0016). It sits in
+			// UI telemetry — fire-and-forget endpoint for toggle /
+			// view-selector events (ADR 0016); the SPA does not call
+			// it. It sits in
 			// this authenticated group: the payload is
 			// per-installation rather than per-user, but a caller still
 			// has to be authenticated.

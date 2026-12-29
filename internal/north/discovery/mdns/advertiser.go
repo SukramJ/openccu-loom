@@ -67,8 +67,7 @@ func (s Service) Validate() error {
 }
 
 // resolvedInstanceName returns the configured InstanceName or the
-// OS hostname when empty. Used by both [Noop] and [Multicast] so
-// the published instance label is deterministic.
+// OS hostname when empty.
 func (s Service) resolvedInstanceName() string {
 	if s.InstanceName != "" {
 		return s.InstanceName
@@ -101,8 +100,7 @@ var ErrAlreadyStarted = errors.New("mdns: advertiser already started")
 var ErrNotStarted = errors.New("mdns: advertiser not started")
 
 // Noop is an Advertiser that records the input service in memory
-// without touching the network. Used by tests and by daemon paths
-// that want to keep the wire silent (CI, headless smoke runs).
+// without touching the network. Only tests construct it.
 type Noop struct {
 	mu      sync.Mutex
 	svc     Service

@@ -713,8 +713,8 @@ func (b *BaseDataPointFields) SetIsInMultipleChannels(v bool) {
 }
 
 // IsInMultipleChannels reports whether this DP's parameter exists on multiple
-// channels of the same device. Used by the name-resolution pipeline (chN
-// postfix) and by north-bound adapters that need to disambiguate per channel.
+// channels of the same device. The name resolution asks the channel instead
+// (IsParameterInMultipleChannels).
 func (b *BaseDataPointFields) IsInMultipleChannels() bool {
 	return b.isInMultipleChannels
 }

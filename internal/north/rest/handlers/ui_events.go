@@ -11,9 +11,9 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
 
-// UIEventRequest is the body of the SPA's `POST /api/v1/ui/event`
-// telemetry endpoint. The shape is intentionally generic — `event`
-// names the action, `properties` carry whatever fields the SPA wants
+// UIEventRequest is the body of the `POST /api/v1/ui/event`
+// telemetry endpoint, which the SPA does not call. The shape is intentionally generic — `event`
+// names the action, `properties` carry whatever fields the caller wants
 // to attach. The daemon writes a structured slog line; downstream
 // log aggregation does the counting and slicing (no Prometheus
 // counter, no in-process metric channel).
@@ -22,7 +22,7 @@ type UIEventRequest struct {
 	Properties map[string]any `json:"properties,omitempty"`
 }
 
-// PostUIEvent logs a SPA-side UI telemetry event under the
+// PostUIEvent logs a UI telemetry event under the
 // `ui.event` slog channel. Returns 204 No Content on success and
 // 400 on malformed JSON. The handler never returns the event back
 // to the client and never persists it — observability lives in

@@ -31,8 +31,7 @@ func NewFloat(cfg Spec) *Float {
 
 // DescriptorRange returns the (min, max) bounds from the parameter
 // descriptor. ok is true only when both MIN and MAX are present in the
-// descriptor. Used by callers that need the CCU-advertised setpoint
-// range (e.g. the climate MinTemp / MaxTemp read chain).
+// descriptor.
 func (f *Float) DescriptorRange() (lo, hi float64, ok bool) {
 	loV, loOK := parseFloat(f.Descriptor.Min)
 	hiV, hiOK := parseFloat(f.Descriptor.Max)

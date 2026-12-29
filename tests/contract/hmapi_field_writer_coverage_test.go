@@ -25,7 +25,7 @@ import (
 var hmapiFieldsNeverWritten = map[string]string{
 	"ConfigSnapshot.Extras": "a declared extension point, not a forgotten field. ConfigSnapshot's own doc says the shape may grow without breaking clients, and this is the slot reserved for that; the sole producer (ConfigAdapter.SanitizedConfig) fills Locale, CallbackPorts, Features, Policies and Centrals and has never had anything to put here",
 
-	"InterfaceState.Note": "no producer writes it: InterfacesAdapter.Interfaces is the only site that builds one and it sets seven other fields. Kept rather than dropped because handlers.anonymiseDiagnostics redacts it — removing the field would also delete a privacy scrub whose absence nobody would notice until something started filling it, and removing a published field is a major bump for a value no client has ever received",
+	"InterfaceState.Note": "no producer writes it: InterfacesAdapter.Interfaces is the only site that builds one and it does not set this field. Kept rather than dropped because handlers.anonymiseDiagnostics redacts it — removing the field would also delete a privacy scrub whose absence nobody would notice until something started filling it, and removing a published field is a major bump for a value no client has ever received",
 }
 
 // TestEveryPublishedDTOFieldHasAWriter pins that a field pkg/hmapi

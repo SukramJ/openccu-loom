@@ -167,8 +167,8 @@ type Unit struct {
 	logger *slog.Logger
 
 	// systemInfoMu guards the SystemInformation cache. Populated by
-	// the hub-wiring adapter after Login + get_backend_info; read by
-	// north-bound `/info` and `system.info` WS handlers.
+	// the hub-wiring adapter after Login + get_backend_info; read
+	// through SystemInformation.
 	systemInfoMu sync.RWMutex
 	systemInfo   SystemInfo
 	// keySerial is the pinned key anchor; guarded by systemInfoMu.

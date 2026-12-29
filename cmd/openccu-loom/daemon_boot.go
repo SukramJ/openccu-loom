@@ -93,8 +93,8 @@ func effectiveDataDir(cfg *config.Config) string {
 }
 
 // openLoomDB opens the shared <DataDir>/openccu-loom.db handle the audit and
-// config stores, the session recorder, the incident recorder and the Matter
-// bridge use. They receive the already-open handle as a parameter instead of
+// config stores, the Matter bridge, the alarm service and others share. They
+// receive the already-open handle as a parameter instead of
 // each opening and migrating the same file. The values, master-values,
 // descriptor and un-ignore stores open handles of their own on that file.
 // Returns nil (logged as a warning) when the DB cannot be opened; callers

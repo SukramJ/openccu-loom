@@ -996,8 +996,8 @@ func (h *HubCoordinator) InitHub() {
 	_ = h.refresh.connectivity.run(ctx, h.recorder, "init_connectivity")
 }
 
-// RefreshMetrics invokes the metrics-refresh hook (if any). Used by the
-// background scheduler to keep CCU performance metrics up to date.
+// RefreshMetrics invokes the metrics-refresh hook. No production
+// wiring installs one and nothing schedules the call.
 // Concurrent callers are serialised per fetch type.
 func (h *HubCoordinator) RefreshMetrics(ctx context.Context) error {
 	return h.refresh.metrics.run(ctx, h.recorder, "refresh_metrics")

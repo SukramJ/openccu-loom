@@ -55,7 +55,7 @@ type JWKSCache struct {
 // verifier — callers use this when the OIDC provider's JWKS is not
 // reachable (e.g. tests against unsigned fixtures).
 //
-// loom:reachable:reason="used by Client.resolve to verify JWT signatures against the provider's keyset"
+// loom:reachable:reason="constructed by Client.resolve; Client.VerifyIDToken checks signatures against its keys"
 func NewJWKSCache(url string, client *http.Client) *JWKSCache {
 	if client == nil {
 		client = defaultHTTPClient()
