@@ -56,8 +56,8 @@ type Sysvar struct {
 	Min *hmtypes.ParamValue
 	Max *hmtypes.ParamValue
 
-	// Vid is the CCU-internal numeric variable ID. Used by some Rega write paths
-	// that reference variables by ID rather than name.
+	// Vid is the CCU-internal numeric variable ID, part of the variable's
+	// routing key. Writes name the variable.
 	Vid int
 
 	// LogicKey is the key of a variable an openccu-lite box's Logic add-on

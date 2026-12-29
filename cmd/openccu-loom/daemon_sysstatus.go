@@ -17,7 +17,8 @@ import (
 
 // wireSystemStatusSubscribers stands up the north-bound forwarders for
 // SystemStatusChangedEvent and the related lifecycle / trigger /
-// optimistic-rollback event streams. All WS subscribers are started
+// optimistic-rollback event streams. The WS subscribers, except those
+// of the alarm and security services when these are absent, are started
 // unconditionally so their ring buffers accumulate events regardless of
 // whether a particular north-bound plane is active; the MQTT publisher is
 // started only when MQTT wiring is present.

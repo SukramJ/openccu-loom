@@ -179,11 +179,10 @@ func ContextWithoutIdentity(ctx context.Context) context.Context {
 }
 
 // ContextWithIdentity returns a copy of ctx with id attached under the
-// well-known identity key. Used by tests and WS upgrade handlers that
-// need to inject an already-resolved Identity without going through the
-// full HTTP middleware stack.
+// well-known identity key. The ingress and occulited resolvers attach
+// the caller with it, and the WebSocket client does so for each command.
 //
-// loom:reachable:reason="used by WS upgrade handler and integration tests to inject pre-resolved identity"
+// loom:reachable:reason="called by the ingress and occulited resolvers and by the WebSocket client's command dispatch"
 func ContextWithIdentity(ctx context.Context, id Identity) context.Context {
 	return context.WithValue(ctx, keyIdentity, id)
 }

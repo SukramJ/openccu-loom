@@ -22,7 +22,8 @@ import (
 
 // This file holds the hub- and device-derived read tools that project the
 // CCU domain aggregates (programs, sysvars, messages, inbox, system info)
-// and the device topology (rooms, functions, channels). They follow the
+// and the device topology (rooms, functions, channels), and the device-wide
+// schedule summary. They follow the
 // same naming taxonomy as the core surface — see registerReadTools — and
 // reuse the already-wired HubResolver + CentralLister + DeviceLister
 // seams, so no new dependency is introduced. Every central-spanning tool

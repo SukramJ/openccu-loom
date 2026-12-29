@@ -2008,9 +2008,8 @@ func (d *DataPoint[T]) LastNonDefaultValue() (T, bool) {
 	return *d.lastNonDefaultValue, d.lastNonDefaultObserved
 }
 
-// SetLastNonDefaultValue explicitly installs a last-non-default value. Used
-// by test fixtures and the initial cache-restore path to pre-populate the
-// slot without going through [OnEvent].
+// SetLastNonDefaultValue explicitly installs a last-non-default value
+// without going through [OnEvent]. Only tests call it.
 func (d *DataPoint[T]) SetLastNonDefaultValue(v T) {
 	d.mu.Lock()
 	d.lastNonDefaultValue = &v

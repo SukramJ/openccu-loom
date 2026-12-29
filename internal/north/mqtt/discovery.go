@@ -949,9 +949,8 @@ func lowercasedOptions(valueList []string) []string {
 }
 
 // discoveryNodeID is retained as a thin alias to the canonical
-// [naming.PathData.DiscoveryNodeID] form. Used by the few discovery
-// helpers (week-profile, update-entity) that don't yet build their
-// PathData up front.
+// [naming.PathData.DiscoveryNodeID] form, for discovery
+// builders that have no PathData of their own at hand.
 func discoveryNodeID(centralName, deviceAddress string) string {
 	pd := naming.NewDevicePathData("", deviceAddress)
 	return pd.DiscoveryNodeID(centralName)

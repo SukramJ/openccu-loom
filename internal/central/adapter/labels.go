@@ -36,8 +36,8 @@ func (a *ParameterLabelAdapter) ParameterLabel(parameter string) string {
 // ChannelTypedParameterLabel mirrors
 // `get_parameter_translation(parameter, channel_type, locale)`: the
 // channel-type-specific lookup is consulted first, then the bare
-// parameter, then the SHORT_/LONG_ LINK fallback. Used by the MQTT
-// EventBridge to render HA Discovery `name` fields.
+// parameter, then the SHORT_/LONG_ LINK fallback. The device
+// handlers and the Matter exposure list read it.
 func (a *ParameterLabelAdapter) ChannelTypedParameterLabel(channelType, parameter string) string {
 	if a == nil || a.translations == nil {
 		return ""

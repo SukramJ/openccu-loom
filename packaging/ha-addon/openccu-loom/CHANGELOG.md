@@ -1,5 +1,20 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.127.0
+
+- **Manage device firmware files on the Firmware page.** See which files the
+  CCU stores, read their changelog, upload a `.tgz` file from eQ-3 and delete
+  files. Not offered on openccu-lite, which manages these files itself.
+- **Fetch device firmware from eQ-3.** **Search at eQ-3** lists what is newer
+  than the firmware of your devices; one click stores a file on the CCU. Loom
+  contacts eQ-3 only when you use this.
+- **The device editor in Home Assistant says why it cannot open a device**
+  instead of `[object Object]`.
+- **A new openccu-lite system no longer takes the host name as its serial.**
+  Existing systems are not affected.
+
+The full list is in the changelog of the project.
+
 ## 0.126.0
 
 - **Matter: the bridge opens for pairing only when you ask it to.** Use

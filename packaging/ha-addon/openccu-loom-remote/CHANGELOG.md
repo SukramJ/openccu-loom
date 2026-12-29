@@ -4,6 +4,11 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.127.0
+
+- **Version follows OpenCCU-Loom 0.127.0**: device firmware files can be
+  managed on the Firmware page and fetched from eQ-3.
+
 # 0.126.0
 
 - **Version follows OpenCCU-Loom 0.126.0**: the Matter bridge opens for pairing
