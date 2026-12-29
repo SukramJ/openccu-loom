@@ -44,6 +44,25 @@ jobs:
       - name: benchmarks
         run: make bench
 
+  test-macos:
+    # macOS is the development platform, not a shipped target, and the hosted
+    # runners are often not available, so this leg gates no PR. It exists to
+    # catch what only a second OS can catch: path separators, file
+    # permissions, timezone and os.Rename semantics. It runs without -race —
+    # a data race is a property of the code, not of the operating system.
+    # The compile checks for macOS and Windows are in ci.yml's lint job.
+    name: test (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - name: go test
+        shell: bash
+        run: go test -count=1 -timeout="${GO_TEST_TIMEOUT}" ./...
+
   test-windows:
     # Windows is not a shipped target (.goreleaser.yaml builds linux only),
     # so the Windows test leg gates no PR — it runs here as a nightly

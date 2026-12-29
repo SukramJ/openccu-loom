@@ -70,6 +70,27 @@ jobs:
           go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${{ env.GOLANGCI_LINT_VERSION }}
           golangci-lint config verify
           golangci-lint run --timeout=5m ./...
+      # Whole-module compile checks. The macOS and Windows test legs run in
+      # nightly.yml and gate nothing, so this is what keeps a pull request
+      # from breaking the build there.
+      - name: go vet
+        run: go vet ./...
+      - name: go vet (macOS, Windows)
+        run: |
+          GOOS=darwin GOARCH=arm64 go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
+      # Build-tag-gated test packages are invisible to a tag-less
+      # `go vet ./...`, and the integration workflow is skipped on
+      # unlabeled PRs — without these explicit compile checks a PR
+      # can merge an integration-tag build break that only surfaces
+      # as a post-merge failure on main. The integration_live suite
+      # is never executed in CI at all (it needs a real CCU), so a
+      # compile-only `go test -run '^$'` is its sole standing guard.
+      - name: go vet (integration tag)
+        run: go vet -tags=integration ./tests/integration/
+      - name: compile check (integration_live tag)
+        shell: bash
+        run: go test -tags=integration_live -run '^$' -count=1 ./tests/integration/
       # Fail if go.mod/go.sum drift from `go mod tidy` or checksums mismatch.
       - name: go mod tidy + verify
         run: make tidy-check
@@ -295,50 +316,6 @@ jobs:
           name: coverage
           path: coverage.out
           if-no-files-found: error
-
-  # macOS is the development platform, not a shipped target, so this leg
-  # exists to catch what only a second OS can catch: path separators, file
-  # permissions, timezone and os.Rename semantics. It runs without -race —
-  # a data race is a property of the code, not of the operating system, so
-  # detecting it once on the shipped platform is enough, and paying the 5.5x
-  # race tax twice bought nothing. Same reasoning as the Windows leg below,
-  # one step further: Windows is not a shipped target *and* its runner is the
-  # slowest, flakiest leg, so its test run lives in nightly.yml as a
-  # non-gating canary instead of here.
-  #
-  # This job also owns the three whole-module compile checks. Each one builds
-  # the entire package graph, so running them on every shard would multiply
-  # the most expensive part of the job by four; hanging them on the leg that
-  # no longer pays the race tax keeps them free. `go vet ./...` in particular
-  # overlaps with the govet linter the `lint` job already runs on Linux —
-  # here it additionally covers the darwin build constraints, which a
-  # Linux-only vet never compiles.
-  test-macos:
-    name: test (macos-latest)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-      - name: go vet
-        run: go vet ./...
-      # Build-tag-gated test packages are invisible to a tag-less
-      # `go vet ./...`, and the integration workflow is skipped on
-      # unlabeled PRs — without these explicit compile checks a PR
-      # can merge an integration-tag build break that only surfaces
-      # as a post-merge failure on main. The integration_live suite
-      # is never executed in CI at all (it needs a real CCU), so a
-      # compile-only `go test -run '^$'` is its sole standing guard.
-      - name: go vet (integration tag)
-        run: go vet -tags=integration ./tests/integration/
-      - name: compile check (integration_live tag)
-        shell: bash
-        run: go test -tags=integration_live -run '^$' -count=1 ./tests/integration/
-      - name: go test
-        shell: bash
-        run: go test -count=1 -timeout="${GO_TEST_TIMEOUT}" ./...
 
   bench:
     name: bench (smoke)
