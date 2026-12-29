@@ -6,6 +6,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **go-fabric v0.49.0 → v0.51.0.** What it adds is for Matter controllers; the
+  schema snapshot and the store schema are unchanged.
+- **go-fabric-ui v0.34.0 → v0.35.0** (Go module and npm package).
+
 ### Fixed
 
 - **The device editor in Home Assistant says why it cannot open a device.** When
