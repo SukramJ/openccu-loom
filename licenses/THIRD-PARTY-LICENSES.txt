@@ -6306,8 +6306,8 @@ with the rest of the code.
 "Homematic" and "HomematicIP" are trademarks of eQ-3 AG. This project is not
 affiliated with or endorsed by eQ-3 AG.
 
-######## thingfabric.dev/go-fabric v0.49.0
-Source:  https://pkg.go.dev/thingfabric.dev/go-fabric@v0.49.0
+######## thingfabric.dev/go-fabric v0.51.0
+Source:  https://pkg.go.dev/thingfabric.dev/go-fabric@v0.51.0
 Licence: Apache-2.0 AND BSD-3-Clause AND MIT
 
 -------- LICENSE
@@ -7001,16 +7001,10 @@ Derived from it, at commit `9df552b`:
   derivation its dashboard shares, `packages/ws-client/src/topology`) and
   `controller/camera` (its stream management,
   `packages/ws-controller/src/camera`). Both reach a build that imports them.
-- **Generated:** the cluster definitions below `cluster/custom` but for
-  `unittesting`, and the entries of `parity/custom.json` whose origin is
-  `extract`, from `packages/custom-clusters`: ids, names, types and
-  constraints, no descriptions. `parity/custom.json` is embedded in package
-  `parity`; a definition reaches a build that imports it.
 - **Ported tests:** in `controller/camera` the
   `*_parity_matterjsserver_test.go` files, `device_fabrictest_internal_test.go`
   and `manager_fixtures_internal_test.go`; in `controller/topology`
-  `build_internal_test.go` and `service_internal_test.go`; in
-  `cluster/custom` `custom_parity_matterjsserver_test.go`. Each names its
+  `build_internal_test.go` and `service_internal_test.go`. Each names its
   source.
 
 - Source: <https://github.com/matter-js/matterjs-server>
@@ -7608,8 +7602,8 @@ LICENSE.
 
 This NOTICE must be included on all copies of matter.js.
 
-######## thingfabric.dev/go-fabric-ui v0.34.0
-Source:  https://pkg.go.dev/thingfabric.dev/go-fabric-ui@v0.34.0
+######## thingfabric.dev/go-fabric-ui v0.35.0
+Source:  https://pkg.go.dev/thingfabric.dev/go-fabric-ui@v0.35.0
 Licence: Apache-2.0 AND ISC AND MIT
 
 -------- LICENSE
@@ -7845,7 +7839,7 @@ licence texts are under `licenses/npm/`.
 | `dijkstrajs` | 1.0.3 | MIT | [`licenses/npm/dijkstrajs.txt`](./licenses/npm/dijkstrajs.txt) |
 | `jsqr` | 1.4.0 | Apache-2.0 | [`licenses/npm/jsqr.txt`](./licenses/npm/jsqr.txt) |
 | `qrcode` | 1.5.4 | MIT | [`licenses/npm/qrcode.txt`](./licenses/npm/qrcode.txt) |
-| `svelte` | 5.61.1 | MIT | [`licenses/npm/svelte.txt`](./licenses/npm/svelte.txt) |
+| `svelte` | 5.63.0 | MIT | [`licenses/npm/svelte.txt`](./licenses/npm/svelte.txt) |
 | `tailwind-merge` | 3.7.3 | MIT | [`licenses/npm/tailwind-merge.txt`](./licenses/npm/tailwind-merge.txt) |
 | `tailwindcss` | 4.3.5 | MIT | [`licenses/npm/tailwindcss.txt`](./licenses/npm/tailwindcss.txt) |
 
@@ -8526,8 +8520,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-######## @thingfabric/fabric-ui 0.34.0
-Source:  https://registry.npmjs.org/@thingfabric/fabric-ui/-/fabric-ui-0.34.0.tgz
+######## @thingfabric/fabric-ui 0.35.0
+Source:  https://registry.npmjs.org/@thingfabric/fabric-ui/-/fabric-ui-0.35.0.tgz
 Licence: Apache-2.0 AND MIT
 
 -------- LICENSE
