@@ -57,6 +57,7 @@ var liteFeatureTable = map[hmenum.Feature]liteRequirement{
 	hmenum.FeatureDeviceConfigure:         {scope: occulited.ScopeRPCConfigure},
 	hmenum.FeatureDeviceAdmin:             {scope: occulited.ScopeRPCAdmin},
 	hmenum.FeatureDeviceFirmwareUpdate:    {scope: occulited.ScopeRPCAdmin},
+	hmenum.FeatureDeviceFirmwareFiles:     {never: true}, // the box manages them on its Updates page
 	hmenum.FeatureDeviceCommunicationTest: {never: true},
 	hmenum.FeatureDeviceRename:            {scope: occulited.ScopeMetaWrite},
 	hmenum.FeatureTaxonomyRead:            {scope: occulited.ScopeMetaRead},

@@ -588,6 +588,21 @@
   "interface_id",
   "previous"
  ],
+ "DeviceFirmwareChangelog": [
+  "text"
+ ],
+ "DeviceFirmwareFileChange": [
+  "file",
+  "refresh_failed"
+ ],
+ "DeviceFirmwareFileEntry": [
+  "id",
+  "name",
+  "version"
+ ],
+ "DeviceFirmwareFileList": [
+  "items"
+ ],
  "DeviceInstallModeRequest": [],
  "DeviceList": [
   "items",
@@ -1952,6 +1967,9 @@
   "items"
  ],
  "UploadBackupRequest": [
+  "file"
+ ],
+ "UploadDeviceFirmwareFileRequest": [
   "file"
  ],
  "UploadTLSCertificateRequest": [

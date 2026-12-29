@@ -418,6 +418,10 @@ type Deps struct {
 	// listing (one entry per central; `?central=` scopes to one). Nil
 	// serves the route as 503.
 	Groups handlers.GroupsReader
+	// DeviceFirmwareFiles backs `/api/v1/device-firmware/{central}`:
+	// the device firmware files a CCU stores. Nil leaves the routes
+	// answering 503.
+	DeviceFirmwareFiles handlers.DeviceFirmwareFiles
 	// GroupsWriter backs heating-group administration: create / edit
 	// / delete plus the suitable-members and types read helpers, through the
 	// target central's heating-group port (a CCU's jpages proxy, an
@@ -1228,6 +1232,12 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			pr.With(admin, middleware.CentralScope).Post("/system/ccu/{central}/poweroff", handlers.PostCCUPoweroff(d.CCUHostActions, d.AuditRecorder))
 			pr.With(admin, middleware.CentralScope).Post("/system/ccu/{central}/safe-mode", handlers.PostCCUSafeMode(d.CCUHostActions, d.AuditRecorder))
 			pr.With(admin, middleware.CentralScope).Post("/system/ccu/{central}/recovery-mode", handlers.PostCCURecoveryMode(d.CCUHostActions, d.AuditRecorder))
+			// The device firmware files a CCU stores. Admin-gated throughout,
+			// like the WebUI page they stand for.
+			pr.With(admin, middleware.CentralScope).Get("/device-firmware/{central}", handlers.ListDeviceFirmwareFiles(d.DeviceFirmwareFiles))
+			pr.With(admin, middleware.CentralScope).Post("/device-firmware/{central}", handlers.UploadDeviceFirmwareFile(d.DeviceFirmwareFiles))
+			pr.With(admin, middleware.CentralScope).Delete("/device-firmware/{central}/{id}", handlers.DeleteDeviceFirmwareFile(d.DeviceFirmwareFiles))
+			pr.With(admin, middleware.CentralScope).Get("/device-firmware/{central}/{id}/changelog", handlers.GetDeviceFirmwareChangelog(d.DeviceFirmwareFiles))
 			pr.With(admin).Post("/system/firmware/download", handlers.PostSystemFirmwareDownload(d.FirmwareDownload, d.AuditRecorder))
 			// Add-on self-update (ADR 0057). GET always answers 200 (a nil
 			// d.AddonUpdate reports supported:false) — mounted unconditionally

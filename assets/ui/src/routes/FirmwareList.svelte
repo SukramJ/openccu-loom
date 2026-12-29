@@ -6,6 +6,7 @@
   import { api, ApiError } from "$lib/api/client";
   import type { DeviceDetail, DeviceSummary, InterfaceInfo } from "$lib/api/types";
   import type { DataColumn } from "$lib/components/ui/data-table";
+  import FirmwareFiles from "$lib/components/FirmwareFiles.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Card from "$lib/components/ui/Card.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
@@ -173,13 +174,17 @@
               : String(err),
         );
       }
-      await deviceStore.refresh();
-      detailMap = {};
-      const updatable = deviceStore.items.filter((d) => d.updatable);
-      await Promise.allSettled(updatable.map((d) => loadDetail(d.address)));
+      await reloadDevices();
     } finally {
       reloading = false;
     }
+  }
+
+  async function reloadDevices() {
+    await deviceStore.refresh();
+    detailMap = {};
+    const updatable = deviceStore.items.filter((d) => d.updatable);
+    await Promise.allSettled(updatable.map((d) => loadDetail(d.address)));
   }
 
   async function loadDetail(addr: string) {
@@ -450,4 +455,8 @@
       {t("firmware.count", { count: filtered.length, total: allDevices.length })}
     </p>
   {/if}
+
+  <!-- The daemon re-reads the devices' firmware data after a change, so the
+       list above only has to be fetched again. -->
+  <FirmwareFiles onChanged={() => void reloadDevices()} />
 </PageShell>

@@ -34,6 +34,7 @@ const (
 	FeatureDeviceConfigure         Feature = "device.configure"
 	FeatureDeviceAdmin             Feature = "device.admin"
 	FeatureDeviceFirmwareUpdate    Feature = "device.firmware_update"
+	FeatureDeviceFirmwareFiles     Feature = "device.firmware_files"
 	FeatureDeviceCommunicationTest Feature = "device.communication_test"
 	FeatureDeviceRename            Feature = "device.rename"
 	FeatureTaxonomyRead            Feature = "taxonomy.read"
@@ -59,7 +60,7 @@ func AllFeatures() []Feature {
 		FeatureSystemReboot, FeatureSystemPowerOff, FeatureSystemRecoveryMode,
 		FeatureSystemSafeMode, FeatureSystemPosition, FeatureSystemAuthDelegation,
 		FeatureDeviceControl, FeatureDeviceConfigure, FeatureDeviceAdmin,
-		FeatureDeviceFirmwareUpdate, FeatureDeviceCommunicationTest, FeatureDeviceRename,
+		FeatureDeviceFirmwareUpdate, FeatureDeviceFirmwareFiles, FeatureDeviceCommunicationTest, FeatureDeviceRename,
 		FeatureTaxonomyRead, FeatureTaxonomyAssign, FeatureTaxonomyEdit, FeatureTaxonomyTree,
 		FeatureHeatingGroupsRead, FeatureHeatingGroupsWrite,
 		FeatureInstallMode, FeatureInstallModeLocal,

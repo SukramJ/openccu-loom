@@ -159,6 +159,8 @@ var restDomainsWithoutMCPTools = map[string]string{
 	"hub": "single-fetch aggregate for clients building hub singleton entities; every part of it is already projected individually",
 	"measurements": "the per-data-point switch of the measurement forwarder, set by an operator next to the data point; " +
 		"the route carries no fleet state an assistant reasons over, and what was forwarded lives in the external store",
+	"device-firmware": "the device firmware files a CCU stores: an upload needs a file from the administrator's disk, and storing " +
+		"one makes the CCU transfer it over the radio; which firmware a device runs and could get is on the device itself",
 	"install-mode": "pairing window control actuates the radio; deliberately kept off the assistant surface " +
 		"until the write posture for physical pairing is designed",
 	"users": "account administration; an assistant that can create or delete accounts can lock the operator " +

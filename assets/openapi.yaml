@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.19.0
+  version: 21.20.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -2267,6 +2267,175 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           description: The system cannot be rebooted by the daemon.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /device-firmware/{central}:
+    get:
+      operationId: listDeviceFirmwareFiles
+      summary: List the device firmware files a CCU stores (admin-only)
+      description: >
+        The files the CCU offers to its devices, as its WebUI lists them
+        under "Device firmware". Not the firmware of the CCU itself.
+      tags: [system]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      parameters:
+        - name: central
+          in: path
+          required: true
+          schema: { type: string }
+          description: >
+            Target central name (matches `SystemCCUEntry.name`).
+      responses:
+        "200":
+          description: The stored files
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceFirmwareFileList" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: >
+            The system does not offer this (`feature_unavailable`), e.g. an
+            openccu-lite box, which manages these files itself.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    post:
+      operationId: uploadDeviceFirmwareFile
+      summary: Store a device firmware file on a CCU (admin-only)
+      description: >
+        Takes the `.tgz` as eQ-3 publishes it. The daemon checks its
+        structure, hands it to the CCU and has the CCU's interfaces read the
+        stored files again. A file for a device type that already has one
+        replaces it. Storing a file updates no device by itself, but the CCU
+        may start to transfer the image to devices of that type. Audited. The
+        request body is streamed, not schema-validated.
+      tags: [system]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      parameters:
+        - name: central
+          in: path
+          required: true
+          schema: { type: string }
+          description: >
+            Target central name (matches `SystemCCUEntry.name`).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/UploadDeviceFirmwareFileRequest"
+      responses:
+        "201":
+          description: File stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceFirmwareFileChange" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413":
+          description: The file exceeds 64 MiB, packed or unpacked.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: >
+            The file was rejected; `errors[0].reason` says why:
+            `not_an_archive`, `no_info`, `no_firmware`,
+            `needs_newer_system` (with the version in `min`) or
+            `refused_by_system`. Also answered with `feature_unavailable`
+            when the system does not offer this.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /device-firmware/{central}/{id}:
+    delete:
+      operationId: deleteDeviceFirmwareFile
+      summary: Delete a device firmware file from a CCU (admin-only)
+      description: >
+        Removes the stored file and has the CCU's interfaces read the stored
+        files again. The firmware installed on devices is not touched.
+        Audited.
+      tags: [system]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      parameters:
+        - name: central
+          in: path
+          required: true
+          schema: { type: string }
+          description: >
+            Target central name (matches `SystemCCUEntry.name`).
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: The file's `id` from the list.
+      responses:
+        "200":
+          description: File deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceFirmwareFileChange" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: >
+            The system does not offer this (`feature_unavailable`), e.g. an
+            openccu-lite box, which manages these files itself.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /device-firmware/{central}/{id}/changelog:
+    get:
+      operationId: getDeviceFirmwareChangelog
+      summary: Read the changelog of a stored device firmware file (admin-only)
+      tags: [system]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      parameters:
+        - name: central
+          in: path
+          required: true
+          schema: { type: string }
+          description: >
+            Target central name (matches `SystemCCUEntry.name`).
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: The file's `id` from the list.
+      responses:
+        "200":
+          description: The changelog
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceFirmwareChangelog" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: >
+            The system does not offer this (`feature_unavailable`), e.g. an
+            openccu-lite box, which manages these files itself.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -17908,6 +18077,53 @@ components:
           type: string
           format: binary
           description: The `.sbk` archive.
+    UploadDeviceFirmwareFileRequest:
+      type: object
+      required: [file]
+      properties:
+        file:
+          type: string
+          format: binary
+          description: The `.tgz` as eQ-3 publishes it.
+    DeviceFirmwareFileEntry:
+      type: object
+      required: [id, name, version]
+      properties:
+        id:
+          type: string
+          description: The CCU's id of the file, the device type's number.
+        name:
+          type: string
+          description: Device type the firmware is for, e.g. `HmIP-SWDO-I`.
+        version: { type: string }
+        min_system_version:
+          type: string
+          description: Oldest CCU firmware the file works with.
+    DeviceFirmwareFileList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/DeviceFirmwareFileEntry" }
+    DeviceFirmwareFileChange:
+      type: object
+      required: [file, refresh_failed]
+      properties:
+        file: { $ref: "#/components/schemas/DeviceFirmwareFileEntry" }
+        refresh_failed:
+          type: array
+          items: { type: string }
+          description: >
+            Interfaces that did not read the stored files again. The change
+            itself is done; they take it up at their next start.
+    DeviceFirmwareChangelog:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: Plain text; empty when the file has no readable changelog.
     UploadTLSCertificateRequest:
       type: object
       required: [cert, key]

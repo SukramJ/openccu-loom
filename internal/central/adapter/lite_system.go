@@ -51,8 +51,9 @@ func (s *liteSystem) require(k hmenum.Feature, legacy error) error {
 func (s *liteSystem) services() central.SystemServices {
 	return central.SystemServices{
 		Power: s, Position: s, Firmware: s,
-		Groups:   liteHeatingGroups{liteSystem: s},
-		Accounts: liteAccountVerifier{client: s.client},
+		Groups:        liteHeatingGroups{liteSystem: s},
+		FirmwareFiles: liteFirmwareFiles{liteSystem: s},
+		Accounts:      liteAccountVerifier{client: s.client},
 	}
 }
 

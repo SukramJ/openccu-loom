@@ -208,6 +208,11 @@ const (
 	// the central, and the group name/id.
 	ActionGroupAdmin Action = "group_admin"
 
+	// ActionDeviceFirmwareFile records a device firmware file stored on or
+	// removed from a CCU. The Note carries the operation, the device type,
+	// the version and the CCU's id of the file.
+	ActionDeviceFirmwareFile Action = "device_firmware_file"
+
 	// ActionSysvarCreate, ActionSysvarUpdate and ActionSysvarDelete record a
 	// system variable made, described anew or removed on the CCU. The Entry's
 	// Parameter carries its name; the update's Note the fields that were sent.

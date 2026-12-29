@@ -164,6 +164,7 @@ scope-gated feature needs the scope named below (already expanded —
 | `device.configure` | `rpc:configure` | |
 | `device.admin`, `device.firmware_update` | `rpc:admin` | |
 | `device.communication_test` | — | always |
+| `device.firmware_files` | — | always: the box fetches and delivers device firmware itself, on its **Updates** page |
 | `device.rename` | `meta:write` | |
 | `taxonomy.read` | `meta:read` | |
 | `taxonomy.assign`, `taxonomy.edit`, `taxonomy.tree` | `meta:write` | |

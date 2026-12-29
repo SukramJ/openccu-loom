@@ -1,5 +1,5 @@
 {
- "api_version": "21.19.0",
+ "api_version": "21.20.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -12,6 +12,7 @@
   "DELETE /centrals/{name}": "deleteCentral",
   "DELETE /config/fields/{path}": "resetConfigField",
   "DELETE /config/sections/{section}": "deleteConfigSection",
+  "DELETE /device-firmware/{central}/{id}": "deleteDeviceFirmwareFile",
   "DELETE /devices/{addr}": "deleteDevice",
   "DELETE /devices/{addr}/central-links": "removeCentralLinks",
   "DELETE /devices/{addr}/links": "removeLink",
@@ -69,6 +70,8 @@
   "GET /config/effective": "getConfigEffective",
   "GET /config/schema": "getConfigSchema",
   "GET /config/sections/{section}": "getConfigSection",
+  "GET /device-firmware/{central}": "listDeviceFirmwareFiles",
+  "GET /device-firmware/{central}/{id}/changelog": "getDeviceFirmwareChangelog",
   "GET /devices": "listDevices",
   "GET /devices/{addr}": "getDevice",
   "GET /devices/{addr}/audit": "listDeviceAudit",
@@ -227,6 +230,7 @@
   "POST /centrals/discovered/{serial}/ignore": "ignoreDiscoveredCentral",
   "POST /centrals/pairing": "startCentralPairing",
   "POST /centrals/probe": "probeCentral",
+  "POST /device-firmware/{central}": "uploadDeviceFirmwareFile",
   "POST /devices/firmware/refresh": "refreshFirmwareData",
   "POST /devices/refresh": "refreshDevices",
   "POST /devices/values:batch": "valuesBatch",
@@ -1293,6 +1297,22 @@
    "device_address:string",
    "interface_id:string",
    "previous:$ref:DeviceFirmware"
+  ],
+  "DeviceFirmwareChangelog": [
+   "text:string"
+  ],
+  "DeviceFirmwareFileChange": [
+   "file:$ref:DeviceFirmwareFileEntry",
+   "refresh_failed:array\u003cstring\u003e"
+  ],
+  "DeviceFirmwareFileEntry": [
+   "id:string",
+   "min_system_version:string",
+   "name:string",
+   "version:string"
+  ],
+  "DeviceFirmwareFileList": [
+   "items:array\u003c$ref:DeviceFirmwareFileEntry\u003e"
   ],
   "DeviceInstallModeRequest": [
    "seconds:integer"
@@ -3353,6 +3373,9 @@
    "items:array\u003c$ref:Update\u003e"
   ],
   "UploadBackupRequest": [
+   "file:string"
+  ],
+  "UploadDeviceFirmwareFileRequest": [
    "file:string"
   ],
   "UploadTLSCertificateRequest": [
