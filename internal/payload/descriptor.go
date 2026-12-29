@@ -29,10 +29,9 @@ type GenericConfig struct {
 	// LabelOmitted is true when the embedded translation_custom
 	// table maps this parameter to an explicit empty string (e.g.
 	// `"state": ""` in translation_custom/parameters_*.json). That
-	// signals "primary parameter, render no entity name" — HA picks
-	// the device name alone for friendly_name and entity_id, the
-	// same effect HA-native integrations achieve via
-	// `_attr_translation_key` + an HA-translation `name: ""` entry.
+	// signals "primary parameter, no parameter part in the entity
+	// name": Label then holds the channel's part of the name, and is
+	// empty when the device name alone names the entity.
 	LabelOmitted bool     `json:"label_omitted,omitempty"`
 	SourceParams []string `json:"source,omitempty"`
 }

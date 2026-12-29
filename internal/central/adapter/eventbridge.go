@@ -2038,23 +2038,23 @@ func (b *EventBridge) buildPublishEventWhy( //nolint:gocognit,gocyclo,funlen // 
 			translation, translated = b.labels.ParameterLabelOk(channelType, key.Parameter)
 		}
 		// translation_custom signals "primary parameter" with an
-		// explicit empty string (e.g. `"state": ""`). HA discovery
-		// then renders `name: null` so the entity id collapses to
-		// the device name alone.
+		// explicit empty string (e.g. `"state": ""`). The entity is then
+		// named after its channel alone.
 		if translated && translation == "" {
 			labelOmitted = true
 		}
+		var nameData naming.NameData
 		if cached, ok := datapointNameDataOf(dp); ok && !cached.IsZero() {
 			// The cached quadruple was built without a translation, so the
 			// locale-aware label is applied here — through the name data's
 			// own composer, which re-applies the postfix the authority
 			// decided on. Deciding it again here is what made the MQTT
 			// discovery name diverge from the REST one.
-			label = cached.WithTranslatedParameter(translation).TranslatedName()
+			nameData = cached.WithTranslatedParameter(translation)
 		} else {
-			nameData := device.BuildDataPointName(ch, key.Parameter, translation)
-			label = nameData.TranslatedName()
+			nameData = device.BuildDataPointName(ch, key.Parameter, translation)
 		}
+		label, labelOmitted = naming.ComposedEntityName(nameData, labelOmitted, key.Parameter)
 	} else if ch != nil && b.labels != nil {
 		// Calculated DPs (DEW_POINT, ENTHALPY, OPERATING_VOLTAGE_LEVEL,
 		// …) don't show up in `ch.Parameter()` because they live on

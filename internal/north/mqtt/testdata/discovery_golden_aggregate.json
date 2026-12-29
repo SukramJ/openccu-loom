@@ -579,7 +579,7 @@
         "press_long_start",
         "press_short"
       ],
-      "name": "Taster Wohnzimmer oben links",
+      "name": "oben links",
       "origin": {
         "name": "openccu-loom",
         "support_url": "https://github.com/SukramJ/openccu-loom",
