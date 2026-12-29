@@ -923,8 +923,9 @@ func validateSection(section configstore.Section, raw json.RawMessage) error {
 		var v config.NorthMCP
 		return strictUnmarshal(raw, &v)
 	case configstore.SectionAddonUpdate:
-		var v config.AddonUpdateConfig
-		return strictUnmarshal(raw, &v)
+		return strictUnmarshal(raw, new(config.AddonUpdateConfig))
+	case configstore.SectionDeviceFirmware:
+		return strictUnmarshal(raw, new(config.DeviceFirmwareConfig))
 	case configstore.SectionMeasurements:
 		var v config.NorthMeasurements
 		return strictUnmarshal(raw, &v)

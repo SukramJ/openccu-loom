@@ -4,6 +4,7 @@
   "about.third_party": "Drittanbieter-Hinweise",
   "about.third_party_caption": "Vorarbeiten & Abhängigkeits-Lizenzen",
   "about.version": "Version",
+  "box_notice.device_firmware": "{central}: eQ-3 hat neuere Firmware für {count} Gerätetyp(en): {firmware}.",
   "box_notice.diagnosis": "{central}: Diagnose {code} ist offen.",
   "box_notice.health.degraded": "{component} ist eingeschränkt.",
   "box_notice.health.unhealthy": "{component} ist nicht funktionsfähig.",

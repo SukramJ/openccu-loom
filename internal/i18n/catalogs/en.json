@@ -4,6 +4,7 @@
   "about.third_party": "Third-party notices",
   "about.third_party_caption": "prior art & dependency licenses",
   "about.version": "Version",
+  "box_notice.device_firmware": "{central}: eQ-3 has newer firmware for {count} device type(s): {firmware}.",
   "box_notice.diagnosis": "{central}: diagnosis {code} is open.",
   "box_notice.health.degraded": "{component} is degraded.",
   "box_notice.health.unhealthy": "{component} is unhealthy.",

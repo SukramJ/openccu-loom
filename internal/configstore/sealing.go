@@ -40,6 +40,9 @@ func sectionTarget(sec Section) any {
 	case SectionAddonUpdate:
 		// Same reasoning as SectionMCP.
 		return new(config.AddonUpdateConfig)
+	case SectionDeviceFirmware:
+		// Same reasoning as SectionMCP.
+		return new(config.DeviceFirmwareConfig)
 	case SectionMeasurements:
 		// Same reasoning as SectionMCP: the write token is read from the
 		// environment, so the block holds no secret today.

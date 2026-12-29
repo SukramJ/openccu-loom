@@ -731,3 +731,25 @@ describe("Diagnostics — debug-log recording", () => {
     });
   });
 });
+
+describe("Diagnostics warnings: newer device firmware", () => {
+  it.each([
+    ["admin", true],
+    ["operator", false],
+  ])("offers an %s the way to the firmware files: %s", async (role, offered) => {
+    mockAuth.identity = { role };
+    mockGetWarnings.mockResolvedValue([
+      {
+        id: "device-firmware:ccu",
+        severity: "warning",
+        central: "ccu",
+        message_key: "warnings.device_firmware",
+        args: { central: "ccu", count: "1", firmware: "HmIP-SAM 1.4.6" },
+        silenced: false,
+      },
+    ]);
+    render(Diagnostics);
+    await screen.findByText("warnings.device_firmware");
+    expect(screen.queryByText("diagnostics.warnings.device_firmware_action") !== null).toBe(offered);
+  });
+});

@@ -45,7 +45,7 @@ The app is organised into views. The main ones, and the everyday tasks they cove
 | **Matter** | Enable exposure of devices to Apple Home / Google Home / Alexa and pair. |
 | **Diagnostics** | Check health and troubleshooting information. |
 | **Backups** | Manage configuration backups. |
-| **Firmware** | View device firmware status and start updates. Administrators also manage the device firmware files stored on a CCU: see which ones are there, read their changelog, fetch newer firmware for your devices from eQ-3 or upload the `.tgz` file yourself, and delete files. Loom contacts eQ-3 only when you search there; eQ-3 learns the CCU's firmware version and the device type you fetch, not a serial number. |
+| **Firmware** | View device firmware status and start updates. Administrators also manage the device firmware files stored on a CCU: see which ones are there, read their changelog, fetch newer firmware for your devices from eQ-3 or upload the `.tgz` file yourself, and delete files. Loom contacts eQ-3 only when you search there, or once a day per CCU after you switch on **Search at eQ-3 once a day**, which warns about newer firmware and downloads nothing. eQ-3 learns the CCU's firmware version and the device type you fetch, not a serial number. |
 | **New devices** | Newly paired devices waiting to be accepted or released — on every system, with or without a CCU inbox. |
 | **Messages** | Pending notices from your CCUs. |
 | **Programs / System variables** | Browse CCU programs and system variables. |

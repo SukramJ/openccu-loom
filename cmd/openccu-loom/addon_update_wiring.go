@@ -45,14 +45,19 @@ func wireAddonUpdate(ctx context.Context, logger *slog.Logger, cfg *config.Confi
 	})
 }
 
-// addonUpdateChannelResolver returns the per-check channel resolver. It
-// overlays the DB-tier addon_update section onto the YAML base on every
-// call — the same assembly the config API reports as effective — and
-// falls back to the boot config when there is no config store, or when
-// reading it fails, so a store hiccup degrades to the booted channel
-// rather than to "final only".
+// addonUpdateChannelResolver returns the per-check channel resolver, so a
+// store hiccup degrades to the booted channel rather than to "final only".
 func addonUpdateChannelResolver(cfg *config.Config, ov *auditOverlay, logger *slog.Logger) func(context.Context) bool {
-	boot := cfg != nil && cfg.AddonUpdate.IncludePrereleases
+	return liveConfigFlag(cfg, ov, logger, "addon_update.include_prereleases",
+		func(c *config.Config) bool { return c.AddonUpdate.IncludePrereleases })
+}
+
+// liveConfigFlag returns a resolver for one switch that applies without a
+// restart. It overlays the DB tier onto the YAML base on every call — the
+// same assembly the config API reports as effective — and falls back to the
+// boot config when there is no config store, or when reading it fails.
+func liveConfigFlag(cfg *config.Config, ov *auditOverlay, logger *slog.Logger, path string, read func(*config.Config) bool) func(context.Context) bool {
+	boot := cfg != nil && read(cfg)
 	if ov == nil || ov.configStore == nil || ov.yamlBase == nil {
 		return func(context.Context) bool { return boot }
 	}
@@ -61,13 +66,14 @@ func addonUpdateChannelResolver(cfg *config.Config, ov *auditOverlay, logger *sl
 		next := config.Clone(base)
 		if _, err := store.OverlayInto(ctx, next); err != nil {
 			if logger != nil {
-				logger.Warn("addon_update.channel.resolve_failed",
+				logger.Warn("config.live_flag.resolve_failed",
+					slog.String("path", path),
 					slog.String("error", err.Error()),
-					slog.Bool("include_prereleases", boot))
+					slog.Bool("fallback", boot))
 			}
 			return boot
 		}
-		return next.AddonUpdate.IncludePrereleases
+		return read(next)
 	}
 }
 

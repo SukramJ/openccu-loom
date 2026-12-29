@@ -389,8 +389,10 @@ paths:
       description: |
         One server-side aggregate over the daemon's diagnostic surfaces:
         unhealthy or degraded health components, error-grade incidents of
-        the last 24 hours (grouped per component), and per-central
-        service-message backlogs. `message_key` names the UI catalogue
+        the last 24 hours (grouped per component), per-central
+        service-message backlogs, and newer device firmware the daily
+        search at eQ-3 found (`device-firmware:<central>`, only while
+        `device_firmware.daily_check` is on). `message_key` names the UI catalogue
         entry that renders the row and `args` carries its interpolation
         values, so the daemon stays the naming authority. Each row says
         whether the CALLING user silenced it; silences of other users are

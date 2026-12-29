@@ -11,6 +11,7 @@
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
   import LoadingState from "$lib/components/ui/LoadingState.svelte";
   import Select from "$lib/components/ui/Select.svelte";
+  import Switch from "$lib/components/ui/Switch.svelte";
   import { apiErrorMessage } from "$lib/features";
   import { t } from "$lib/i18n";
   import { authStore } from "$lib/stores/auth.svelte";
@@ -52,6 +53,37 @@
     files = null;
     void load(central);
   });
+
+  // The daily search, device_firmware.daily_check: one switch for every CCU,
+  // read fresh by the daemon. Hidden until its value is known.
+  let dailyCheck = $state<boolean | null>(null);
+  let dailySaving = $state(false);
+
+  $effect(() => {
+    if (central) void loadDailyCheck();
+  });
+
+  async function loadDailyCheck() {
+    try {
+      const section = (await api.getEffectiveConfig()).config.device_firmware as { daily_check?: boolean } | undefined;
+      dailyCheck = section?.daily_check === true;
+    } catch {
+      dailyCheck = null;
+    }
+  }
+
+  async function setDailyCheck(next: boolean) {
+    dailyCheck = next;
+    dailySaving = true;
+    try {
+      await api.putConfigSection("device_firmware", { daily_check: next });
+    } catch (err) {
+      dailyCheck = !next;
+      toastStore.error(t("firmware.files.daily_check_failed"), apiErrorMessage(err));
+    } finally {
+      dailySaving = false;
+    }
+  }
 
   async function load(name: string) {
     error = "";
@@ -264,6 +296,23 @@
     <p id="firmware-files-upload-help" class="mt-3 text-xs text-slate-500 dark:text-slate-400">
       {t("firmware.files.upload_help")}
     </p>
+    {#if dailyCheck !== null}
+      <label class="mt-3 flex items-start gap-2 text-sm">
+        <Switch
+          id="firmware-files-daily-check"
+          checked={dailyCheck}
+          disabled={dailySaving}
+          onCheckedChange={(v) => void setDailyCheck(v)}
+          ariaDescribedby="firmware-files-daily-check-help"
+        />
+        <span>
+          <span class="block">{t("firmware.files.daily_check")}</span>
+          <span id="firmware-files-daily-check-help" class="block text-xs text-slate-500 dark:text-slate-400">
+            {t("firmware.files.daily_check_help")}
+          </span>
+        </span>
+      </label>
+    {/if}
   </section>
 
   <DialogFrame

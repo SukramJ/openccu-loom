@@ -114,6 +114,9 @@ var configLeavesAppliedWithoutRestart = map[string]string{
 	"addon_update.include_prereleases": "read at the start of every add-on release check through " +
 		"addonUpdateChannelResolver (cmd/openccu-loom/addon_update_wiring.go), which overlays the " +
 		"stored section onto the YAML base per call",
+	"device_firmware.daily_check": "read by every run of the central.device_firmware_check job and by " +
+		"every read of the warning list through deviceFirmwareCheckResolver " +
+		"(cmd/openccu-loom/device_firmware_check_wiring.go), which overlays the stored section per call",
 }
 
 // TestEveryConfigLeafIsEitherRestartRequiredOrDeclaredLive is the completeness

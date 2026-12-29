@@ -114,6 +114,12 @@ and API tokens, navigation profiles) are not part of this list.
 |---|---|---|---|---|---|
 | `data_dir` | `string` |  | basic | yes | Root for SQLite database, sessions, backups, logs. Must be writable; created on first start. |
 
+## `device_firmware` {#device-firmware}
+
+| Key | Type | Default | Class | Restart | Description |
+|---|---|---|---|---|---|
+| `device_firmware.daily_check` | `bool` |  | expert | no | Ask eQ-3 once a day, per CCU, for firmware newer than what the devices run, and warn about it. Off by default: eQ-3 learns the firmware version of the CCU. Nothing is downloaded. Takes effect without a restart. |
+
 ## `locale` {#locale}
 
 | Key | Type | Default | Class | Restart | Description |

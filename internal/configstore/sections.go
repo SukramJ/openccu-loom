@@ -65,6 +65,9 @@ const (
 	// add-on self-update checker (ADR 0057). include_prereleases is read
 	// on every check; enabled and check_interval are restart-required.
 	SectionAddonUpdate Section = "addon_update"
+	// SectionDeviceFirmware carries [config.DeviceFirmwareConfig] — the
+	// daily search for newer device firmware. Read fresh, no restart.
+	SectionDeviceFirmware Section = "device_firmware"
 )
 
 // AllSections lists every known section. Used by the schema
@@ -90,6 +93,7 @@ func AllSections() []Section {
 		SectionAlarm,
 		SectionSecurity,
 		SectionAddonUpdate,
+		SectionDeviceFirmware,
 	}
 }
 

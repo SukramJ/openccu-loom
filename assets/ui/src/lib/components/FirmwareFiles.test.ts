@@ -12,6 +12,8 @@ const remove = vi.hoisted(() => vi.fn());
 const offers = vi.hoisted(() => vi.fn());
 const download = vi.hoisted(() => vi.fn());
 const changelog = vi.hoisted(() => vi.fn());
+const config = vi.hoisted(() => vi.fn());
+const putSection = vi.hoisted(() => vi.fn());
 
 vi.mock("$lib/stores/auth.svelte", () => ({
   authStore: { get identity() { return { role: state.role }; } },
@@ -28,6 +30,8 @@ vi.mock("$lib/api/client", () => ({
     listDeviceFirmwareOffers: offers,
     downloadDeviceFirmwareFile: download,
     getDeviceFirmwareChangelog: changelog,
+    getEffectiveConfig: config,
+    putConfigSection: putSection,
   },
   ApiError: class ApiError extends Error {
     constructor(public readonly status: number, public readonly body: unknown, message: string) {
@@ -65,6 +69,8 @@ describe("FirmwareFiles", () => {
     changelog.mockReset();
     offers.mockReset();
     download.mockReset();
+    config.mockReset().mockResolvedValue({ config: {}, sources: {} });
+    putSection.mockReset().mockResolvedValue({});
     vi.mocked(confirmStore.ask).mockReset().mockResolvedValue(true);
     success = vi.spyOn(toastStore, "success");
     error = vi.spyOn(toastStore, "error");
@@ -136,6 +142,21 @@ describe("FirmwareFiles", () => {
     await fireEvent.click(getByText("Delete"));
     await waitFor(() => expect(remove).toHaveBeenCalledWith("ccu", "321"));
     expect(vi.mocked(confirmStore.ask).mock.calls[1][0]).toMatchObject({ destructive: true });
+  });
+
+  it("switches the daily search on, and back when that is not saved", async () => {
+    const { findByRole } = render(FirmwareFiles);
+    const toggle = await findByRole("switch");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+    expect(putSection).toHaveBeenCalledWith("device_firmware", { daily_check: true });
+
+    putSection.mockRejectedValue(new Error("offline"));
+    await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(toggle);
+    await waitFor(() => expect(error).toHaveBeenCalledOnce());
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
   });
 
   it("shows a file's changelog", async () => {

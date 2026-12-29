@@ -101,7 +101,7 @@ func newFirmwareFilesFixture(t *testing.T) (*FirmwareFilesDomain, *fakeFirmwareS
 	registerCentralWithClient(t, reg, client.NewValueWriter(), "ccu-01", store)
 	unit, _ := reg.Get("ccu-01")
 	buf := audit.NewBuffer(10)
-	return NewFirmwareFilesDomain(reg, buf), store, buf, unit
+	return NewFirmwareFilesDomain(reg, buf, nil), store, buf, unit
 }
 
 func TestFirmwareFileUploadIsTakenUpAndRecorded(t *testing.T) {

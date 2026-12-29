@@ -38,6 +38,7 @@ var expectedWiringSeams = []string{
 	"mqtt.retained_orphan_sweep",
 	"audit.program_execute",
 	"audit.session_recorder_persistence",
+	"jobs.device_firmware_check",
 	"jobs.firmware_per_central",
 	"jobs.scheduled_backup",
 	"mqtt.system_status",

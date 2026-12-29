@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
+  import { host } from "$lib/host/host";
   import { onMount } from "svelte";
   import { api, ApiError } from "$lib/api/client";
   import type {
@@ -744,6 +745,11 @@
               {#if offer}
                 <Button type="button" size="sm" onclick={() => (liteMove = offer)}>
                   {t("diagnostics.warnings.lite_move_action")}
+                </Button>
+              {/if}
+              {#if isAdmin && w.message_key === "warnings.device_firmware"}
+                <Button type="button" size="sm" onclick={() => host().navigate("#/firmware")}>
+                  {t("diagnostics.warnings.device_firmware_action")}
                 </Button>
               {/if}
               {#if w.silenced}

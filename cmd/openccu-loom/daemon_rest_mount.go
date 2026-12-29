@@ -139,6 +139,8 @@ type restMountDeps struct {
 	// warningsSvc backs GET /warnings (+ per-user silences) and the MCP
 	// list_warnings tool; the concrete type serves both narrow views.
 	warningsSvc *warnings.Aggregator
+	// deviceFirmwareCheck learns every stored and deleted firmware file.
+	deviceFirmwareCheck *adapter.FirmwareCheck
 	// onPairingChange is told when a pairing request arrives or is
 	// decided, beside the WebSocket broadcast: a pending request is a
 	// warning, and whoever mirrors the warning list follows it from here.
@@ -459,7 +461,7 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 		CCUPosition:         d.ccuMaintenanceDomain,
 		CCUHostActions:      d.ccuMaintenanceDomain,
 		FirmwareDownload:    d.ccuMaintenanceDomain,
-		DeviceFirmwareFiles: adapter.NewFirmwareFilesDomain(d.reg, d.auditRec),
+		DeviceFirmwareFiles: adapter.NewFirmwareFilesDomain(d.reg, d.auditRec, d.deviceFirmwareCheck),
 		AddonUpdate:         addonUpdateServiceFrom(d.addonUpdater),
 		Groups:              newGroupsAdapter(d.groupsDomain),
 		GroupsWriter:        newGroupsAdapter(d.groupsDomain),

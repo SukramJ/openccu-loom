@@ -5,9 +5,9 @@
 // GET /api/v1/warnings: one server-side aggregate over the daemon's
 // existing diagnostic surfaces — unhealthy health components, open
 // diagnoses (ADR 0098), per-central service-message backlogs and, when
-// wired, pending client-pairing requests and centrals that still have to
-// move to the openccu-lite system type — so the Status card renders one
-// list instead of re-deriving each.
+// wired, pending client-pairing requests, centrals that still have to
+// move to the openccu-lite system type and newer device firmware at eQ-3 —
+// so the Status card renders one list instead of re-deriving each.
 //
 // A warning can be silenced per user for a fixed period. A silence ends
 // early when its warning's condition clears, so a re-occurrence alerts
@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/health"
@@ -108,6 +109,19 @@ type LiteMoveSource interface {
 	PendingLiteMoves() []LiteMove
 }
 
+// NewFirmware is the device firmware eQ-3 publishes for the devices of one
+// central that the CCU does not store yet, each as "<type> <version>".
+type NewFirmware struct {
+	Central  string
+	Firmware []string
+}
+
+// FirmwareSource reports what the daily search at eQ-3 found; nothing while
+// the operator has it switched off.
+type FirmwareSource interface {
+	NewDeviceFirmware(ctx context.Context) []NewFirmware
+}
+
 // SilenceStore persists per-user silences. The production implementation
 // is sqlite.WarningSilenceStore.
 type SilenceStore interface {
@@ -127,6 +141,7 @@ type Aggregator struct {
 	hubs      HubSource
 	pairing   PairingSource
 	liteMoves LiteMoveSource
+	firmware  FirmwareSource
 	silences  SilenceStore
 }
 
@@ -148,6 +163,13 @@ func (a *Aggregator) WithPairing(p PairingSource) *Aggregator {
 // central. A wither for the same reason as [Aggregator.WithPairing].
 func (a *Aggregator) WithLiteMoves(s LiteMoveSource) *Aggregator {
 	a.liteMoves = s
+	return a
+}
+
+// WithFirmware adds the newer device firmware found at eQ-3, one warning per
+// central. A wither for the same reason as [Aggregator.WithPairing].
+func (a *Aggregator) WithFirmware(s FirmwareSource) *Aggregator {
+	a.firmware = s
 	return a
 }
 
@@ -208,6 +230,19 @@ func (a *Aggregator) Active(ctx context.Context) []Warning {
 				ID: "lite-move:" + m.Central, Severity: SeverityWarning, Central: m.Central,
 				MessageKey: "warnings.lite_move_pending." + string(m.Reason),
 				Args:       map[string]string{"central": m.Central},
+			})
+		}
+	}
+
+	if a.firmware != nil {
+		for _, n := range a.firmware.NewDeviceFirmware(ctx) {
+			out = append(out, Warning{
+				ID: "device-firmware:" + n.Central, Severity: SeverityWarning, Central: n.Central,
+				MessageKey: "warnings.device_firmware",
+				Args: map[string]string{
+					"central": n.Central, "count": strconv.Itoa(len(n.Firmware)),
+					"firmware": strings.Join(n.Firmware, ", "),
+				},
 			})
 		}
 	}
