@@ -9,6 +9,9 @@
 // surfaces not yet modelled in the spec).
 import type { components } from "./types.generated";
 
+export type DeviceFirmwareFileEntry = components["schemas"]["DeviceFirmwareFileEntry"];
+export type DeviceFirmwareFileChange = components["schemas"]["DeviceFirmwareFileChange"];
+
 // DeviceSummary re-exported from generated schema — openapi.yaml now
 // carries every field the Go DTO emits (central, model_label, model_icon,
 // update_available, has_sub_devices, master_pushes_config_pending,

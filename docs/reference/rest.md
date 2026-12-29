@@ -459,6 +459,10 @@ Daemon-level system operations (add-on self-update)
 | Method | Path | Summary | Access |
 |---|---|---|---|
 | POST | `/backups/upload` | Import an externally-supplied CCU backup | admin |
+| GET | `/device-firmware/{central}` | List the device firmware files a CCU stores (admin-only) | admin |
+| POST | `/device-firmware/{central}` | Store a device firmware file on a CCU (admin-only) | admin |
+| DELETE | `/device-firmware/{central}/{id}` | Delete a device firmware file from a CCU (admin-only) | admin |
+| GET | `/device-firmware/{central}/{id}/changelog` | Read the changelog of a stored device firmware file (admin-only) | admin |
 | GET | `/system/addon-update` | Self-update status of the daemon's own CCU add-on package. | viewer |
 | POST | `/system/addon-update/check` | Trigger an immediate update check against the release feed. | operator |
 | POST | `/system/addon-update/install` | Download, verify (SHA256 against the release checksums), stage | operator |

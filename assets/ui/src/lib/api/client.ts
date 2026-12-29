@@ -3,6 +3,8 @@
 
 import type { components } from "./types.generated";
 import type {
+  DeviceFirmwareFileChange,
+  DeviceFirmwareFileEntry,
   ScheduleDeviceSummary,
   Area,
   AreaRoomRef,
@@ -1054,6 +1056,33 @@ export const api = {
       `/backups/upload`,
       { method: "POST", body: form },
     );
+  },
+  // --- Device firmware files a CCU stores (admin) ---------------
+  async listDeviceFirmwareFiles(central: string) {
+    const r = await request<{ items: DeviceFirmwareFileEntry[] }>(
+      `/device-firmware/${encodeURIComponent(central)}`,
+    );
+    return r.items;
+  },
+  uploadDeviceFirmwareFile(central: string, file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    return request<DeviceFirmwareFileChange>(`/device-firmware/${encodeURIComponent(central)}`, {
+      method: "POST",
+      body: form,
+    });
+  },
+  deleteDeviceFirmwareFile(central: string, id: string) {
+    return request<DeviceFirmwareFileChange>(
+      `/device-firmware/${encodeURIComponent(central)}/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    );
+  },
+  async getDeviceFirmwareChangelog(central: string, id: string) {
+    const r = await request<{ text: string }>(
+      `/device-firmware/${encodeURIComponent(central)}/${encodeURIComponent(id)}/changelog`,
+    );
+    return r.text;
   },
   // --- Refresh devices (CCU re-pull) ---------------------------
   refreshDevices() {

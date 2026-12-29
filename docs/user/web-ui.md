@@ -45,7 +45,7 @@ The app is organised into views. The main ones, and the everyday tasks they cove
 | **Matter** | Enable exposure of devices to Apple Home / Google Home / Alexa and pair. |
 | **Diagnostics** | Check health and troubleshooting information. |
 | **Backups** | Manage configuration backups. |
-| **Firmware** | View device firmware status. |
+| **Firmware** | View device firmware status and start updates. Administrators also manage the device firmware files stored on a CCU: see which ones are there, read their changelog, upload the `.tgz` file eQ-3 publishes, and delete files. |
 | **New devices** | Newly paired devices waiting to be accepted or released — on every system, with or without a CCU inbox. |
 | **Messages** | Pending notices from your CCUs. |
 | **Programs / System variables** | Browse CCU programs and system variables. |

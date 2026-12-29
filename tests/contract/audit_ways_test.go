@@ -165,6 +165,8 @@ var auditedRESTWays = map[string]auditedWay{
 	"POST /setup/probe":                                                  {exempt: "asks a system what it is and stores nothing"},
 	"POST /system/addon-update/check":                                    {exempt: "reads the CCU again and changes nothing on it"},
 	"POST /system/addon-update/install":                                  {action: audit.ActionAddonUpdateInstall},
+	"POST /device-firmware/{central}":                                    {action: audit.ActionDeviceFirmwareFile},
+	"DELETE /device-firmware/{central}/{id}":                             {action: audit.ActionDeviceFirmwareFile},
 	"PUT /system/ccu/{central}/position":                                 {action: audit.ActionSystemCCUPosition},
 	"POST /system/ccu/{central}/poweroff":                                {action: audit.ActionSystemCCUPoweroff},
 	"POST /system/ccu/{central}/reboot":                                  {action: audit.ActionSystemCCUReboot},

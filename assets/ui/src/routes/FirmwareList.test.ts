@@ -31,6 +31,8 @@ vi.mock("$lib/api/client", () => ({
     refreshFirmwareData: (...args: unknown[]) => mockRefreshFirmwareData(...args),
     listInterfaces: (...args: unknown[]) => mockListInterfaces(...args),
   },
+  // The auth store registers its handler on import.
+  setUnauthorizedHandler: vi.fn(),
   ApiError: class ApiError extends Error {
     constructor(
       public readonly status: number,

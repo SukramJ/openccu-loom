@@ -6,6 +6,17 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Device firmware files can be managed from the Firmware page.** Administrators
+  see which device firmware files a CCU stores, read their changelog, upload the
+  `.tgz` file eQ-3 publishes, and delete files, as on the CCU's own "Device
+  firmware" page. A file the CCU would refuse is explained: not a firmware file,
+  damaged, or in need of a newer CCU firmware. REST:
+  `/api/v1/device-firmware/{central}` (API 21.20.0). Not offered on
+  openccu-lite, which manages these files itself; the new feature key
+  `device.firmware_files` says so per central.
+
 ### Changed
 
 - **go-fabric v0.49.0 → v0.51.0.** What it adds is for Matter controllers; the

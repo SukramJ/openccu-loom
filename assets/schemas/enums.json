@@ -1140,6 +1140,10 @@
           "wire_value": "device.control"
         },
         {
+          "go_name": "FeatureDeviceFirmwareFiles",
+          "wire_value": "device.firmware_files"
+        },
+        {
           "go_name": "FeatureDeviceFirmwareUpdate",
           "wire_value": "device.firmware_update"
         },

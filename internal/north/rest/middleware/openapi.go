@@ -61,7 +61,8 @@ const openAPIBodyLimit = 1 << 20 // 1 MiB
 // declares it — matching on the matched route, not on the raw URL, so a
 // path parameter cannot be used to slip past the limit.
 var streamingBodyRoutes = map[string]bool{
-	"POST /backups/upload": true,
+	"POST /backups/upload":            true,
+	"POST /device-firmware/{central}": true,
 }
 
 // OpenAPIValidatorConfig parametrises [NewOpenAPIValidator].

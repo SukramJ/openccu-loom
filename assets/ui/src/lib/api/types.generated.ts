@@ -1839,6 +1839,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/device-firmware/{central}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the device firmware files a CCU stores (admin-only)
+         * @description The files the CCU offers to its devices, as its WebUI lists them under "Device firmware". Not the firmware of the CCU itself.
+         */
+        get: operations["listDeviceFirmwareFiles"];
+        put?: never;
+        /**
+         * Store a device firmware file on a CCU (admin-only)
+         * @description Takes the `.tgz` as eQ-3 publishes it. The daemon checks its structure, hands it to the CCU and has the CCU's interfaces read the stored files again. A file for a device type that already has one replaces it. Storing a file updates no device by itself, but the CCU may start to transfer the image to devices of that type. Audited. The request body is streamed, not schema-validated.
+         */
+        post: operations["uploadDeviceFirmwareFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/device-firmware/{central}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a device firmware file from a CCU (admin-only)
+         * @description Removes the stored file and has the CCU's interfaces read the stored files again. The firmware installed on devices is not touched. Audited.
+         */
+        delete: operations["deleteDeviceFirmwareFile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/device-firmware/{central}/{id}/changelog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the changelog of a stored device firmware file (admin-only) */
+        get: operations["getDeviceFirmwareChangelog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/ccu/{central}/position": {
         parameters: {
             query?: never;
@@ -13958,6 +14019,34 @@ export interface components {
              */
             file: string;
         };
+        UploadDeviceFirmwareFileRequest: {
+            /**
+             * Format: binary
+             * @description The `.tgz` as eQ-3 publishes it.
+             */
+            file: string;
+        };
+        DeviceFirmwareFileEntry: {
+            /** @description The CCU's id of the file, the device type's number. */
+            id: string;
+            /** @description Device type the firmware is for, e.g. `HmIP-SWDO-I`. */
+            name: string;
+            version: string;
+            /** @description Oldest CCU firmware the file works with. */
+            min_system_version?: string;
+        };
+        DeviceFirmwareFileList: {
+            items: components["schemas"]["DeviceFirmwareFileEntry"][];
+        };
+        DeviceFirmwareFileChange: {
+            file: components["schemas"]["DeviceFirmwareFileEntry"];
+            /** @description Interfaces that did not read the stored files again. The change itself is done; they take it up at their next start. */
+            refresh_failed: string[];
+        };
+        DeviceFirmwareChangelog: {
+            /** @description Plain text; empty when the file has no readable changelog. */
+            text: string;
+        };
         UploadTLSCertificateRequest: {
             /** Format: binary */
             cert: string;
@@ -17921,6 +18010,164 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             /** @description The system cannot be rebooted by the daemon. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listDeviceFirmwareFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Target central name (matches `SystemCCUEntry.name`). */
+                central: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored files */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceFirmwareFileList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The system does not offer this (`feature_unavailable`), e.g. an openccu-lite box, which manages these files itself. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    uploadDeviceFirmwareFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Target central name (matches `SystemCCUEntry.name`). */
+                central: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["UploadDeviceFirmwareFileRequest"];
+            };
+        };
+        responses: {
+            /** @description File stored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceFirmwareFileChange"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description The file exceeds 64 MiB, packed or unpacked. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file was rejected; `errors[0].reason` says why: `not_an_archive`, `no_info`, `no_firmware`, `needs_newer_system` (with the version in `min`) or `refused_by_system`. Also answered with `feature_unavailable` when the system does not offer this. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteDeviceFirmwareFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Target central name (matches `SystemCCUEntry.name`). */
+                central: string;
+                /** @description The file's `id` from the list. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceFirmwareFileChange"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The system does not offer this (`feature_unavailable`), e.g. an openccu-lite box, which manages these files itself. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getDeviceFirmwareChangelog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Target central name (matches `SystemCCUEntry.name`). */
+                central: string;
+                /** @description The file's `id` from the list. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The changelog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceFirmwareChangelog"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The system does not offer this (`feature_unavailable`), e.g. an openccu-lite box, which manages these files itself. */
             422: {
                 headers: {
                     [name: string]: unknown;

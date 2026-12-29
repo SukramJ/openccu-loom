@@ -6,6 +6,7 @@ package central
 import (
 	"context"
 
+	"github.com/SukramJ/openccu-loom/internal/devicefirmware"
 	"github.com/SukramJ/openccu-loom/internal/model/group"
 )
 
@@ -47,6 +48,17 @@ type HeatingGroups interface {
 	Delete(ctx context.Context, id int) error
 }
 
+// DeviceFirmwareFiles administers the device firmware files the system
+// stores and hands to its devices. A change returns once the file is stored
+// or removed; [devicefirmware.Stored] says which interfaces did not take it
+// up.
+type DeviceFirmwareFiles interface {
+	List(ctx context.Context) ([]devicefirmware.File, error)
+	Changelog(ctx context.Context, id string) (string, error)
+	Upload(ctx context.Context, filename string, data []byte) (devicefirmware.Stored, error)
+	Delete(ctx context.Context, id string) (devicefirmware.Stored, error)
+}
+
 // AccountVerifier checks an account's credentials against the system's
 // own user database and reports the account's CCU user level (8 admin,
 // 2 user, 1 guest, 0 none) in the same step.
@@ -61,6 +73,9 @@ type SystemServices struct {
 	Position PositionWriter
 	Firmware SystemFirmwareDownloader
 	Groups   HeatingGroups
+	// FirmwareFiles manages the device firmware files; Firmware above is
+	// the system's own.
+	FirmwareFiles DeviceFirmwareFiles
 	// Accounts is nil for a system whose account check needs the daemon's
 	// live central configuration (a CCU); the auth domain runs that one.
 	Accounts AccountVerifier
