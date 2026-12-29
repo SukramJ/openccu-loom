@@ -1148,22 +1148,22 @@ func entityCategoryFor(parameter string) (string, bool) {
 	return "", false
 }
 
-// entityName returns the value to assign to the HA Discovery `name`
-// field. null is true, HA's signal for "use the device name alone for
-// friendly_name and entity_id", when the embedded translation_custom
-// catalogue flags the parameter as primary (see
-// [payload.GenericConfig]'s LabelOmitted). Otherwise returns the locale-aware
-// label via [naming.EntityDisplayName] — the single source of truth
-// shared with the REST data-point handler so both emit identical names.
+// entityName returns the value to assign to the HA Discovery `name` field.
+//
+// A parameter the embedded translation_custom catalogue flags as primary (see
+// [payload.GenericConfig]'s LabelOmitted) is named after its channel alone. null
+// is true when nothing is left of that name: `name: null` tells Home Assistant to
+// show the device's name alone, while an absent key makes it derive one — see
+// [hadiscovery.Component.NameNull].
+//
+// The label is composed south-bound by [naming.ComposedEntityName], which the
+// REST data-point handler uses too, so both planes emit identical names.
 func entityName(ev Event) (name string, null bool) {
-	name, omitted := naming.EntityDisplayName(ev.descLabel(), ev.descLabelOmitted(), ev.Parameter)
-	if omitted {
-		// An omitted label publishes `name: null`, which is how Home
-		// Assistant is told to show the device's name alone. It is not the
-		// same as an absent key, which makes Home Assistant derive one — see
-		// [hadiscovery.Component.NameNull].
-		return "", true
+	if ev.descLabelOmitted() {
+		name = ev.descLabel()
+		return name, name == ""
 	}
+	name, _ = naming.EntityDisplayName(ev.descLabel(), false, ev.Parameter)
 	return name, false
 }
 

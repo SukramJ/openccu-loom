@@ -143,7 +143,7 @@ func pressButtonGoldenCases() []pressButtonGoldenCase {
 	labelled.Descriptor = &payload.GenericConfig{
 		Paramset: hmenum.ParamsetKeyValues,
 		Type:     hmenum.ParameterTypeAction,
-		Label:    "Kurzer Tastendruck",
+		Label:    "Kurzer Tastendruck ch4",
 	}
 
 	// The descriptor marks the parameter "primary", which everywhere else

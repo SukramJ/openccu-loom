@@ -4,7 +4,6 @@
 package mqtt
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -275,36 +274,16 @@ func (d *DefaultDiscoveryBuilder) BuildPressButton(ev Event) DiscoveryItem {
 	}
 }
 
-// pressButtonName composes the friendly_name fragment for a press button
-// so it is unique across channels and centrals once HA prepends the device
-// name.
+// pressButtonName returns the entity name of a press button. The device name is
+// prepended by HA.
 //
-// The plain parameter label ("Press Short") is identical for every press
-// channel, so two devices that share a device/channel name collapse onto
-// the same friendly_name and HA disambiguates with `_2` / `_3` entity-id
-// suffixes. Mirror the reference stack's get_event_name: prefix the
-// press-type label with the operator channel name when present, otherwise
-// with ` ch<N>` so the channel number always disambiguates. The device name
-// is prepended by HA.
+// The descriptor's label already carries the channel — its name without the
+// device name, or a ` ch<N>` postfix — and is used as it is, like the reference
+// stack's get_data_point_name_data. Without a label the parameter alone would be
+// the same on every channel, so the channel is put in front here.
 func pressButtonName(ev Event) string {
-	label, omitted := naming.EntityDisplayName(ev.descLabel(), ev.descLabelOmitted(), ev.Parameter)
-	if omitted {
-		// Primary-parameter omission would leave the button nameless and
-		// collide on the device name alone — never omit for press buttons;
-		// fall back to the title-cased parameter as the press-type label.
-		label = naming.TitleCaseParameter(ev.Parameter)
-	}
-	prefix := ""
-	if namer, ok := ev.Channel.(ChannelNamer); ok {
-		if cn := namer.ChannelName(); cn != "" && !channelNameIsBareAddressNo(cn) {
-			prefix = cn
-		}
-	}
-	if prefix == "" && ev.ChannelNo > 0 {
-		prefix = fmt.Sprintf("ch%d", ev.ChannelNo)
-	}
-	if prefix == "" {
+	if label := ev.descLabel(); label != "" && !ev.descLabelOmitted() {
 		return label
 	}
-	return prefix + " " + label
+	return strings.TrimSpace(channelEntityName(ev) + " " + naming.TitleCaseParameter(ev.Parameter))
 }
