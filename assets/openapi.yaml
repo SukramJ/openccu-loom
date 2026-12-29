@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.20.0
+  version: 21.21.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -2360,6 +2360,102 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "502": { $ref: "#/components/responses/BadGateway" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /device-firmware/{central}/downloads:
+    get:
+      operationId: listDeviceFirmwareOffers
+      summary: List newer device firmware eQ-3 publishes (admin-only)
+      description: >
+        Asks eQ-3's firmware server and returns what is newer than the
+        firmware of at least one updatable device of this central. eQ-3
+        learns the CCU's firmware version, not its serial number or devices.
+      tags: [system]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      parameters:
+        - name: central
+          in: path
+          required: true
+          schema: { type: string }
+          description: >
+            Target central name (matches `SystemCCUEntry.name`).
+      responses:
+        "200":
+          description: The newer firmware, by device type
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceFirmwareOfferList" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: The system does not offer this (`feature_unavailable`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502":
+          description: >
+            The CCU failed, or eQ-3's server did not answer; the latter
+            carries `errors[0].reason` `source_unavailable`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    post:
+      operationId: downloadDeviceFirmwareFile
+      summary: Store a device firmware file from eQ-3 on a CCU (admin-only)
+      description: >
+        Fetches an offered file from eQ-3's server and stores it like an
+        uploaded one. Audited.
+      tags: [system]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      parameters:
+        - name: central
+          in: path
+          required: true
+          schema: { type: string }
+          description: >
+            Target central name (matches `SystemCCUEntry.name`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DownloadDeviceFirmwareFileRequest" }
+      responses:
+        "201":
+          description: File stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceFirmwareFileChange" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404":
+          description: Unknown central, or a device type that is not offered.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413":
+          description: The file exceeds 64 MiB, packed or unpacked.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: >
+            The file was rejected, with the reasons of the upload, or the
+            system does not offer this (`feature_unavailable`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502":
+          description: >
+            The CCU failed, or eQ-3's server did not answer; the latter
+            carries `errors[0].reason` `source_unavailable`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /device-firmware/{central}/{id}:
@@ -18117,6 +18213,36 @@ components:
           description: >
             Interfaces that did not read the stored files again. The change
             itself is done; they take it up at their next start.
+    DeviceFirmwareOffer:
+      type: object
+      required: [name, version, installed_version, device_count, stored]
+      properties:
+        name:
+          type: string
+          description: Device type, in the spelling a download names.
+        version: { type: string }
+        installed_version:
+          type: string
+          description: Oldest firmware among the devices it is for.
+        device_count: { type: integer }
+        stored:
+          type: boolean
+          description: Whether the CCU already stores this version.
+    DeviceFirmwareOfferList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/DeviceFirmwareOffer" }
+    DownloadDeviceFirmwareFileRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: The `name` of an offer.
     DeviceFirmwareChangelog:
       type: object
       required: [text]

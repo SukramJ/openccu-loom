@@ -113,3 +113,32 @@ func TestLive_DeviceFirmwareRoundTrip(t *testing.T) {
 		t.Errorf("the CCU lists %+v after the round trip, before %+v", after, before)
 	}
 }
+
+// TestLive_DeviceFirmwareSource reads eQ-3's index and fetches one small file.
+// It contacts eQ-3's server, not a CCU.
+func TestLive_DeviceFirmwareSource(t *testing.T) {
+	version := os.Getenv("OPENCCU_LOOM_LIVE_DEVICE_FIRMWARE_SOURCE")
+	if version == "" {
+		t.Skip("set OPENCCU_LOOM_LIVE_DEVICE_FIRMWARE_SOURCE to a CCU version, e.g. 3.89.16.20261223")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	var src devicefirmware.Source
+	releases, err := src.Releases(ctx, version)
+	if err != nil {
+		t.Fatalf("Releases: %v", err)
+	}
+	t.Logf("%d releases", len(releases))
+	i := slices.IndexFunc(releases, func(r devicefirmware.Release) bool { return r.Type == "HmIP-STHD" })
+	if i < 0 {
+		t.Fatal("the index has no HmIP-STHD")
+	}
+	name, data, err := src.Download(ctx, version, releases[i])
+	if err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	file, err := devicefirmware.Inspect(data)
+	if err != nil || file.Name != "HmIP-STHD" || file.Version != releases[i].Version {
+		t.Errorf("%s = %+v, %v; want HmIP-STHD %s", name, file, err, releases[i].Version)
+	}
+}

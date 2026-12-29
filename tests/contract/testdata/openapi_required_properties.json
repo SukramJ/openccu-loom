@@ -603,6 +603,16 @@
  "DeviceFirmwareFileList": [
   "items"
  ],
+ "DeviceFirmwareOffer": [
+  "device_count",
+  "installed_version",
+  "name",
+  "stored",
+  "version"
+ ],
+ "DeviceFirmwareOfferList": [
+  "items"
+ ],
  "DeviceInstallModeRequest": [],
  "DeviceList": [
   "items",
@@ -722,6 +732,9 @@
   "name",
   "serial",
   "suggested_host"
+ ],
+ "DownloadDeviceFirmwareFileRequest": [
+  "name"
  ],
  "DownloadSystemFirmwareRequest": [],
  "Ecosystem": [

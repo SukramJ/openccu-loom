@@ -7,9 +7,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
-	"path"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -26,6 +25,8 @@ type DeviceFirmwareFiles interface {
 	Changelog(ctx context.Context, central, id string) (string, error)
 	Upload(ctx context.Context, central, filename string, data []byte) (devicefirmware.Stored, error)
 	Delete(ctx context.Context, central, id string) (devicefirmware.Stored, error)
+	Offers(ctx context.Context, central string) ([]devicefirmware.Offer, error)
+	Download(ctx context.Context, central, deviceType string) (devicefirmware.Stored, error)
 }
 
 // DeviceFirmwareFileEntry is one stored device firmware file.
@@ -54,6 +55,28 @@ type DeviceFirmwareFileChange struct {
 type DeviceFirmwareChangelog struct {
 	// Text is plain text; empty when the file has no readable changelog.
 	Text string `json:"text"`
+}
+
+// DeviceFirmwareOffer is a firmware eQ-3 publishes that is newer than what
+// devices of the central run.
+type DeviceFirmwareOffer struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	// InstalledVersion is the oldest firmware among the devices it is for.
+	InstalledVersion string `json:"installed_version"`
+	DeviceCount      int    `json:"device_count"`
+	// Stored reports that the CCU already stores this version.
+	Stored bool `json:"stored"`
+}
+
+// DeviceFirmwareOfferList is the body of the offers route.
+type DeviceFirmwareOfferList struct {
+	Items []DeviceFirmwareOffer `json:"items"`
+}
+
+// DownloadDeviceFirmwareFileRequest names the offer to fetch.
+type DownloadDeviceFirmwareFileRequest struct {
+	Name string `json:"name"`
 }
 
 func firmwareFileEntry(f devicefirmware.File) DeviceFirmwareFileEntry {
@@ -123,6 +146,50 @@ func UploadDeviceFirmwareFile(svc DeviceFirmwareFiles) http.HandlerFunc {
 	}
 }
 
+// ListDeviceFirmwareOffers serves
+// GET /device-firmware/{central}/downloads. It asks eQ-3's server.
+func ListDeviceFirmwareOffers(svc DeviceFirmwareFiles) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if firmwareFilesUnwired(w, r, svc) {
+			return
+		}
+		offers, err := svc.Offers(r.Context(), chi.URLParam(r, "central"))
+		if err != nil {
+			writeFirmwareFileError(w, r, err)
+			return
+		}
+		out := DeviceFirmwareOfferList{Items: make([]DeviceFirmwareOffer, 0, len(offers))}
+		for _, o := range offers {
+			out.Items = append(out.Items, DeviceFirmwareOffer{
+				Name: o.Type, Version: o.Version, InstalledVersion: o.Installed, DeviceCount: o.Devices, Stored: o.Stored,
+			})
+		}
+		JSON(w, http.StatusOK, out)
+	}
+}
+
+// DownloadDeviceFirmwareFile serves
+// POST /device-firmware/{central}/downloads: the daemon fetches the file from
+// eQ-3 and stores it like an uploaded one.
+func DownloadDeviceFirmwareFile(svc DeviceFirmwareFiles) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if firmwareFilesUnwired(w, r, svc) {
+			return
+		}
+		var req DownloadDeviceFirmwareFileRequest
+		if err := DecodeJSON(r, &req); err != nil {
+			problem.Write(w, DecodeJSONStatus(err), problem.New(problem.TypeBadRequest, r, "Invalid request body", err.Error()))
+			return
+		}
+		out, err := svc.Download(r.Context(), chi.URLParam(r, "central"), req.Name)
+		if err != nil {
+			writeFirmwareFileError(w, r, err)
+			return
+		}
+		JSON(w, http.StatusCreated, firmwareFileChange(out))
+	}
+}
+
 // DeleteDeviceFirmwareFile serves
 // DELETE /device-firmware/{central}/{id}.
 func DeleteDeviceFirmwareFile(svc DeviceFirmwareFiles) http.HandlerFunc {
@@ -176,25 +243,8 @@ func readFirmwareUpload(w http.ResponseWriter, r *http.Request) (name string, da
 		if err != nil {
 			return bad("Upload failed", err)
 		}
-		return uploadedFirmwareName(part.FileName()), data, true
+		return devicefirmware.SafeFilename(part.FileName()), data, true
 	}
-}
-
-// uploadedFirmwareName reduces the browser's file name to characters that are
-// safe in the form the CCU receives and in a file name on it.
-func uploadedFirmwareName(name string) string {
-	name = path.Base(strings.ReplaceAll(name, `\`, "/"))
-	name = strings.Map(func(c rune) rune {
-		switch {
-		case c >= '0' && c <= '9', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '.', c == '_', c == '-':
-			return c
-		}
-		return '_'
-	}, name)
-	if name = strings.TrimLeft(name, "."); name == "" {
-		return "firmware.tgz"
-	}
-	return name
 }
 
 func writeFirmwareFileError(w http.ResponseWriter, r *http.Request, err error) {
@@ -216,6 +266,12 @@ func writeFirmwareFileError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	switch {
+	case errors.Is(err, devicefirmware.ErrSourceUnavailable):
+		p := problem.New(problem.TypeUpstreamUnavailable, r, "The eQ-3 firmware server is not available", "")
+		p.Errors = []problem.FieldError{{Field: "source", Reason: "source_unavailable"}}
+		// The cause stays out of the body, as in [writeServerError].
+		slog.Default().WarnContext(r.Context(), "device_firmware.source", "error", err)
+		problem.Write(w, http.StatusBadGateway, p)
 	case errors.Is(err, hmerr.ErrUnknownCentral):
 		problem.Write(w, http.StatusNotFound,
 			problem.New(problem.TypeNotFound, r, "Unknown central", chi.URLParam(r, "central")))

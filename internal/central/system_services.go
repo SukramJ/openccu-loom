@@ -57,6 +57,10 @@ type DeviceFirmwareFiles interface {
 	Changelog(ctx context.Context, id string) (string, error)
 	Upload(ctx context.Context, filename string, data []byte) (devicefirmware.Stored, error)
 	Delete(ctx context.Context, id string) (devicefirmware.Stored, error)
+	// Offers names the firmware the vendor publishes for the devices here,
+	// and Download stores one of them. Both contact the vendor's server.
+	Offers(ctx context.Context) ([]devicefirmware.Offer, error)
+	Download(ctx context.Context, deviceType string) (devicefirmware.Stored, error)
 }
 
 // AccountVerifier checks an account's credentials against the system's

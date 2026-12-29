@@ -9,6 +9,9 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -17,6 +20,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/devicefirmware"
+	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
@@ -35,7 +39,10 @@ func (f *fakeFirmwareStore) ListDeviceFirmware(context.Context) ([]devicefirmwar
 	return slices.Clone(f.files), nil
 }
 
-func (f *fakeFirmwareStore) AddDeviceFirmware(_ context.Context, _ string, data []byte) error {
+func (f *fakeFirmwareStore) AddDeviceFirmware(ctx context.Context, _ string, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if f.addErr != nil {
 		return f.addErr
 	}
@@ -175,5 +182,69 @@ func TestFirmwareFilesOnOtherSystems(t *testing.T) {
 	fe, ok := errors.AsType[*hmerr.FeatureUnavailableError](err)
 	if !ok || fe.Feature != hmenum.FeatureDeviceFirmwareFiles || fe.Reason != hmenum.FeatureReasonNotSupported {
 		t.Errorf("openccu-lite = %v, want device.firmware_files not supported", err)
+	}
+}
+
+// TestFirmwareFileUploadOutlivesTheRequest pins that the REST server's request
+// deadline does not cut off the call to the CCU.
+func TestFirmwareFileUploadOutlivesTheRequest(t *testing.T) {
+	t.Parallel()
+	d, store, _, _ := newFirmwareFilesFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := d.Upload(ctx, "ccu-01", "x.tgz", firmwareArchive(t, "3.0.0")); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if len(store.files) != 2 {
+		t.Errorf("%d files, want 2", len(store.files))
+	}
+}
+
+func TestFirmwareFileDownloadStoresAnOfferedFile(t *testing.T) {
+	t.Parallel()
+	d, store, buf, unit := newFirmwareFilesFixture(t)
+	var downloads []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/firmware/download" {
+			downloads = append(downloads, r.URL.Query().Get("product"))
+			_, _ = w.Write(firmwareArchive(t, "3.0.0"))
+			return
+		}
+		_, _ = io.WriteString(w, `f([{"type":"HmIP-STHD","version":"3.2.0"},{"type":"HmIP-FSM","version":"9.0.0"}]);`)
+	}))
+	t.Cleanup(srv.Close)
+	files, ok := unit.SystemServices().FirmwareFiles.(*ccuFirmwareFiles)
+	if !ok {
+		t.Fatalf("port is %T", unit.SystemServices().FirmwareFiles)
+	}
+	files.source.BaseURL = srv.URL
+	for addr, updatable := range map[string]bool{"A": true, "B": false} {
+		dev := device.New(device.Config{InterfaceID: "HmIP-RF", Interface: hmenum.InterfaceHmIPRF, Address: addr, Model: "HmIP-STHD"})
+		dev.Firmware().Set(device.FirmwareInfo{Current: "3.0.0", Updatable: updatable})
+		unit.ModelRegistry.Put(dev)
+	}
+	ctx := auditContext(hmenum.SurfaceREST)
+
+	offers, err := d.Offers(ctx, "ccu-01")
+	if err != nil {
+		t.Fatalf("Offers: %v", err)
+	}
+	want := devicefirmware.Offer{Release: devicefirmware.Release{Type: "HmIP-STHD", Version: "3.2.0"}, Installed: "3.0.0", Devices: 1}
+	if !slices.Equal(offers, []devicefirmware.Offer{want}) {
+		t.Errorf("offers = %+v, want %+v", offers, want)
+	}
+	// A published type no device here needs is not fetched.
+	if _, err := d.Download(ctx, "ccu-01", "HmIP-FSM"); !errors.Is(err, devicefirmware.ErrNotFound) || len(downloads) != 0 {
+		t.Errorf("Download of a type not offered = %v after %v", err, downloads)
+	}
+	if _, err := d.Download(ctx, "ccu-01", "HmIP-STHD"); err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	if len(store.files) != 2 || store.refreshed != 1 || !slices.Equal(downloads, []string{"HmIP-STHD"}) {
+		t.Errorf("%d files, refreshed %d times, downloads %v", len(store.files), store.refreshed, downloads)
+	}
+	wantOneEntry(t, buf, audit.Entry{Action: audit.ActionDeviceFirmwareFile, Central: "ccu-01", User: "anna", Note: "download HmIP-STHD 3.2.0 (id 313) source=rest"})
+	if offers, err = d.Offers(ctx, "ccu-01"); err != nil || len(offers) != 1 || !offers[0].Stored {
+		t.Errorf("offers after the download = %+v, %v; want it marked as stored", offers, err)
 	}
 }

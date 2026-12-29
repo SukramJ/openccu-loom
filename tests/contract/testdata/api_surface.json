@@ -1,5 +1,5 @@
 {
- "api_version": "21.20.0",
+ "api_version": "21.21.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -71,6 +71,7 @@
   "GET /config/schema": "getConfigSchema",
   "GET /config/sections/{section}": "getConfigSection",
   "GET /device-firmware/{central}": "listDeviceFirmwareFiles",
+  "GET /device-firmware/{central}/downloads": "listDeviceFirmwareOffers",
   "GET /device-firmware/{central}/{id}/changelog": "getDeviceFirmwareChangelog",
   "GET /devices": "listDevices",
   "GET /devices/{addr}": "getDevice",
@@ -231,6 +232,7 @@
   "POST /centrals/pairing": "startCentralPairing",
   "POST /centrals/probe": "probeCentral",
   "POST /device-firmware/{central}": "uploadDeviceFirmwareFile",
+  "POST /device-firmware/{central}/downloads": "downloadDeviceFirmwareFile",
   "POST /devices/firmware/refresh": "refreshFirmwareData",
   "POST /devices/refresh": "refreshDevices",
   "POST /devices/values:batch": "valuesBatch",
@@ -1314,6 +1316,16 @@
   "DeviceFirmwareFileList": [
    "items:array\u003c$ref:DeviceFirmwareFileEntry\u003e"
   ],
+  "DeviceFirmwareOffer": [
+   "device_count:integer",
+   "installed_version:string",
+   "name:string",
+   "stored:boolean",
+   "version:string"
+  ],
+  "DeviceFirmwareOfferList": [
+   "items:array\u003c$ref:DeviceFirmwareOffer\u003e"
+  ],
   "DeviceInstallModeRequest": [
    "seconds:integer"
   ],
@@ -1483,6 +1495,9 @@
    "serial:string",
    "suggested_host:string",
    "system_type:string"
+  ],
+  "DownloadDeviceFirmwareFileRequest": [
+   "name:string"
   ],
   "DownloadSystemFirmwareRequest": [
    "central:string",

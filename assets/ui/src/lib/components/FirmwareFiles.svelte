@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { ApiError, api } from "$lib/api/client";
-  import type { DeviceFirmwareFileChange, DeviceFirmwareFileEntry } from "$lib/api/types";
+  import type { DeviceFirmwareFileChange, DeviceFirmwareFileEntry, DeviceFirmwareOffer } from "$lib/api/types";
   import type { DataColumn } from "$lib/components/ui/data-table";
   import Button from "$lib/components/ui/Button.svelte";
   import Card from "$lib/components/ui/Card.svelte";
@@ -19,8 +19,8 @@
   import { toastStore } from "$lib/stores/toast.svelte";
 
   // The device firmware files a CCU stores and offers its devices: list,
-  // upload, changelog, delete — what the CCU's WebUI does on its "Device
-  // firmware" page. Admin only, and only for centrals that offer it.
+  // fetch from eQ-3, upload, changelog, delete — what the CCU's WebUI does on
+  // its "Device firmware" page and with the download links of its start page. Admin only, and only for centrals that offer it.
   type Props = {
     /** Called after a stored or deleted file: devices may now report another available version. */
     onChanged?: () => void;
@@ -42,6 +42,9 @@
   let uploading = $state(false);
   let deleting = $state("");
   let fileInput = $state<HTMLInputElement | null>(null);
+  // The open search at eQ-3; items is null while the answer is awaited.
+  let offers = $state<{ central: string; items: DeviceFirmwareOffer[] | null; error: string } | null>(null);
+  let fetching = $state("");
   let changelog = $state<{ file: DeviceFirmwareFileEntry; text: string | null; error: string } | null>(null);
 
   $effect(() => {
@@ -99,6 +102,35 @@
     }
   }
 
+  async function search(name: string) {
+    offers = { central: name, items: null, error: "" };
+    let items: DeviceFirmwareOffer[] | null = null;
+    let failed = "";
+    try {
+      items = await api.listDeviceFirmwareOffers(name);
+    } catch (err) {
+      failed = uploadError(err);
+    }
+    // Closed, or opened again, while eQ-3 answered.
+    if (offers?.central === name && offers.items === null) offers = { central: name, items, error: failed };
+  }
+
+  async function fetchOffer(offer: DeviceFirmwareOffer) {
+    if (!offers) return;
+    const name = offers.central;
+    fetching = offer.name;
+    try {
+      await changed(name, "firmware.files.uploaded", await api.downloadDeviceFirmwareFile(name, offer.name));
+      if (offers?.items) {
+        offers = { ...offers, items: offers.items.map((o) => (o.name === offer.name ? { ...o, stored: true } : o)) };
+      }
+    } catch (err) {
+      toastStore.error(uploadError(err));
+    } finally {
+      fetching = "";
+    }
+  }
+
   async function remove(file: DeviceFirmwareFileEntry) {
     const name = central;
     const ok = await confirmStore.ask({
@@ -136,6 +168,14 @@
     { key: "min", label: t("firmware.files.col.min"), sortable: true, get: (f) => f.min_system_version ?? "" },
     { key: "action", label: t("firmware.col.action"), align: "right", cellClass: "reflow-actions" },
   ]);
+
+  const offerColumns: DataColumn<DeviceFirmwareOffer>[] = $derived([
+    { key: "name", label: t("firmware.col.model"), sortable: true, title: true, get: (o) => o.name },
+    { key: "installed", label: t("firmware.files.col.installed"), get: (o) => o.installed_version },
+    { key: "version", label: t("firmware.col.available"), get: (o) => o.version },
+    { key: "devices", label: t("firmware.files.col.devices"), sortable: true, get: (o) => o.device_count },
+    { key: "action", label: t("firmware.col.action"), align: "right", cellClass: "reflow-actions" },
+  ]);
 </script>
 
 {#if central}
@@ -163,8 +203,12 @@
           aria-label={t("firmware.files.upload")}
           onchange={(ev) => void onFilePicked(ev)}
         />
+        <Button type="button" size="sm" onclick={() => void search(central)}>
+          {t("firmware.files.search")}
+        </Button>
         <Button
           type="button"
+          variant="outline"
           size="sm"
           disabled={uploading}
           aria-describedby="firmware-files-upload-help"
@@ -221,6 +265,61 @@
       {t("firmware.files.upload_help")}
     </p>
   </section>
+
+  <DialogFrame
+    open={offers !== null}
+    title={t("firmware.files.offers_title")}
+    size="xl"
+    closeDisabled={fetching !== ""}
+    onClose={() => (offers = null)}
+  >
+    {#if offers?.error}
+      <ErrorState message={offers.error} onRetry={() => offers && void search(offers.central)} />
+    {:else if offers?.items === null}
+      <LoadingState />
+    {:else if offers}
+      <p class="mb-3 text-sm text-slate-500 dark:text-slate-400">{t("firmware.files.offers_intro", { central: offers.central })}</p>
+      <div class="max-h-[60vh] overflow-y-auto">
+        <DataTable
+          rows={offers.items ?? []}
+          columns={offerColumns}
+          rowKey={(o) => o.name}
+          persistKey="firmware-offers"
+          initialSort={{ key: "name", asc: true }}
+          emptyMessage={t("firmware.files.offers_empty")}
+          emptyIcon="mdi:check"
+        >
+          {#snippet cell(offer, col)}
+            {#if col.key === "name"}
+              <span class="font-medium">{offer.name}</span>
+            {:else if col.key === "installed"}
+              <span class="font-mono text-xs">{offer.installed_version}</span>
+            {:else if col.key === "version"}
+              <span class="font-mono text-xs">{offer.version}</span>
+            {:else if col.key === "devices"}
+              {offer.device_count}
+            {:else if offer.stored}
+              <span class="text-xs text-slate-500 dark:text-slate-400">{t("firmware.files.stored")}</span>
+            {:else}
+              <Button
+                type="button"
+                size="sm"
+                disabled={fetching !== ""}
+                onclick={() => void fetchOffer(offer)}
+              >
+                {fetching === offer.name ? t("firmware.files.fetching") : t("firmware.files.fetch")}
+              </Button>
+            {/if}
+          {/snippet}
+        </DataTable>
+      </div>
+    {/if}
+    {#snippet footer()}
+      <Button type="button" variant="outline" size="sm" disabled={fetching !== ""} onclick={() => (offers = null)}>
+        {t("common.close")}
+      </Button>
+    {/snippet}
+  </DialogFrame>
 
   <DialogFrame
     open={changelog !== null}

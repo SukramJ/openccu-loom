@@ -5,6 +5,7 @@ import type { components } from "./types.generated";
 import type {
   DeviceFirmwareFileChange,
   DeviceFirmwareFileEntry,
+  DeviceFirmwareOffer,
   ScheduleDeviceSummary,
   Area,
   AreaRoomRef,
@@ -1076,6 +1077,23 @@ export const api = {
     return request<DeviceFirmwareFileChange>(
       `/device-firmware/${encodeURIComponent(central)}/${encodeURIComponent(id)}`,
       { method: "DELETE" },
+    );
+  },
+  /** Firmware eQ-3 publishes that is newer than what devices of the central run. */
+  async listDeviceFirmwareOffers(central: string) {
+    const r = await request<{ items: DeviceFirmwareOffer[] }>(
+      `/device-firmware/${encodeURIComponent(central)}/downloads`,
+    );
+    return r.items;
+  },
+  downloadDeviceFirmwareFile(central: string, name: string) {
+    return request<DeviceFirmwareFileChange>(
+      `/device-firmware/${encodeURIComponent(central)}/downloads`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      },
     );
   },
   async getDeviceFirmwareChangelog(central: string, id: string) {

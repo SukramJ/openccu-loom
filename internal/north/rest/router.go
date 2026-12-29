@@ -1236,6 +1236,8 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// like the WebUI page they stand for.
 			pr.With(admin, middleware.CentralScope).Get("/device-firmware/{central}", handlers.ListDeviceFirmwareFiles(d.DeviceFirmwareFiles))
 			pr.With(admin, middleware.CentralScope).Post("/device-firmware/{central}", handlers.UploadDeviceFirmwareFile(d.DeviceFirmwareFiles))
+			pr.With(admin, middleware.CentralScope).Get("/device-firmware/{central}/downloads", handlers.ListDeviceFirmwareOffers(d.DeviceFirmwareFiles))
+			pr.With(admin, middleware.CentralScope).Post("/device-firmware/{central}/downloads", handlers.DownloadDeviceFirmwareFile(d.DeviceFirmwareFiles))
 			pr.With(admin, middleware.CentralScope).Delete("/device-firmware/{central}/{id}", handlers.DeleteDeviceFirmwareFile(d.DeviceFirmwareFiles))
 			pr.With(admin, middleware.CentralScope).Get("/device-firmware/{central}/{id}/changelog", handlers.GetDeviceFirmwareChangelog(d.DeviceFirmwareFiles))
 			pr.With(admin).Post("/system/firmware/download", handlers.PostSystemFirmwareDownload(d.FirmwareDownload, d.AuditRecorder))

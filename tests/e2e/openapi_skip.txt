@@ -52,3 +52,5 @@ listDeviceFirmwareFiles -- godevccu has no jpages endpoints; live CCU lists its 
 uploadDeviceFirmwareFile -- godevccu has no jpages endpoints; live CCU stores the file
 deleteDeviceFirmwareFile -- godevccu has no jpages endpoints; live CCU deletes the file
 getDeviceFirmwareChangelog -- godevccu has no jpages endpoints; live CCU returns the changelog
+listDeviceFirmwareOffers -- would contact eQ-3's server; covered by unit tests in internal/central/adapter/device_firmware_files_test.go
+downloadDeviceFirmwareFile -- would contact eQ-3's server; covered by unit tests in internal/central/adapter/device_firmware_files_test.go
