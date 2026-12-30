@@ -197,12 +197,9 @@ func buildConfigYAML(in configInputs) string {
 	fmt.Fprintf(&b, "north:\n")
 	fmt.Fprintf(&b, "  rest:\n")
 	fmt.Fprintf(&b, "    enabled: true\n")
-	fmt.Fprintf(&b, "    listen: %q\n", in.RESTListen)
+	fmt.Fprintf(&b, "    listen: %q\n%s", in.RESTListen, in.brokenTLSYAML())
 	if in.PublicURL != "" {
 		fmt.Fprintf(&b, "    public_url: %q\n", in.PublicURL)
-	}
-	if in.BrokenTLSBehindIngress {
-		b.WriteString("    tls_cert_file: /nonexistent/cert.pem\n    tls_key_file: /nonexistent/key.pem\n")
 	}
 	// CSRF protection is on by default in production; the smoke clients
 	// here exchange JSON over loopback without a browser session, so we
@@ -213,10 +210,7 @@ func buildConfigYAML(in configInputs) string {
 	fmt.Fprintf(&b, "      basic_enabled: %s\n", basicEnabled)
 	fmt.Fprintf(&b, "      bearer_enabled: %s\n", bearerEnabled)
 	fmt.Fprintf(&b, "      session_enabled: %s\n", sessionEnabled)
-	if in.BrokenTLSBehindIngress {
-		b.WriteString("      ha_ingress:\n        enabled: true\n        trusted_proxy_cidr: 127.0.0.1/32\n")
-	}
-	b.WriteString(usersYAML(in))
+	b.WriteString(in.ingressYAML() + usersYAML(in))
 	fmt.Fprintf(&b, "      tokens:\n%s", tokensBlock)
 	fmt.Fprintf(&b, "%s", oidcBlock)
 	_ = oidcEnabled // currently encoded inside oidcBlock
@@ -310,4 +304,20 @@ func usersYAML(in configInputs) string {
 		return ""
 	}
 	return fmt.Sprintf("      users:\n        %s: %q\n", AdminUser, AdminPass)
+}
+
+// brokenTLSYAML is the north.rest part of [Options.BrokenTLSBehindIngress].
+func (in configInputs) brokenTLSYAML() string {
+	if !in.BrokenTLSBehindIngress {
+		return ""
+	}
+	return "    tls_cert_file: /nonexistent/cert.pem\n    tls_key_file: /nonexistent/key.pem\n"
+}
+
+// ingressYAML is the north.rest.auth part of it.
+func (in configInputs) ingressYAML() string {
+	if !in.BrokenTLSBehindIngress {
+		return ""
+	}
+	return "      ha_ingress:\n        enabled: true\n        trusted_proxy_cidr: 127.0.0.1/32\n"
 }
