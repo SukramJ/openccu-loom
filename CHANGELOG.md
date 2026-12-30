@@ -107,6 +107,10 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   Home Assistant for every blind. Loom leaves out both deprecated options;
   opening and closing the slats works as before.
 
+- **CUxD blinds get their cover entity.** A CUxD blind reported as `HM-LC-Bl1-FM`
+  uses a channel type the cover profile did not accept, so only its single
+  values appeared
+  ([homematicip_local#1517](https://github.com/SukramJ/homematicip_local/issues/1517)).
 - **openccu-lite: the central can be saved again when the Logic add-on is
   installed**
   ([#1378](https://github.com/SukramJ/openccu-loom/issues/1378)). Loom stored
