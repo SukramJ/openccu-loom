@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
@@ -18,6 +19,7 @@ import (
 	"thingfabric.dev/go-fabric/node"
 
 	matterendpoint "github.com/SukramJ/openccu-loom/internal/store/matterendpoint"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // Reconciler keeps the node's Aggregator in step with the device model:
@@ -48,7 +50,10 @@ import (
 // it. Reachability has one input, [fabricdevice.Device.SetReachable]:
 // [Reconciler.SetReachable] forwards the model's flips to the held
 // devices of a physical device, and a device is stated the model's
-// availability before the node binds it.
+// availability before the node binds it. A source that cannot serve an
+// unread state as unread ([interfaces.MatterObservedSource]) adds a
+// condition: its device is reachable only once the state was observed, and
+// the reconciler states it anew whenever the source's value changes.
 type Reconciler struct {
 	agg    *node.Aggregator
 	asm    *Assembler
@@ -83,8 +88,42 @@ type Reconciler struct {
 	// dispatch waits for at most one central's batch, never for a walk.
 	reachMu sync.Mutex
 	// reach indexes the devices a reachability flip of a physical device
-	// reaches: scope → device address → device.
-	reach map[string]map[string]map[*fabricdevice.Device]struct{}
+	// reaches: scope → device address → device → how its reachability is
+	// read. An entry holds the subscription on its source's changes and is
+	// dropped through dropReach, which ends it.
+	reach map[string]map[string]map[*fabricdevice.Device]*reachEntry
+	// closed says [Reconciler.Close] ran; no subscription starts after it.
+	closed bool
+}
+
+// reachEntry is one device a reachability flip reaches.
+type reachEntry struct {
+	available func() bool
+	observed  interfaces.MatterObservedSource
+	// stated is the observed value the last statement was made with. A
+	// change of the source that leaves it as it was states nothing, and
+	// finds that out without reachMu.
+	stated atomic.Bool
+	// unsubscribe ends the subscription on observed; nil without one.
+	unsubscribe func()
+}
+
+// reachable is what a device is stated when its physical device is
+// available or not: a source that has not observed its state yet keeps it
+// unreachable either way. The source is read again after stated is set: a
+// change in between either shows in that read or finds the new stated.
+// r.reachMu is held for an entry of the index.
+func (e *reachEntry) reachable(available bool) bool {
+	if e.observed == nil {
+		return available
+	}
+	for {
+		observed := e.observed.MatterStateObserved()
+		e.stated.Store(observed)
+		if e.observed.MatterStateObserved() == observed {
+			return available && observed
+		}
+	}
 }
 
 // DeviceKeyLister finds the stored endpoint keys of one device of one
@@ -103,6 +142,10 @@ type heldEndpoint struct {
 	address string
 	name    string
 	id      endpointIdentity
+	// available and observed are the described endpoint's
+	// ([Endpoint].Available, [Endpoint].Observed).
+	available func() bool
+	observed  interfaces.MatterObservedSource
 }
 
 // endpointIdentity is what a sync compares to decide whether a held
@@ -210,7 +253,7 @@ func NewReconciler(agg *node.Aggregator, asm *Assembler, keys DeviceKeyLister, l
 		held:   map[string]map[string]*heldEndpoint{},
 		forget: map[string]map[string]struct{}{},
 		pruned: map[string]struct{}{},
-		reach:  map[string]map[string]map[*fabricdevice.Device]struct{}{},
+		reach:  map[string]map[string]map[*fabricdevice.Device]*reachEntry{},
 	}
 }
 
@@ -218,17 +261,67 @@ func NewReconciler(agg *node.Aggregator, asm *Assembler, keys DeviceKeyLister, l
 // is reachable on every bridged device the reconciler holds for it: the
 // BridgedDeviceBasicInformation Reachable attribute, and on a change the
 // ReachableChanged event ([fabricdevice.Device.SetReachable], which
-// reports nothing for a repeated value). It waits for a batch in progress,
+// reports nothing for a repeated value). A device whose source has not
+// observed its state yet stays unreachable. It waits for a batch in progress,
 // not for a walk (see reachMu).
 func (r *Reconciler) SetReachable(ctx context.Context, centralName, address string, reachable bool) {
 	r.reachMu.Lock()
 	defer r.reachMu.Unlock()
-	for d := range r.reach[centralName][address] {
-		if err := d.SetReachable(ctx, reachable); err != nil && !errors.Is(err, fabricdevice.ErrNotBridged) {
+	for d, e := range r.reach[centralName][address] {
+		if err := d.SetReachable(ctx, e.reachable(reachable)); err != nil && !errors.Is(err, fabricdevice.ErrNotBridged) {
 			r.logger.Warn("matter.reconciler.reachable",
 				slog.String("central", centralName), slog.String("device", address), slog.Any("err", err))
 		}
 	}
+}
+
+// restate states the model's reachability on the held device d, whose
+// source reported a change: the first observation of its state makes it
+// reachable. The source's value and the model's availability are read under
+// reachMu, so the last call states the newest. A device the reconciler no
+// longer holds is left alone.
+func (r *Reconciler) restate(ctx context.Context, scope, address string, d *fabricdevice.Device) {
+	r.reachMu.Lock()
+	defer r.reachMu.Unlock()
+	if e := r.reach[scope][address][d]; e != nil {
+		r.stateHeld(ctx, scope, address, d, e)
+	}
+}
+
+// stateHeld states what the model reads now on the held device d.
+// r.reachMu is held.
+func (r *Reconciler) stateHeld(ctx context.Context, scope, address string, d *fabricdevice.Device, e *reachEntry) {
+	if e.available == nil {
+		return
+	}
+	if err := d.SetReachable(ctx, e.reachable(e.available())); err != nil && !errors.Is(err, fabricdevice.ErrNotBridged) {
+		r.logger.Warn("matter.reconciler.reachable",
+			slog.String("central", scope), slog.String("device", address), slog.Any("err", err))
+	}
+}
+
+// dropReach ends the entries' subscriptions. r.reachMu is held.
+func dropReach(entries map[*fabricdevice.Device]*reachEntry) {
+	for _, e := range entries {
+		if e.unsubscribe != nil {
+			e.unsubscribe()
+		}
+	}
+}
+
+// Close ends the subscriptions on the held devices' sources and drops the
+// reachability index. The model outlives the node, so a reconciler whose
+// node goes away is closed; it is not used afterwards.
+func (r *Reconciler) Close() {
+	r.reachMu.Lock()
+	defer r.reachMu.Unlock()
+	r.closed = true
+	for _, devs := range r.reach {
+		for _, entries := range devs {
+			dropReach(entries)
+		}
+	}
+	clear(r.reach)
 }
 
 // seed states the model's availability on a device the node is about to
@@ -240,41 +333,64 @@ func (r *Reconciler) seed(ctx context.Context, scope, address string, e Endpoint
 	if e.Available == nil {
 		return
 	}
-	if err := e.Device.SetReachable(ctx, e.Available()); err != nil && !errors.Is(err, fabricdevice.ErrNotBridged) {
+	entry := &reachEntry{available: e.Available, observed: e.Observed}
+	if err := e.Device.SetReachable(ctx, entry.reachable(e.Available())); err != nil && !errors.Is(err, fabricdevice.ErrNotBridged) {
 		r.logger.Warn("matter.reconciler.reachable_seed",
 			slog.String("central", scope), slog.String("device", address), slog.Any("err", err))
 	}
 }
 
 // reindex sets the index of the physical devices addresses of scope to
-// the devices held for them, dropping a replaced or removed device. r.mu
-// and r.reachMu are held.
-func (r *Reconciler) reindex(scope string, addresses map[string]struct{}) {
-	if len(addresses) == 0 {
+// the devices held for them, dropping a replaced or removed device. A
+// device it adds whose source reports its first observation is subscribed
+// to and then stated once more, so an observation between its seed and the
+// subscription is not missed. r.mu and r.reachMu are held.
+func (r *Reconciler) reindex(ctx context.Context, scope string, addresses map[string]struct{}) {
+	if len(addresses) == 0 || r.closed {
 		return
 	}
-	now := make(map[string]map[*fabricdevice.Device]struct{}, len(addresses))
+	old := r.reach[scope]
+	now := make(map[string]map[*fabricdevice.Device]*reachEntry, len(addresses))
 	for _, h := range r.held[scope] {
 		if _, ok := addresses[h.address]; !ok {
 			continue
 		}
 		set := now[h.address]
 		if set == nil {
-			set = map[*fabricdevice.Device]struct{}{}
+			set = map[*fabricdevice.Device]*reachEntry{}
 			now[h.address] = set
 		}
-		set[h.dev] = struct{}{}
+		if e := old[h.address][h.dev]; e != nil {
+			delete(old[h.address], h.dev)
+			set[h.dev] = e
+			continue
+		}
+		set[h.dev] = &reachEntry{available: h.available, observed: h.observed}
 	}
 	devs := r.reach[scope]
 	if devs == nil {
-		devs = map[string]map[*fabricdevice.Device]struct{}{}
+		devs = map[string]map[*fabricdevice.Device]*reachEntry{}
 		r.reach[scope] = devs
 	}
 	for addr := range addresses {
+		dropReach(devs[addr])
 		if set, ok := now[addr]; ok {
 			devs[addr] = set
 		} else {
 			delete(devs, addr)
+		}
+		for d, e := range now[addr] {
+			if e.observed == nil || e.unsubscribe != nil {
+				continue
+			}
+			e.unsubscribe = e.observed.OnMatterValueChanged(func(ctx context.Context) {
+				// This runs on the CCU's event path: an alarm must not wait
+				// for a batch when it changes nothing here.
+				if e.observed.MatterStateObserved() != e.stated.Load() {
+					r.restate(ctx, scope, addr, d)
+				}
+			})
+			r.stateHeld(ctx, scope, addr, d, e)
 		}
 	}
 }
@@ -378,7 +494,7 @@ func (r *Reconciler) forgetDevices(ctx context.Context, scope string, devs map[s
 		}
 	}
 	r.reachMu.Lock()
-	r.reindex(scope, devs)
+	r.reindex(ctx, scope, devs)
 	r.reachMu.Unlock()
 	r.logger.Info("matter.reconciler.forget",
 		slog.String("central", scope), slog.Int("devices", len(devs)), slog.Int("keys", len(keys)))
@@ -539,6 +655,7 @@ func (r *Reconciler) syncCentral(ctx context.Context, d Described) error {
 		next := &heldEndpoint{
 			dev: e.Device, key: spec.StableKey, address: heldAddressOf(spec.StableKey),
 			name: spec.FriendlyName, id: identityOf(e, spec),
+			available: e.Available, observed: e.Observed,
 		}
 		switch h, ok := held[key]; {
 		case !ok:
@@ -591,7 +708,7 @@ func (r *Reconciler) syncCentral(ctx context.Context, d Described) error {
 	if err != nil {
 		raise = r.resettle(d.Scope, err, before, raise)
 	}
-	r.reindex(d.Scope, touched)
+	r.reindex(ctx, d.Scope, touched)
 	r.reachMu.Unlock()
 	var errs []error
 	if err != nil {
@@ -685,6 +802,9 @@ func (r *Reconciler) Retire(ctx context.Context, scope string) error {
 	// be pruned by one.
 	r.asm.findings.dropScope(scope)
 	r.reachMu.Lock()
+	for _, entries := range r.reach[scope] {
+		dropReach(entries)
+	}
 	delete(r.reach, scope)
 	r.reachMu.Unlock()
 	part := r.agg.Partition(scope)

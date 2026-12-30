@@ -53,6 +53,22 @@ type (
 		// under it).
 		MatterDevice(ctx context.Context, req MatterDeviceRequest) (*fabricdevice.Device, error)
 	}
+	// MatterObservedSource is a [MatterDeviceSource] whose cluster has no
+	// value for a state nobody has read: every attribute is non-nullable, so
+	// an unread state would be served as a statement ("no smoke"). The host
+	// serves its device as unreachable while the state is not known. A
+	// source whose attribute can be null serves null instead and does not
+	// implement this.
+	MatterObservedSource interface {
+		MatterDeviceSource
+		// OnMatterValueChanged reports the changes the host reads
+		// MatterStateObserved again on, the first observation among them.
+		contract.ChangeNotifier
+		// MatterStateObserved says whether the source knows the state its
+		// device serves: false before the first report, and for a report it
+		// cannot read.
+		MatterStateObserved() bool
+	}
 )
 
 // MatterDeviceRequest is what a host asks a [MatterDeviceSource] for: the

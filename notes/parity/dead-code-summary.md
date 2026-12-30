@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: c81fb094b
-HEAD: c81fb094b
+Generated: 2d46208a2
+HEAD: 2d46208a2
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6301 |
-| Reachable | 4273 |
-| Whitelisted | 1975 |
+| Total Exported | 6308 |
+| Reachable | 4278 |
+| Whitelisted | 1977 |
 | **Unreachable** | **53** |
 
 ## What these numbers cannot see
@@ -69,7 +69,7 @@ live. Each needs a different question than "is there an edge to it".
 
 | Package | Identifier | File | Line |
 |---|---|---|---|
-| internal/model/optimistic | New | internal/model/optimistic/tracker.go | 119 |
+| internal/model/optimistic | New | internal/model/optimistic/tracker.go | 128 |
 | pkg/hmlog | ForSubsystem | pkg/hmlog/factory.go | 131 |
 
 ## Full By-Package Breakdown

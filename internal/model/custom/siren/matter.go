@@ -41,7 +41,7 @@ const matterDispatchPriority = hmenum.CommandPriorityHigh
 // SoundPlayer projects onto a Speaker (0x0022) endpoint — see sound_matter.go.
 var (
 	_ interfaces.MatterDeviceSource   = (*Siren)(nil)
-	_ interfaces.MatterDeviceSource   = (*SmokeSiren)(nil)
+	_ interfaces.MatterObservedSource = (*SmokeSiren)(nil)
 	_ interfaces.MatterChangeNotifier = (*Siren)(nil)
 	_ interfaces.MatterChangeNotifier = (*SmokeSiren)(nil)
 )
@@ -169,6 +169,14 @@ func (s *SmokeSiren) MatterDevice(ctx context.Context, req interfaces.MatterDevi
 	})
 }
 
+// MatterStateObserved implements [interfaces.MatterObservedSource]: a
+// detector whose status nobody has read must not be shown as "no smoke", so
+// the host serves it as unreachable until the status arrives.
+func (s *SmokeSiren) MatterStateObserved() bool {
+	_, ok := s.Status()
+	return ok
+}
+
 // alarmRefresher is the part of the SmokeCOAlarm server the siren drives
 // itself: re-reading its source and emitting the events the change calls
 // for.
@@ -199,8 +207,9 @@ func (s *SmokeSiren) refreshMatterAlarm() {
 // Only SmokeState is the device's to report; ExpressedState is derived by
 // the server from it, and every other attribute keeps the matter.js initial
 // state (no CO sensor, no battery or fault report on this channel). An
-// unread status reports Normal: every SmokeCoAlarm attribute is
-// non-nullable.
+// unread status reads Normal, because every SmokeCoAlarm attribute is
+// non-nullable; the device is unreachable for as long
+// ([SmokeSiren.MatterStateObserved]).
 type smokeAlarmSource struct{ s *SmokeSiren }
 
 // SmokeCOState implements [smokecoalarmdef.StateSource].
