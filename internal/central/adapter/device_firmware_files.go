@@ -156,6 +156,14 @@ func (f *ccuFirmwareFiles) Download(ctx context.Context, deviceType string) (dev
 	if err != nil {
 		return devicefirmware.Stored{}, err
 	}
+	file, err := devicefirmware.Inspect(data)
+	if err != nil {
+		return devicefirmware.Stored{}, err
+	}
+	if !file.Matches(offers[i].Release) {
+		return devicefirmware.Stored{}, fmt.Errorf("the server delivered %s %s instead of %s %s",
+			file.Name, file.Version, offers[i].Type, offers[i].Version)
+	}
 	return f.Upload(ctx, name, data)
 }
 

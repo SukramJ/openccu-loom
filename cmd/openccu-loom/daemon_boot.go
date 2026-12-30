@@ -250,6 +250,13 @@ func wireAuditOverlay(ctx context.Context, m *wiring.Manifest, cfg *config.Confi
 		} else if n > 0 {
 			logger.Info("configstore.wipe_outdated", slog.Int64("sections", n))
 		}
+		// Settings saved before there was a master key are still in the clear.
+		if n, err := sealClearSecrets(ctx, ov.db, cipher); err != nil {
+			logger.Error("secret.seal_stored", slog.String("err", err.Error()),
+				slog.String("effect", "config secrets saved without a master key stay in plaintext"))
+		} else if n > 0 {
+			logger.Info("secret.seal_stored", slog.Int("rows", n))
+		}
 		// First-run seed: copy the YAML-loaded config sections into the DB
 		// once (no-op when any section row exists). Secrets are sealed by the
 		// section store's transform hook. Runs before OverlayInto so the DB is

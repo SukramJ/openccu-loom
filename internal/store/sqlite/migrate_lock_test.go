@@ -38,7 +38,7 @@ func TestMigrate_CrossProcessLockBlocksSecondOpener(t *testing.T) {
 
 	// Stand in for a second process by grabbing the same advisory lock the
 	// migration run acquires.
-	unlockOther, err := lockedfile.MutexAt(dbPath + migrationLockSuffix).Lock()
+	unlockOther, err := lockedfile.MutexAt(dbPath + MigrationLockSuffix).Lock()
 	if err != nil {
 		t.Fatalf("hold migration lock: %v", err)
 	}

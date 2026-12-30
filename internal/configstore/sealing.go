@@ -292,7 +292,8 @@ func applyNumber(cur map[string]any, key string, v any, c *secret.Cipher, seal b
 	}
 	n, perr := strconv.ParseInt(out, 10, 64)
 	if perr != nil {
-		return fmt.Errorf("configstore: decoded numeric secret %q: %w", key, perr)
+		// The parser's error quotes its input, which is the opened secret.
+		return fmt.Errorf("configstore: decoded secret %q is not a number", key)
 	}
 	cur[key] = float64(n)
 	*changed = true

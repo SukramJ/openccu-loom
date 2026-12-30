@@ -336,6 +336,12 @@ func (a *BackupAdapter) createAndSave(ctx context.Context, u *central.Unit, id s
 	if len(data) == 0 {
 		return errEmptyBackupArchive
 	}
+	// The rotation deletes the oldest archive after a save, so one that no
+	// restore takes must not count as a backup. An encrypted one cannot be
+	// looked into; only the box that wrote it can.
+	if _, err := sbk.InspectBytes(data); err != nil && !errors.Is(err, sbk.ErrEncrypted) {
+		return fmt.Errorf("backup: create: the system returned no usable archive: %w", err)
+	}
 	if a.storage == nil {
 		a.log().Warn("backup.create.no_storage",
 			slog.String("central", u.Name()),
@@ -554,10 +560,11 @@ func (a *BackupAdapter) resolveRestorer(id string) (r BackupRestorer, targetCent
 	if a.restorer != nil {
 		return a.restorer, a.soleCentralNameLocked(), nil
 	}
-	if r := a.soleRestorerLocked(); r != nil {
+	n := a.countCentralsLocked()
+	if r := a.soleRestorerLocked(); r != nil && n <= 1 {
 		return r, a.soleRestorerCentralLocked(), nil
 	}
-	if n := a.countCentralsLocked(); n > 1 {
+	if n > 1 {
 		return nil, "", fmt.Errorf("%w: an uploaded backup names no central and %d are configured; "+
 			"restore it from that central's own backup list",
 			hmerr.ErrRestoreTargetAmbiguous, n)
@@ -602,16 +609,14 @@ func (a *BackupAdapter) soleRestorerLocked() BackupRestorer {
 	return nil
 }
 
-// countCentralsLocked reports how many centrals could be a restore target.
-// Caller holds restorersMu.
+// countCentralsLocked reports how many centrals could be a restore target,
+// one that has not been connected since the start included: it has no restorer
+// yet, but the archive may be its own. Caller holds restorersMu.
 func (a *BackupAdapter) countCentralsLocked() int {
-	if len(a.restorers) > 0 {
+	if a.registry == nil {
 		return len(a.restorers)
 	}
-	if a.registry == nil {
-		return 0
-	}
-	return len(a.registry.List())
+	return max(len(a.registry.List()), len(a.restorers))
 }
 
 // List implements handlers.BackupService. When a [BackupStorage] is

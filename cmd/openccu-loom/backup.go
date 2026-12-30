@@ -18,6 +18,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/build"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/config"
+	"github.com/SukramJ/openccu-loom/internal/datalock"
 	"github.com/SukramJ/openccu-loom/internal/secret"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
@@ -101,6 +103,51 @@ func isSkippedDBArtefact(base string) bool {
 		}
 	}
 	return false
+}
+
+// isKeyFile reports whether base is the master key file, the next key of a
+// rotation or a temporary file of either.
+func isKeyFile(base string) bool {
+	return strings.HasPrefix(strings.ToLower(base), secret.KeyFileName)
+}
+
+// isRuntimeArtefact reports whether base is a file that belongs to a running
+// daemon and not to its state: the lock, a hot-backup snapshot, or the
+// write-ahead log of a live database. Archives of earlier versions carry the
+// lock file.
+func isRuntimeArtefact(base string) bool {
+	if base == datalock.FileName || strings.HasSuffix(base, sqlite.MigrationLockSuffix) ||
+		base == hotBackupSnapshotName || isSnapshotLeftover(hotBackupSnapshotName, base) {
+		return true
+	}
+	for _, db := range liveDatabases {
+		if base == db+"-wal" || base == db+"-shm" {
+			return true
+		}
+	}
+	return false
+}
+
+// endSessions deletes the browser sessions stored in the database at path. A
+// database from before there were stored sessions has none.
+func endSessions(ctx context.Context, path string) error {
+	db, err := sql.Open(sqlite.DriverName, sqlite.FileURI(path)+"?mode=rw")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	db.SetMaxOpenConns(1)
+	var tables int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = 'auth_sessions'`).Scan(&tables); err != nil {
+		return err
+	}
+	if tables == 0 {
+		return nil
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM auth_sessions`); err != nil {
+		return err
+	}
+	return db.Close()
 }
 
 // runBackup is the entry point for the `backup` subcommand family.
@@ -244,7 +291,9 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 			// derived from this file; bundling the key would let anyone who
 			// steals the backup decrypt it, defeating the at-rest encryption
 			// for exactly the stolen-copy threat it exists to counter.
-			if base == secret.KeyFileName {
+			// The next key of an unfinished rotation and a temporary file of
+			// one are keys as well, so the name's beginning decides.
+			if isKeyFile(base) || isRuntimeArtefact(base) {
 				return nil
 			}
 			entries = append(entries, entry{
@@ -295,10 +344,13 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 
 	// Create the output 0600 — the archive holds secret material even when
 	// encrypted (and especially when the degraded plaintext path is taken).
-	outF, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) //nolint:gosec // operator-controlled destination path
+	// It is written beside dest and renamed onto it: a file that already
+	// exists would keep its mode, and a failed run would leave half of one.
+	outF, err := createPrivateFile(dest)
 	if err != nil {
 		return fmt.Errorf("backup create: create output: %w", err)
 	}
+	defer outF.Abort()
 	archiveHasher := sha256.New()
 	fileW := io.MultiWriter(outF, archiveHasher)
 
@@ -308,12 +360,10 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 	)
 	if encrypted {
 		if _, err := fileW.Write(backupMagicV1); err != nil {
-			_ = outF.Close()
 			return fmt.Errorf("backup create: write header: %w", err)
 		}
 		ew, err := cipher.NewEncryptWriter(fileW)
 		if err != nil {
-			_ = outF.Close()
 			return fmt.Errorf("backup create: encrypt writer: %w", err)
 		}
 		encWriter = ew
@@ -335,11 +385,6 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 	// Build sha256 map and write archive.
 	sha256Map := make(map[string]string)
 
-	fail := func(err error) error {
-		_ = outF.Close()
-		return err
-	}
-
 	for _, e := range entries {
 		if e.isDir {
 			hdr := &tar.Header{
@@ -348,13 +393,13 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 				Mode:     0o755,
 			}
 			if err := tw.WriteHeader(hdr); err != nil {
-				return fail(fmt.Errorf("backup create: tar dir header: %w", err))
+				return fmt.Errorf("backup create: tar dir header: %w", err)
 			}
 			continue
 		}
 		sum, err := addFileToTar(tw, e.archivePath, e.diskPath)
 		if err != nil {
-			return fail(fmt.Errorf("backup create: add %s: %w", e.archivePath, err))
+			return fmt.Errorf("backup create: add %s: %w", e.archivePath, err)
 		}
 		sha256Map[e.archivePath] = sum
 	}
@@ -366,13 +411,13 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 			Name:     "secrets/",
 			Mode:     0o700,
 		}); err != nil {
-			return fail(fmt.Errorf("backup create: secrets dir: %w", err))
+			return fmt.Errorf("backup create: secrets dir: %w", err)
 		}
 		readmeContent := "Secrets resolved from environment variables are not stored in the archive.\n" +
 			"Set the relevant environment variables (e.g. OPENCCU_LOOM_MQTT_PASSWORD) before restore.\n"
 		sum, err := addBytesToTar(tw, "secrets/README.txt", []byte(readmeContent))
 		if err != nil {
-			return fail(fmt.Errorf("backup create: secrets readme: %w", err))
+			return fmt.Errorf("backup create: secrets readme: %w", err)
 		}
 		sha256Map["secrets/README.txt"] = sum
 	}
@@ -386,24 +431,24 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 	}
 	manifestJSON, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
-		return fail(fmt.Errorf("backup create: manifest: %w", err))
+		return fmt.Errorf("backup create: manifest: %w", err)
 	}
 	if _, err := addBytesToTar(tw, "manifest.json", manifestJSON); err != nil {
-		return fail(fmt.Errorf("backup create: manifest tar: %w", err))
+		return fmt.Errorf("backup create: manifest tar: %w", err)
 	}
 
 	if err := tw.Close(); err != nil {
-		return fail(fmt.Errorf("backup create: tar close: %w", err))
+		return fmt.Errorf("backup create: tar close: %w", err)
 	}
 	if err := gz.Close(); err != nil {
-		return fail(fmt.Errorf("backup create: gzip close: %w", err))
+		return fmt.Errorf("backup create: gzip close: %w", err)
 	}
 	if encWriter != nil {
 		if err := encWriter.Close(); err != nil {
-			return fail(fmt.Errorf("backup create: encrypt close: %w", err))
+			return fmt.Errorf("backup create: encrypt close: %w", err)
 		}
 	}
-	if err := outF.Close(); err != nil {
+	if err := outF.Commit(); err != nil {
 		return fmt.Errorf("backup create: close output: %w", err)
 	}
 
@@ -577,6 +622,7 @@ type stagedRestoreFile struct {
 	live        string
 	tempPath    string
 	sha256      string
+	size        int64
 }
 
 func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:gocognit,gocyclo,funlen // single-purpose CLI command handler with many flag/validate branches
@@ -585,6 +631,7 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 	configPath := fs.String("config", "", "path to config.yaml (receives extracted config.yaml when present)")
 	dataDirFlag := fs.String("data-dir", "", "override DataDir (default: from --config or ./var)")
 	force := fs.Bool("force", false, "overwrite an existing DB and accept a newer-schema backup")
+	allowUnencrypted := fs.Bool("allow-unencrypted", false, "accept an unencrypted archive although this installation has a master key")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -605,16 +652,23 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 		dataDir = bc.DataDir
 	}
 
+	// A daemon that runs on the directory would keep writing to the files the
+	// restore replaces.
+	lock, err := datalock.Acquire(dataDir)
+	if errors.Is(err, datalock.ErrHeld) {
+		return fmt.Errorf("backup restore: the daemon runs on %s — stop it first: %w", dataDir, err)
+	}
+	if err != nil {
+		return fmt.Errorf("backup restore: %w", err)
+	}
+	defer func() { _ = lock.Release() }()
+
 	targetDB := filepath.Join(dataDir, "openccu-loom.db")
 	if !*force {
 		if _, err := os.Stat(targetDB); err == nil {
 			return fmt.Errorf("backup restore: %s exists; use --force to overwrite", targetDB)
 		}
 	}
-	if err := os.MkdirAll(dataDir, 0o750); err != nil {
-		return fmt.Errorf("backup restore: mkdir data dir: %w", err)
-	}
-
 	f, err := os.Open(archivePath) //nolint:gosec // operator-supplied path
 	if err != nil {
 		return fmt.Errorf("backup restore: open archive: %w", err)
@@ -623,7 +677,7 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 
 	// Auto-detect the container: an encrypted archive starts with the magic
 	// header; anything else is treated as a legacy plaintext (bare gzip) one.
-	src, encryptedArchive, err := openBackupBody(f, dataDir, stderr)
+	src, encryptedArchive, err := openBackupBody(f, dataDir, *allowUnencrypted, stderr)
 	if err != nil {
 		return err
 	}
@@ -644,8 +698,29 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 		staged    []stagedRestoreFile
 		manifest  backupManifest
 		count     int
+		written   int64
 		committed bool
+		targets   = map[string]string{}
 	)
+	stage := func(r io.Reader, name, dest string) error {
+		// Two entries for one file would make the rollback of a failed
+		// restore put the archive's first copy back instead of the original.
+		// Compared without case, as some file systems do.
+		key := strings.ToLower(filepath.Clean(dest))
+		if first, ok := targets[key]; ok {
+			return fmt.Errorf("backup restore: %q and %q in the archive name the same file", first, name)
+		}
+		targets[key] = name
+		// The limit on what is read from the archive does not see the holes
+		// of a sparse entry, so what is written is counted as well.
+		sf, err := stageEntry(r, name, dest, maxBackupDecompressed-written)
+		if err != nil {
+			return err
+		}
+		written += sf.size
+		staged = append(staged, sf)
+		return nil
+	}
 	// Until the commit succeeds, no live file is touched. Clean up any staged
 	// temp files on every early return.
 	defer func() {
@@ -664,6 +739,10 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 		if err != nil {
 			return fmt.Errorf("backup restore: read tar: %w", err)
 		}
+		count++
+		if count > maxBackupEntryCount {
+			return fmt.Errorf("backup restore: too many entries (> %d)", maxBackupEntryCount)
+		}
 		if hdr.Typeflag == tar.TypeDir {
 			continue
 		}
@@ -673,10 +752,6 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 		// regular-file flag emitted by older archive writers, so accept it too.
 		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA { //nolint:staticcheck // TypeRegA is the legacy zero-value regular-file flag; still restorable
 			continue
-		}
-		count++
-		if count > maxBackupEntryCount {
-			return fmt.Errorf("backup restore: too many entries (> %d)", maxBackupEntryCount)
 		}
 		if hdr.Size > maxBackupEntrySize {
 			return fmt.Errorf("backup restore: entry %s too large (%d bytes)", hdr.Name, hdr.Size)
@@ -695,22 +770,25 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 			if *configPath == "" {
 				continue
 			}
-			sf, err := stageEntry(tr, hdr.Name, *configPath)
-			if err != nil {
+			if err := stage(tr, hdr.Name, *configPath); err != nil {
 				return err
 			}
-			staged = append(staged, sf)
 		case strings.HasPrefix(hdr.Name, "state/"):
 			rel := strings.TrimPrefix(hdr.Name, "state/")
 			dest, err := safeDataDirJoin(dataDir, rel)
 			if err != nil {
 				return err
 			}
-			sf, err := stageEntry(tr, hdr.Name, dest)
-			if err != nil {
+			base := filepath.Base(dest)
+			if isKeyFile(base) {
+				return fmt.Errorf("backup restore: the archive carries the master key file %q; no backup of this daemon does, so it is not restored", rel)
+			}
+			if isRuntimeArtefact(base) {
+				continue
+			}
+			if err := stage(tr, hdr.Name, dest); err != nil {
 				return err
 			}
-			staged = append(staged, sf)
 		default:
 			// Unknown / informational entry (e.g. secrets/README.txt): ignore.
 			continue
@@ -740,6 +818,15 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 		return err
 	}
 
+	// Sessions of the backup's day would be valid again after the restore.
+	for _, s := range staged {
+		if s.live == targetDB {
+			if err := endSessions(context.Background(), s.tempPath); err != nil {
+				return fmt.Errorf("backup restore: end sessions: %w", err)
+			}
+		}
+	}
+
 	// All entries staged and validated — swap them into place atomically.
 	if err := commitRestore(staged); err != nil {
 		return fmt.Errorf("backup restore: commit: %w", err)
@@ -747,6 +834,8 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 	committed = true
 
 	_, _ = fmt.Fprintf(stdout, "backup restored from %s to %s\n", archivePath, dataDir)
+	_, _ = fmt.Fprintln(stderr, "note: users, passwords and API tokens are those of the backup again; "+
+		"revoke what was revoked since. Everybody has to sign in again.")
 	return nil
 }
 
@@ -755,7 +844,11 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 // a reader positioned at the start of the gzip stream. For an encrypted
 // archive it wraps the file in a decrypting reader keyed by the data-dir
 // master key. The bool reports whether the archive was encrypted.
-func openBackupBody(f *os.File, dataDir string, stderr io.Writer) (io.Reader, bool, error) {
+//
+// An archive this daemon wrote with a master key is encrypted, and that is what
+// says where it comes from. So an unencrypted one is taken without question only
+// where there is no key; elsewhere the operator has to say so.
+func openBackupBody(f *os.File, dataDir string, allowUnencrypted bool, stderr io.Writer) (io.Reader, bool, error) {
 	magic := make([]byte, len(backupMagicV1))
 	n, err := io.ReadFull(f, magic)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
@@ -774,6 +867,10 @@ func openBackupBody(f *os.File, dataDir string, stderr io.Writer) (io.Reader, bo
 				"available (set OPENCCU_LOOM_SECRET_KEY or restore the original secret.key first)")
 		}
 		return cipher.NewDecryptReader(f), true, nil
+	}
+	if _, err := secret.LoadExisting(dataDir, nil); !errors.Is(err, secret.ErrNoKey) && !allowUnencrypted {
+		return nil, false, errors.New("backup restore: the archive is not encrypted, but this installation has a master key " +
+			"and encrypts its backups; if you know where the archive comes from, restore it with --allow-unencrypted")
 	}
 	// Legacy plaintext archive: put the peeked bytes back in front of the file.
 	_, _ = fmt.Fprintln(stderr, "note: restoring a legacy unencrypted backup archive")
@@ -809,7 +906,7 @@ func safeDataDirJoin(dataDir, rel string) (string, error) {
 	}
 	cleanBase := filepath.Clean(dataDir)
 	dest := filepath.Clean(filepath.Join(cleanBase, rel))
-	if dest != cleanBase && !strings.HasPrefix(dest, cleanBase+string(filepath.Separator)) {
+	if !strings.HasPrefix(dest, cleanBase+string(filepath.Separator)) {
 		return "", fmt.Errorf("backup restore: path escapes data dir: %q", rel)
 	}
 	return dest, nil
@@ -818,7 +915,8 @@ func safeDataDirJoin(dataDir, rel string) (string, error) {
 // stageEntry streams one tar entry to a private temp file in the same
 // directory as its final destination (so the later rename is atomic and
 // same-filesystem), returning its sha256. It never writes to the live path.
-func stageEntry(r io.Reader, archivePath, live string) (stagedRestoreFile, error) {
+// It writes at most remaining bytes, what the restore as a whole has left.
+func stageEntry(r io.Reader, archivePath, live string, remaining int64) (stagedRestoreFile, error) {
 	dir := filepath.Dir(live)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return stagedRestoreFile{}, fmt.Errorf("backup restore: mkdir %s: %w", dir, err)
@@ -832,13 +930,17 @@ func stageEntry(r io.Reader, archivePath, live string) (stagedRestoreFile, error
 	hasher := sha256.New()
 	// Bound the per-entry copy: total decompression is already capped, but a
 	// single huge entry must not fill the disk either.
-	written, err := io.Copy(io.MultiWriter(tmp, hasher), io.LimitReader(r, maxBackupEntrySize+1))
+	written, err := io.Copy(io.MultiWriter(tmp, hasher), io.LimitReader(r, min(maxBackupEntrySize, remaining)+1))
 	if cerr := tmp.Close(); cerr != nil && err == nil {
 		err = cerr
 	}
 	if err != nil {
 		_ = os.Remove(tmpPath)
 		return stagedRestoreFile{}, fmt.Errorf("backup restore: stage %s: %w", archivePath, err)
+	}
+	if written > remaining {
+		_ = os.Remove(tmpPath)
+		return stagedRestoreFile{}, fmt.Errorf("backup restore: stage %s: %w", archivePath, errBackupTooLarge)
 	}
 	if written > maxBackupEntrySize {
 		_ = os.Remove(tmpPath)
@@ -854,6 +956,7 @@ func stageEntry(r io.Reader, archivePath, live string) (stagedRestoreFile, error
 		live:        live,
 		tempPath:    tmpPath,
 		sha256:      hex.EncodeToString(hasher.Sum(nil)),
+		size:        written,
 	}, nil
 }
 
@@ -904,7 +1007,8 @@ func commitRestore(staged []stagedRestoreFile) error {
 		for _, p := range placed {
 			_ = os.Remove(p)
 		}
-		for _, m := range movedAside {
+		// Backwards, so that the file moved away first is put back last.
+		for _, m := range slices.Backward(movedAside) {
 			_ = os.Rename(m.backup, m.live)
 		}
 	}

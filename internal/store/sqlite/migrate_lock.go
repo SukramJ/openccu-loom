@@ -11,10 +11,10 @@ import (
 	"github.com/rogpeppe/go-internal/lockedfile"
 )
 
-// migrationLockSuffix names the advisory lock file placed next to a database
+// MigrationLockSuffix names the advisory lock file placed next to a database
 // file. It sits alongside SQLite's own "-wal"/"-shm" sidecars and guards the
 // migration run.
-const migrationLockSuffix = "-migrate.lock"
+const MigrationLockSuffix = "-migrate.lock"
 
 // withMigrationLock runs fn while holding an exclusive, cross-process advisory
 // lock on a lock file beside the database file. [migrateMu] only serialises
@@ -35,7 +35,7 @@ func withMigrationLock(ctx context.Context, db *sql.DB, fn func() error) error {
 		// In-memory / temporary database: no cross-process contention.
 		return fn()
 	}
-	unlock, err := lockedfile.MutexAt(dbFile + migrationLockSuffix).Lock()
+	unlock, err := lockedfile.MutexAt(dbFile + MigrationLockSuffix).Lock()
 	if err != nil {
 		return fmt.Errorf("sqlite: acquire migration lock for %q: %w", dbFile, err)
 	}

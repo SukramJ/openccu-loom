@@ -120,6 +120,14 @@ func cleanDBBytes(t *testing.T, dbPath string) []byte {
 	return b
 }
 
+// seededDBBytes returns the bytes of a fresh, migrated database.
+func seededDBBytes(t *testing.T) []byte {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "openccu-loom.db")
+	seedDB(t, path)
+	return cleanDBBytes(t, path)
+}
+
 // seedDB opens (and auto-migrates) an SQLite database at path.
 func seedDB(t *testing.T, path string) {
 	t.Helper()
@@ -796,14 +804,14 @@ func TestBackupRestoreAtomicRollbackOnError(t *testing.T) {
 
 	archivePath := filepath.Join(t.TempDir(), "atomic.tar.gz")
 	buildPlaintextBackup(t, archivePath, []backupFile{
-		{name: "state/openccu-loom.db", data: []byte("NEW-DB-CONTENT-should-not-survive")},
+		{name: "state/openccu-loom.db", data: seededDBBytes(t)},
 		{name: "state/blocked", data: []byte("payload")},
 	}, 0)
 
 	var stdout, stderr bytes.Buffer
 	err := runBackup([]string{"restore", "--data-dir", dstDir, "--force", archivePath}, &stdout, &stderr)
-	if err == nil {
-		t.Fatal("expected commit failure, got nil")
+	if err == nil || !strings.Contains(err.Error(), "commit:") {
+		t.Fatalf("expected a commit failure, got %v", err)
 	}
 
 	got, rerr := os.ReadFile(liveDB) //nolint:gosec // test-controlled path
@@ -834,7 +842,7 @@ func TestBackupRestoreRemovesStaleWALSidecars(t *testing.T) {
 
 	archivePath := filepath.Join(t.TempDir(), "sidecars.tar.gz")
 	buildPlaintextBackup(t, archivePath, []backupFile{
-		{name: "state/openccu-loom.db", data: []byte("RESTORED-DB")},
+		{name: "state/openccu-loom.db", data: seededDBBytes(t)},
 	}, 0)
 
 	var stdout, stderr bytes.Buffer
@@ -849,12 +857,13 @@ func TestBackupRestoreRemovesStaleWALSidecars(t *testing.T) {
 			t.Errorf("stat %s: %v", liveDB+suffix, err)
 		}
 	}
-	got, err := os.ReadFile(liveDB) //nolint:gosec // test-controlled path
+	db, err := sqlite.Open(t.Context(), liveDB)
 	if err != nil {
-		t.Fatalf("read restored db: %v", err)
+		t.Fatalf("open restored db: %v", err)
 	}
-	if string(got) != "RESTORED-DB" {
-		t.Errorf("restored db = %q, want the archived content", got)
+	defer func() { _ = db.Close() }()
+	if _, err := sqlite.NewConfigSectionStore(db).Get(t.Context(), "test.section"); err != nil {
+		t.Errorf("the restored database is not the archived one: %v", err)
 	}
 }
 
@@ -884,13 +893,13 @@ func TestBackupRestoreRollbackRestoresWALSidecars(t *testing.T) {
 
 	archivePath := filepath.Join(t.TempDir(), "rollback-sidecars.tar.gz")
 	buildPlaintextBackup(t, archivePath, []backupFile{
-		{name: "state/openccu-loom.db", data: []byte("NEW-DB")},
+		{name: "state/openccu-loom.db", data: seededDBBytes(t)},
 		{name: "state/blocked", data: []byte("payload")},
 	}, 0)
 
 	var stdout, stderr bytes.Buffer
-	if err := runBackup([]string{"restore", "--data-dir", dstDir, "--force", archivePath}, &stdout, &stderr); err == nil {
-		t.Fatal("expected commit failure, got nil")
+	if err := runBackup([]string{"restore", "--data-dir", dstDir, "--force", archivePath}, &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "commit:") {
+		t.Fatalf("expected a commit failure, got %v", err)
 	}
 
 	for path, want := range map[string]string{liveDB: "ORIGINAL-DB", liveDB + "-wal": "ORIGINAL-WAL"} {
