@@ -271,3 +271,22 @@ func TestNilSourcesContributeNothing(t *testing.T) {
 		t.Errorf("ForUser on nil sources: %v %+v", err, got)
 	}
 }
+
+type fakeFirmware []NewFirmware
+
+func (f fakeFirmware) NewDeviceFirmware(context.Context) []NewFirmware { return f }
+
+func TestFirmwareSourceFeedsOneWarningPerCentral(t *testing.T) {
+	got := New(nil, nil, nil, nil).WithFirmware(fakeFirmware{
+		{Central: "attic", Firmware: []string{"HmIP-FSM 1.22.8", "HmIP-SAM 1.4.6"}},
+	}).Active(context.Background())
+	if len(got) != 1 {
+		t.Fatalf("got %+v", got)
+	}
+	g := got[0]
+	if g.ID != "device-firmware:attic" || g.Central != "attic" || g.MessageKey != "warnings.device_firmware" ||
+		g.Severity != SeverityWarning || g.Args["central"] != "attic" || g.Args["count"] != "2" ||
+		g.Args["firmware"] != "HmIP-FSM 1.22.8, HmIP-SAM 1.4.6" {
+		t.Errorf("warning = %+v", g)
+	}
+}

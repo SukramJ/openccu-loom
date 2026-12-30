@@ -18,6 +18,7 @@
   "callback.restrict_source_ips": "bool",
   "ccu_data.easymode_path": "string",
   "ccu_data.translations_path": "string",
+  "device_firmware.daily_check": "bool,omitempty",
   "locale": "string",
   "north.discovery.mdns.enabled": "*bool,omitempty",
   "north.discovery.mdns.instance_name": "string",

@@ -136,7 +136,7 @@ func (f *ccuFirmwareFiles) Offers(ctx context.Context) ([]devicefirmware.Offer, 
 	if err != nil {
 		return nil, err
 	}
-	return devicefirmware.Offers(releases, f.installed(), files), nil
+	return devicefirmware.Offers(releases, installedFirmware(f.unit), files), nil
 }
 
 // Download implements [central.DeviceFirmwareFiles]. Only an offered type is
@@ -159,10 +159,10 @@ func (f *ccuFirmwareFiles) Download(ctx context.Context, deviceType string) (dev
 	return f.Upload(ctx, name, data)
 }
 
-// installed returns the firmware of every device that can be updated.
-func (f *ccuFirmwareFiles) installed() []devicefirmware.Installation {
+// installedFirmware returns the firmware of every device that can be updated.
+func installedFirmware(unit *central.Unit) []devicefirmware.Installation {
 	var out []devicefirmware.Installation
-	for _, dev := range f.unit.ModelRegistry.List() {
+	for _, dev := range unit.ModelRegistry.List() {
 		if dev == nil || dev.Firmware() == nil {
 			continue
 		}
@@ -269,11 +269,13 @@ var (
 type FirmwareFilesDomain struct {
 	registry *central.Registry
 	audit    audit.Recorder
+	check    *FirmwareCheck
 }
 
-// NewFirmwareFilesDomain wires the live adapter; rec may be nil.
-func NewFirmwareFilesDomain(r *central.Registry, rec audit.Recorder) *FirmwareFilesDomain {
-	return &FirmwareFilesDomain{registry: r, audit: rec}
+// NewFirmwareFilesDomain wires the live adapter; rec may be nil. check learns
+// every change, so its warning ends with the stored file; it may be nil too.
+func NewFirmwareFilesDomain(r *central.Registry, rec audit.Recorder, check *FirmwareCheck) *FirmwareFilesDomain {
+	return &FirmwareFilesDomain{registry: r, audit: rec, check: check}
 }
 
 func (d *FirmwareFilesDomain) port(centralName string) (central.DeviceFirmwareFiles, error) {
@@ -327,6 +329,7 @@ func (d *FirmwareFilesDomain) Upload(ctx context.Context, centralName, filename 
 		return out, err
 	}
 	d.record(ctx, centralName, "upload", out.File)
+	d.check.changed(centralName, out.File, true)
 	return out, nil
 }
 
@@ -351,6 +354,7 @@ func (d *FirmwareFilesDomain) Download(ctx context.Context, centralName, deviceT
 		return out, err
 	}
 	d.record(ctx, centralName, "download", out.File)
+	d.check.changed(centralName, out.File, true)
 	return out, nil
 }
 
@@ -365,5 +369,6 @@ func (d *FirmwareFilesDomain) Delete(ctx context.Context, centralName, id string
 		return out, err
 	}
 	d.record(ctx, centralName, "delete", out.File)
+	d.check.changed(centralName, out.File, false)
 	return out, nil
 }

@@ -902,7 +902,10 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	if auditDB != nil {
 		silenceStore = sqlitestore.NewWarningSilenceStore(auditDB)
 	}
-	warningsSvc := newWarningsAggregator(healthAdapter, reg, hubAdapter, silenceStore, liteMoves)
+	deviceFirmwareCheck, stopDeviceFirmwareCheck := wireDeviceFirmwareCheck(reg, auditDB, deviceFirmwareCheckResolver(cfg, ov, logger), logger)
+	defer stopDeviceFirmwareCheck()
+	warningsSvc := newWarningsAggregator(healthAdapter, reg, hubAdapter, silenceStore, liteMoves).
+		WithFirmware(deviceFirmwareCheck)
 
 	// On an openccu-lite box the same list stands on the box's Status page
 	// as the add-on's notices (ADR 0090). nil everywhere else.
@@ -955,6 +958,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 		incidents:              incidentsReader,
 		reports:                reports,
 		warningsSvc:            warningsSvc,
+		deviceFirmwareCheck:    deviceFirmwareCheck,
 		onPairingChange:        boxNoticeMirror.Nudge,
 		alarm:                  alarmSvc,
 		security:               securitySvc,

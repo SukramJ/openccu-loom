@@ -242,6 +242,18 @@ type Config struct {
 	Backup      BackupConfig      `yaml:"backup,omitempty" json:"backup,omitzero" cfg:"expert"`
 	Alarm       AlarmConfig       `yaml:"alarm,omitempty" json:"alarm,omitzero" cfg:"expert"`
 	AddonUpdate AddonUpdateConfig `yaml:"addon_update,omitempty" json:"addon_update,omitzero" cfg:"expert"`
+	// DeviceFirmware configures the search for newer device firmware.
+	DeviceFirmware DeviceFirmwareConfig `yaml:"device_firmware,omitempty" json:"device_firmware,omitzero" cfg:"expert"`
+}
+
+// DeviceFirmwareConfig configures the search for newer device firmware at
+// eQ-3.
+type DeviceFirmwareConfig struct {
+	// DailyCheck has the daemon ask eQ-3's server once a day, per CCU, for
+	// firmware newer than what its devices run, and warn about it. Off by
+	// default: the request names the CCU's firmware version. Nothing is
+	// downloaded. Read fresh, so a change needs no restart.
+	DailyCheck bool `yaml:"daily_check,omitempty" json:"daily_check,omitempty" cfg:"expert"`
 }
 
 // AddonUpdateConfig configures the CCU add-on self-update checker

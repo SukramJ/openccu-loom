@@ -719,6 +719,17 @@ would grow with every archive. The add-on's service script sets the env
 override to the CCU's backup target for that reason; see
 [Backup & restore](backup.md) for the full rule.
 
+### `device_firmware`
+
+The search for newer device firmware at eQ-3. `daily_check` is off by
+default, because the request tells eQ-3 the firmware version of the CCU.
+While it is on, the daemon asks at most once a day per CCU and lists what it
+finds under **Warnings**; nothing is downloaded. The warning ends when the
+file is stored on the CCU or the devices run the firmware. The switch is
+also on the **Firmware** page and applies without a restart.
+
+Fields: see [`device_firmware` in the configuration reference](../reference/configuration.md#device-firmware).
+
 ### `security`
 
 | Key | Type | Default | Env | Secret? |

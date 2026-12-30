@@ -6,6 +6,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Loom can search at eQ-3 for newer device firmware once a day.** Switch it on
+  with **Search at eQ-3 once a day** on the Firmware page
+  (`device_firmware.daily_check`). Loom then asks once a day per CCU and warns
+  when eQ-3 has firmware newer than what your devices run. The warning ends when
+  the file is on the CCU or the devices are updated. Off by default, because
+  eQ-3 learns the firmware version of the CCU; nothing is downloaded by itself.
+  API 21.22.0.
+
 ### Fixed
 
 - **MQTT: entities in Home Assistant are named after their channel, without the

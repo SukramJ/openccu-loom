@@ -24,6 +24,7 @@ func centralStateTables() []string {
 		"session_recorder",
 		"incidents",
 		"diagnostic_reports",
+		"device_firmware_checks",
 		"visibility_unignore",
 		"channel_flags",
 		"measurement_recording_overrides",

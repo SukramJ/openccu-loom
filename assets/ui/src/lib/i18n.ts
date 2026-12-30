@@ -959,6 +959,10 @@ const EN: Catalog = {
   "firmware.files.refresh_failed":
     "The change is saved, but {interfaces} did not read it. It takes effect after the next restart of the CCU.",
   "firmware.files.search": "Search at eQ-3…",
+  "firmware.files.daily_check": "Search at eQ-3 once a day",
+  "firmware.files.daily_check_help":
+    "For every CCU. Newer firmware for your devices appears under Warnings; nothing is downloaded by itself. eQ-3 learns the CCU's firmware version.",
+  "firmware.files.daily_check_failed": "Could not save the daily search",
   "firmware.files.offers_title": "Newer firmware at eQ-3",
   "firmware.files.offers_intro": "Firmware for the devices on {central} that is newer than what they run.",
   "firmware.files.offers_empty": "eQ-3 has no newer firmware for the devices on this CCU.",
@@ -1627,6 +1631,7 @@ const EN: Catalog = {
   "config.field.north.rest.csrf_enabled": "CSRF protection",
   "config.field.north.rest.csrf_secure": "CSRF Secure cookie",
   "config.field.north.rest.tracing.otlp_endpoint": "OTLP trace endpoint",
+  "config.field.device_firmware.daily_check": "Daily search for device firmware",
   "config.field.addon_update.check_interval": "Update check interval",
   "config.field.addon_update.enabled": "Background update checks",
   "config.field.addon_update.include_prereleases": "Include pre-releases",
@@ -1984,6 +1989,8 @@ const EN: Catalog = {
     "Set the Secure flag on the CSRF cookie; enable when the daemon is behind an HTTPS / TLS terminator.",
   "config.help.north.rest.tracing.otlp_endpoint":
     "Base URL of an OTLP/HTTP trace collector (e.g. http://jaeger:4318); empty (default) disables span export entirely. A user name and password in it (https://user:password@host) are sent as Basic authentication and shown here as ***@. Enter them again when you change the URL.",
+  "config.help.device_firmware.daily_check":
+    "Ask eQ-3 once a day, per CCU, for firmware newer than what the devices run, and warn about it. Off by default: eQ-3 learns the firmware version of the CCU. Nothing is downloaded. Takes effect without a restart.",
   "config.help.addon_update.check_interval":
     "How often the daemon checks GitHub for a new add-on release in the background, plus a random jitter of up to 1 hour so a fleet doesn't poll all at once. Zero falls back to the default of 24 h; use the enabled toggle to turn background checking off.",
   "config.help.addon_update.enabled":
@@ -4082,10 +4089,12 @@ const EN: Catalog = {
   "warnings.health.degraded": "{component} is degraded.",
   "warnings.diagnosis": "{central}: diagnosis {code} is open.",
   "warnings.service_messages": "{count} service messages for {central}.",
+  "warnings.device_firmware": "eQ-3 has newer firmware for {count} device type(s) on {central}: {firmware}.",
   "warnings.pairing_pending": "{count} pairing request(s) wait for your decision.",
   "warnings.lite_move_pending.no_token": "Central {central} is still configured as a CCU, but this system runs openccu-lite and gave this add-on no API token. Reinstall OpenCCU-Loom from the system's add-on page; it then moves the central by itself.",
   "warnings.lite_move_pending.ambiguous": "Central {central} is still configured as a CCU, but this system runs openccu-lite. Several centrals point at this system, so none was moved automatically: switch the right one to openccu-lite in its settings.",
   "warnings.lite_move_pending.failed": "Central {central} is still configured as a CCU, but this system runs openccu-lite. The automatic switch did not complete: restart OpenCCU-Loom, or switch the central to openccu-lite in its settings.",
+  "diagnostics.warnings.device_firmware_action": "Firmware files",
   "diagnostics.warnings.lite_move_action": "Move to openccu-lite",
   "lite_move.title": "Move {central} to openccu-lite",
   "lite_move.intro": "This system now runs openccu-lite. OpenCCU-Loom pairs with the box and then switches central {central} from CCU to openccu-lite.",
@@ -5408,6 +5417,10 @@ const DE: Catalog = {
   "firmware.files.refresh_failed":
     "Die Änderung ist gespeichert, aber {interfaces} hat sie nicht übernommen. Sie wirkt nach dem nächsten Neustart der CCU.",
   "firmware.files.search": "Bei eQ-3 suchen…",
+  "firmware.files.daily_check": "Einmal täglich bei eQ-3 suchen",
+  "firmware.files.daily_check_help":
+    "Für jede CCU. Neuere Firmware für deine Geräte erscheint unter Warnungen; von selbst wird nichts heruntergeladen. eQ-3 erfährt die Firmware-Version der CCU.",
+  "firmware.files.daily_check_failed": "Die tägliche Suche konnte nicht gespeichert werden",
   "firmware.files.offers_title": "Neuere Firmware bei eQ-3",
   "firmware.files.offers_intro": "Firmware für die Geräte an {central}, die neuer ist als die installierte.",
   "firmware.files.offers_empty": "Für die Geräte an dieser CCU gibt es bei eQ-3 keine neuere Firmware.",
@@ -6103,6 +6116,7 @@ const DE: Catalog = {
   "config.field.north.rest.csrf_enabled": "CSRF-Schutz",
   "config.field.north.rest.csrf_secure": "CSRF Secure-Cookie",
   "config.field.north.rest.tracing.otlp_endpoint": "OTLP-Trace-Endpunkt",
+  "config.field.device_firmware.daily_check": "Tägliche Suche nach Gerätefirmware",
   "config.field.addon_update.check_interval": "Update-Prüfintervall",
   "config.field.addon_update.enabled": "Hintergrund-Updateprüfung",
   "config.field.addon_update.include_prereleases": "Vorabversionen einbeziehen",
@@ -6455,6 +6469,8 @@ const DE: Catalog = {
     "Secure-Flag auf dem CSRF-Cookie setzen; aktivieren, wenn der Daemon hinter einem HTTPS-/TLS-Terminator betrieben wird.",
   "config.help.north.rest.tracing.otlp_endpoint":
     "Basis-URL eines OTLP/HTTP-Trace-Collectors (z. B. http://jaeger:4318); leer (Standard) = kein Span-Export. Benutzername und Passwort darin (https://benutzer:passwort@host) werden als Basic-Authentifizierung gesendet und hier als ***@ angezeigt. Gib sie erneut ein, wenn du die URL änderst.",
+  "config.help.device_firmware.daily_check":
+    "Fragt eQ-3 einmal täglich je CCU nach Firmware, die neuer ist als die der Geräte, und warnt dann. Standardmäßig aus: eQ-3 erfährt die Firmware-Version der CCU. Heruntergeladen wird nichts. Wirkt ohne Neustart.",
   "config.help.addon_update.check_interval":
     "Wie oft der Daemon im Hintergrund bei GitHub nach einem neuen Add-on-Release sucht, plus ein zufälliger Jitter von bis zu 1 Stunde, damit nicht die ganze Flotte gleichzeitig anfragt. 0 nutzt den Standard von 24 h; zum Abschalten der Hintergrundprüfung dient der Aktiviert-Schalter.",
   "config.help.addon_update.enabled":
@@ -8541,10 +8557,12 @@ const DE: Catalog = {
   "warnings.health.degraded": "{component} ist eingeschränkt.",
   "warnings.diagnosis": "{central}: Diagnose {code} ist offen.",
   "warnings.service_messages": "{count} Servicemeldungen für {central}.",
+  "warnings.device_firmware": "eQ-3 hat neuere Firmware für {count} Gerätetyp(en) an {central}: {firmware}.",
   "warnings.pairing_pending": "{count} Pairing-Anfrage(n) warten auf Ihre Entscheidung.",
   "warnings.lite_move_pending.no_token": "Die Zentrale {central} ist noch als CCU eingerichtet, dieses System läuft aber mit openccu-lite und hat dem Add-on keinen API-Token ausgestellt. Installieren Sie OpenCCU-Loom über die Add-on-Seite des Systems neu; danach stellt es die Zentrale selbst um.",
   "warnings.lite_move_pending.ambiguous": "Die Zentrale {central} ist noch als CCU eingerichtet, dieses System läuft aber mit openccu-lite. Mehrere Zentralen zeigen auf dieses System, daher wurde keine automatisch umgestellt: Stellen Sie die richtige in ihren Einstellungen auf openccu-lite um.",
   "warnings.lite_move_pending.failed": "Die Zentrale {central} ist noch als CCU eingerichtet, dieses System läuft aber mit openccu-lite. Der automatische Wechsel wurde nicht abgeschlossen: Starten Sie OpenCCU-Loom neu oder stellen Sie die Zentrale in ihren Einstellungen auf openccu-lite um.",
+  "diagnostics.warnings.device_firmware_action": "Firmwaredateien",
   "diagnostics.warnings.lite_move_action": "Auf openccu-lite umstellen",
   "lite_move.title": "{central} auf openccu-lite umstellen",
   "lite_move.intro": "Dieses System läuft jetzt mit openccu-lite. OpenCCU-Loom koppelt sich mit der Box und stellt die Zentrale {central} danach von CCU auf openccu-lite um.",
