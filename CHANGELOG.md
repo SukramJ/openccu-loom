@@ -4,6 +4,14 @@ All notable changes to OpenCCU-Loom are recorded in this file.
 The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The Home Assistant add-ons are built on Alpine 3.24 (was 3.23).
+- The Config UI is built with Node 26 LTS (was 24) and uses `@lucide/svelte`
+  1.96.0.
+
 ## [0.129.0] - 2026-12-30
 
 This release tightens several defaults. Please update, and check these points

@@ -16,7 +16,7 @@
 # QEMU emulation for each target arch. Vite's outDir is
 # ../../internal/north/ui/spa_dist (relative to assets/ui), so building from
 # /src/assets/ui lands the bundle at /src/internal/north/ui/spa_dist.
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS spa
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS spa
 WORKDIR /src/assets/ui
 # .npmrc must ride along (legacy-peer-deps=true): without it npm 11
 # fails `npm ci` on the typescript@^6 vs openapi-typescript peer range.
