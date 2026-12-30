@@ -648,7 +648,7 @@ var ProfileConfigs = map[hmenum.DeviceProfile]*ProfileConfig{
 			PrimaryChannelSet:               true,
 			SecondaryChannels:               nil,
 			StateChannelOffset:              nil,
-			PrimaryChannelTypes:             []string{"BLIND", "JALOUSIE", "WINMATIC"},
+			PrimaryChannelTypes:             []string{"BLIND", "DIMMER", "JALOUSIE", "WINMATIC"},
 			SecondaryChannelTypes:           nil,
 			StateChannelTypes:               nil,
 			AllowUndefinedGenericDataPoints: false,
