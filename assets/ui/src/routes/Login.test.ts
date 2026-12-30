@@ -240,3 +240,22 @@ describe("Login — unconfirmed logout", () => {
     expect(screen.queryByText("auth.logout_failed")).toBeNull();
   });
 });
+
+describe("Login — refused SSO login", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it.each([
+    ["no_role", "login.sso_no_role"],
+    ["exchange_failed", "login.sso_failed"],
+  ])("explains error=%s", (code, key) => {
+    window.history.replaceState(null, "", `/?error=${code}#/login`);
+    render(Login);
+    expect(screen.getByRole("alert").textContent).toContain(key);
+  });
+
+  it("shows nothing without an error", () => {
+    window.history.replaceState(null, "", "/#/login");
+    render(Login);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

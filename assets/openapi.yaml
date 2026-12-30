@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.25.0
+  version: 21.26.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -2353,6 +2353,7 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "429": { $ref: "#/components/responses/UploadRunning" }
         "422":
           description: >
             The file was rejected; `errors[0].reason` says why:
@@ -2922,6 +2923,7 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /setup/pairing:
     post:
@@ -2958,6 +2960,7 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /setup/pairing/{id}:
     parameters:
@@ -3366,6 +3369,7 @@ paths:
           description: Redirect to identity provider
         "404":
           description: OIDC not configured (route not registered)
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "503":
           description: OIDC configured but provider unreachable
   /auth/oidc/callback:
@@ -5642,6 +5646,7 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "413":
           description: The archive exceeds the accepted size.
+        "429": { $ref: "#/components/responses/UploadRunning" }
         "422":
           description: >
             Not a CCU system backup — unreadable as a tar, or missing the
@@ -6746,6 +6751,8 @@ paths:
         configured paths, and hot-reloaded — the REST API and the SPA
         (same port) are re-secured without a daemon restart. Available
         only when TLS is enabled (north.rest.tls_cert_file/tls_key_file).
+        While the configured files do not load, the daemon serves a
+        temporary self-signed certificate, which this call replaces.
       tags: [admin]
       security:
         - basicAuth: []
@@ -9717,6 +9724,22 @@ components:
       description: "json (the default): the report of schema go-fabric.diagreport/v1; markdown: its issue text (0.24.0)."
       schema: { $ref: "#/components/schemas/NodeReportFormat" }
   responses:
+    TooManyRequests:
+      description: Too many requests from this address; `Retry-After` says when to try again
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    UploadRunning:
+      description: Another upload is running; one file is taken in at a time
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     BadRequest:
       description: Validation or parsing failure
       content:
@@ -13182,7 +13205,9 @@ components:
         connected: { type: boolean }
         interface: { type: string }
         central_id: { type: string }
-        host: { type: string }
+        host:
+          type: string
+          description: Address of the CCU. Absent for a caller that is not an administrator.
         note: { type: string }
         pairing: { $ref: "#/components/schemas/InterfacePairing" }
         duty_cycle:
@@ -14158,7 +14183,10 @@ components:
           description: |
             Effective per-zone code requirement for disarming, and for
             changing the mode of a zone that is not disarmed; same
-            derivation and master aggregation as `code_arm_required`.
+            derivation and master aggregation as `code_arm_required`, with
+            one difference: a zone set to always require a code reports
+            `true` also while it has no valid pin code. A source without a
+            login of its own cannot disarm it then.
 
     AlarmPanelChangedPayload:
       type: object

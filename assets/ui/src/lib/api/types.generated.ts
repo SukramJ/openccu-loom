@@ -5724,6 +5724,8 @@ export interface paths {
          *     configured paths, and hot-reloaded — the REST API and the SPA
          *     (same port) are re-secured without a daemon restart. Available
          *     only when TLS is enabled (north.rest.tls_cert_file/tls_key_file).
+         *     While the configured files do not load, the daemon serves a
+         *     temporary self-signed certificate, which this call replaces.
          */
         post: operations["uploadTLSCertificate"];
         delete?: never;
@@ -10448,6 +10450,7 @@ export interface components {
             connected: boolean;
             interface: string;
             central_id?: string;
+            /** @description Address of the CCU. Absent for a caller that is not an administrator. */
             host?: string;
             note?: string;
             pairing?: components["schemas"]["InterfacePairing"];
@@ -11201,7 +11204,10 @@ export interface components {
             /**
              * @description Effective per-zone code requirement for disarming, and for
              *     changing the mode of a zone that is not disarmed; same
-             *     derivation and master aggregation as `code_arm_required`.
+             *     derivation and master aggregation as `code_arm_required`, with
+             *     one difference: a zone set to always require a code reports
+             *     `true` also while it has no valid pin code. A source without a
+             *     login of its own cannot disarm it then.
              */
             code_disarm_required: boolean;
         };
@@ -15278,6 +15284,26 @@ export interface components {
         NodeEndpointsChangedPayload: Record<string, never>;
     };
     responses: {
+        /** @description Too many requests from this address; `Retry-After` says when to try again */
+        TooManyRequests: {
+            headers: {
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Another upload is running; one file is taken in at a time */
+        UploadRunning: {
+            headers: {
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Validation or parsing failure */
         BadRequest: {
             headers: {
@@ -18222,6 +18248,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["UploadRunning"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -18738,6 +18765,7 @@ export interface operations {
             };
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
             /** @description Nothing could be reached at the address */
             502: {
                 headers: {
@@ -18783,6 +18811,7 @@ export interface operations {
             };
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
             /** @description The box could not be reached */
             502: {
                 headers: {
@@ -19115,6 +19144,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
             /** @description Preference too large */
             413: {
                 headers: {
@@ -19270,6 +19300,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            429: components["responses"]["TooManyRequests"];
             /** @description OIDC configured but provider unreachable */
             503: {
                 headers: {
@@ -22850,6 +22881,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            429: components["responses"]["UploadRunning"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["ServiceUnavailable"];
         };

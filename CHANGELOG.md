@@ -57,6 +57,55 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   connections from the Supervisor (`172.30.32.2`) alone; other add-ons and
   programs on the host get 403. If you run `openccu-loom-remote` without Home
   Assistant, name who may connect with `--trusted-peer`.
+- **OIDC lets in only who has a role. Before the update, check the roles of your
+  users at the provider.** Until now everybody who could log in at the provider
+  got into Loom as viewer. Somebody whose role claim names no Loom role is now
+  refused and the login page says so. Give them one with the new setting
+  `north.rest.auth.oidc.role_mapping` (for example `loom-users: viewer`), or
+  restore the old behaviour with `allow_without_role`. If OIDC is your only
+  login, create a local administrator first.
+- **OIDC users start with fresh settings of the interface.** Their name in Loom
+  now begins with `oidc:`, so it cannot be mixed up with a local account.
+- **Everybody has to log in once more after the update.** The database keeps only
+  a hash of a session from now on (database migration 070).
+- **New passwords have 8 to 72 bytes**; existing ones stay valid. A token written
+  into the settings needs at least 16 characters. Shorter existing ones keep
+  working, and the log names them at each start (`auth.token.short`).
+- **HTTPS stays on when the certificate does not load.** Loom then uses a
+  temporary self-signed one, for which the browser warns, instead of falling back
+  to plain HTTP. Upload the right certificate in the settings; no restart is
+  needed.
+- **OpenCCU-Loom Remote: an instance with an `http://` address needs
+  `allow_http: true`.** Until you set it in the add-on's configuration, the add-on
+  does not connect to that instance and shows what to do.
+- **`backup restore` refuses more.** When a master key exists, an unencrypted
+  archive needs `--allow-unencrypted`; an archive that contains key files is
+  always refused. Loom must not be running, and everybody logs in again after a
+  restore.
+- **Alarm: "Require code to disarm: Always" is meant literally.** Without a valid
+  PIN for the zone, MQTT, CCU system variables and MCP can no longer disarm it.
+  Users who are logged in, remote controls and keypads still can.
+- **Alarm: wrong codes count per zone.** Wrong entries for one zone no longer lock
+  the same source out of the others. A new PIN needs at least four characters and
+  must be the only one of its zone with these digits.
+- **WebSocket and REST rights:** the list of backups in MCP, `backup.status`,
+  `change_history.list` and `change_history.clear` need an administrator,
+  `service_messages.suppressed` an operator. The address of a CCU in the interface
+  list is shown to administrators only. `config.session.save` needs an
+  `edit_token`. API 21.26.0.
+- **Requests through Home Assistant's sidebar need the CSRF token** that Loom's own
+  interface sends. Only scripts that use the ingress address themselves are
+  affected; use an API token there.
+- **Webhook, InfluxDB and OpenTelemetry deliveries follow no redirect**; enter the
+  final address. Requests to a CCU follow one only on the CCU itself, and the
+  update of the CCU add-on is loaded over HTTPS only.
+- **MQTT:** a command for a system variable whose name gives the same topic as
+  another one's (`A B` and `A_B`) is refused; rename one of them.
+- `GET /health` on the callback port no longer names the CCUs.
+- One backup or firmware file is uploaded at a time; a second upload is answered
+  with 429. A user can store at most 100 settings of the interface.
+- The Home Assistant add-ons are built on Alpine 3.23 (3.19 gets no updates any
+  more), and every base image is fixed by its digest.
 - **`config import` keeps a stored password only for the address it belongs to.**
   If the file names another host, port or TLS setting for a CCU, or another MQTT
   broker, webhook address or OIDC issuer, the password is left empty and the
@@ -95,6 +144,20 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **Webhook: many value changes no longer push out an alarm report.** Reports of
   the alarm system and of Security & Safety have a queue of their own and are
   sent first when the receiver was slow or down.
+- A failed logout is shown on the login page with a button to try again, and
+  notifications disappear with the logout.
+- The CSV export of the alarm log no longer contains text a spreadsheet would run
+  as a formula.
+- Webhook addresses are hidden in the settings and in exports, because they often
+  contain a token, and stored encrypted after the next start.
+- The change log names the user behind a program start and writes that came by
+  webhook, and it is limited in size.
+- The alarm log counts equal refusals within 15 minutes instead of storing each.
+- An error while handling a message from the CCU no longer stops Loom.
+- The log view keeps at most 16 MiB.
+- CCU add-on: the installer of the CCU checks the checksums of the program files,
+  and the page asks GitHub for a new version at most every ten minutes.
+- OpenCCU-Loom Remote: a pairing that was cancelled leaves no token behind.
 - A switch or dimmer no longer jumps back for a moment when an older command fails
   while a newer one is on its way.
 - Values and device reports that name an interface the CCU does not have are
