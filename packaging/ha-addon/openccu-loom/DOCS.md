@@ -29,7 +29,7 @@ It runs as a native HA add-on and is accessible directly from the HA sidebar.
 |---|---|
 | HA sidebar / Ingress | Recommended — authentication is handled by the HA Ingress proxy. Works from any HA frontend (browser, companion app). |
 | `http://<ha-host>:8119/app/` | Direct access — bypasses Ingress; useful when Ingress is unavailable or for API clients. Opens the full SPA. Uses `rest_port` (default 8119). |
-| `http://<ha-host>:8119/` | Server-rendered diagnostics (`/health`, `/about`) — same port as the SPA. |
+| `http://<ha-host>:8119/health`, `/about` | Server-rendered diagnostics — same port as the SPA, also when the SPA does not load. |
 
 ## Why `host_network: true`
 
@@ -104,5 +104,4 @@ The SPA's **Restart** action sends a `SIGTERM` to the daemon process. Under
 s6-overlay the process is immediately relaunched by the supervisor, so the
 restart is clean and self-contained — a brief downtime of a few seconds is
 expected. The button is enabled because `OPENCCU_LOOM_SUPERVISOR=1` is set
-in the container environment; without that signal the daemon disables the
-restart option to avoid leaving itself offline.
+in the container environment.

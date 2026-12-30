@@ -31,7 +31,6 @@ env:
   # Toggle the Home Assistant add-on image build + push (one tag per arch:
   # ghcr.io/sukramj/openccu-loom-ha-<arch>). Same flag pattern as the CCU
   # add-on — flip here or override via the BUILD_HA_ADDON repository variable.
-  # Default off until validated on real Home Assistant hardware.
   BUILD_HA_ADDON: "true"
 
 jobs:

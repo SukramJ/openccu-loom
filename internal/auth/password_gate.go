@@ -15,7 +15,8 @@ import (
 // A compare costs hundreds of milliseconds of CPU on purpose. The throttles in
 // front of it count per source, so many sources together could still keep every
 // core busy and starve the callbacks of the CCU. The gate leaves at least half
-// of the cores to the rest of the daemon; further compares wait for their turn.
+// of the cores to the rest of the daemon, where there is more than one; further
+// compares wait for their turn.
 //
 // loom:reachable:reason="the field type of sqlite.UserStore.gate and MemoryUserStore.gate, both filled by NewPasswordGate"
 type PasswordGate struct {

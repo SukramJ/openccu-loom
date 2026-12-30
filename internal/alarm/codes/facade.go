@@ -164,10 +164,11 @@ type pinCandidate struct {
 // §11). See the engine.CodeValidator doc comment for the full
 // contract; in short: a correct code returns its identity + duress
 // flag with a nil error, a wrong or missing-but-required code returns
-// engine.ErrInvalidCode, and an empty code against an zone with no
+// engine.ErrInvalidCode, and an empty code against a zone with no
 // applicable enabled pin code is a no-op pass-through (nil error,
-// empty identity) so a code policy can never lock everyone out when no
-// codes exist.
+// empty identity), so the default policy asks nobody for a code that does
+// not exist. Where the operator requires a code in any case, the engine
+// refuses the empty one itself.
 func (f *Facade) Validate(ctx context.Context, zoneID, verb, code, source string) (identity string, duress bool, err error) {
 	now := time.Now()
 	key := attemptKey{source: source, zone: zoneID}
@@ -392,7 +393,8 @@ func SharesPIN(rows []sqlitestore.AlarmCodeRow, id, pin string, zones []string) 
 	return false
 }
 
-// knownNowhere reports whether code is no enabled PIN of any zone.
+// knownNowhere reports whether code is no enabled and currently valid PIN of
+// any zone.
 func (f *Facade) knownNowhere(ctx context.Context, code string, now time.Time) (bool, error) {
 	all, err := f.loadPINs(ctx, now.UnixMilli(), func([]string) bool { return true })
 	if err != nil {

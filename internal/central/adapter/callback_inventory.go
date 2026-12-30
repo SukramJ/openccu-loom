@@ -72,7 +72,8 @@ type inventoryReport struct {
 	// announced device is still being built.
 	due time.Time
 	// stranger marks a report naming an address the interface did not hold
-	// at that time. Only those count against maxInventoryStrangers.
+	// when it was reported, also when the report is opened again after the
+	// device was taken over. Only those count against maxInventoryStrangers.
 	stranger bool
 }
 

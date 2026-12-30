@@ -45,8 +45,8 @@ type matterNodeAttachment func(*node.Node) (detach func())
 // to the new node with it. The node pages follow it through a
 // fabricui.NodeSwitch, Set once the new node runs.
 //
-// The calls the device model drives (Sync, Retire, QueueForget,
-// SetReachable) are skipped while an erase runs: the old node is going
+// The calls the device model drives (Sync, Retire, Withdraw,
+// QueueForget, SetReachable) are skipped while an erase runs: the old node is going
 // down, and the erase syncs the new one from the model once it runs, which
 // covers every change they carried. A source's first observation needs no
 // such skip: the reconciler hears it itself and is closed with its node

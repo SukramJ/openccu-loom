@@ -282,15 +282,15 @@ func (s *Service) NotifyCodesChanged() {
 // exactly as the engine will enforce it (notes/concepts/alarm-concept.md
 // §11/§13.3): the policy half comes from the zone config (RequireDisarm
 // defaults to required when nil), and the "codes exist" half from the
-// codes facade — an zone without an applicable enabled pin code
-// advertises no requirement (the engine passes an empty code through),
-// while an zone with one advertises it even off the nil default, so
-// clients prompt for the code the engine is going to demand.
-// Advertising either half alone would trap disarm: requirement-without-
-// codes leaves the client prompting for a code that cannot exist,
-// codes-without-requirement makes it send a bare disarm the engine
-// refuses. An explicit RequireDisarm is advertised even without a code,
-// because the engine refuses the bare disarm then too. A missing zone, parse error, or absent store degrades to no
+// codes facade. Off the nil default, a zone without an applicable
+// enabled pin code advertises no requirement (the engine passes an empty
+// code through), and a zone with one advertises it, so clients prompt for
+// the code the engine is going to demand. Advertising either half alone
+// would trap disarm: requirement-without-codes leaves the client prompting
+// for a code that cannot exist, codes-without-requirement makes it send a
+// bare disarm the engine refuses. An explicit RequireDisarm is advertised
+// even without a code, because the engine refuses the bare disarm then
+// too. A missing zone, parse error, or absent store degrades to no
 // requirement.
 func (s *Service) EffectiveCodePolicy(ctx context.Context, zoneID string) (armRequired, disarmRequired bool) {
 	if s.stores == nil || s.stores.Zones == nil {
