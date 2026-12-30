@@ -64,7 +64,7 @@ func newProxyUpstreamFixture(t *testing.T, respond http.HandlerFunc) (*httptest.
 // instances via New() and exposes it through an httptest server.
 func newProxyServerFixture(t *testing.T, instances []Instance) *httptest.Server {
 	t.Helper()
-	srv, err := New(Options{Instances: instances}, quietProxyLogger())
+	srv, err := New(Options{Instances: instances, TrustedPeer: anyTestPeer}, quietProxyLogger())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -151,12 +151,12 @@ func TestInstanceProxyTokenInjection(t *testing.T) {
 }
 
 func TestInstanceProxySessionCookieStrip(t *testing.T) {
-	t.Run("token mode drops the competing session cookie, keeps others", func(t *testing.T) {
+	t.Run("token mode drops the competing session cookie, keeps the other daemon cookies", func(t *testing.T) {
 		upstream, capture := newProxyUpstreamFixture(t, nil)
 		proxy := newProxyServerFixture(t, []Instance{{Name: "alpha", URL: upstream.URL, Token: "tok"}})
 
 		resp := proxyGet(t, proxy.URL+"/", map[string]string{
-			"Cookie": sessionCookieName + "=stale; keep=me",
+			"Cookie": sessionCookieName + "=stale; openccu_loom_csrf=me",
 		})
 		resp.Body.Close()
 
@@ -164,8 +164,8 @@ func TestInstanceProxySessionCookieStrip(t *testing.T) {
 		if strings.Contains(gotCookie, sessionCookieName) {
 			t.Errorf("session cookie forwarded upstream: %q", gotCookie)
 		}
-		if !strings.Contains(gotCookie, "keep=me") {
-			t.Errorf("unrelated cookie dropped: %q", gotCookie)
+		if !strings.Contains(gotCookie, "openccu_loom_csrf=me") {
+			t.Errorf("other daemon cookie dropped: %q", gotCookie)
 		}
 		if got := capture.Header().Get("Authorization"); got != "Bearer tok" {
 			t.Errorf("Authorization = %q, want %q", got, "Bearer tok")

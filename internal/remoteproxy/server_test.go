@@ -71,6 +71,7 @@ func serverTNewServer(t *testing.T, names ...string) (handler http.Handler, reco
 		recs[name] = rec
 		opts.Instances = append(opts.Instances, Instance{Name: name, URL: upstream.URL})
 	}
+	opts.TrustedPeer = anyTestPeer
 	srv, err := New(opts, serverTLogger())
 	if err != nil {
 		t.Fatalf("New: unexpected error: %v", err)

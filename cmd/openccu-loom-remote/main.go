@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"log/slog"
 	"net/http"
@@ -21,26 +22,45 @@ import (
 )
 
 func main() {
-	os.Exit(run())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// Release the signal registration as soon as the first signal arrives: a
+	// second one during the drain window then force-quits via default handling.
+	context.AfterFunc(ctx, stop)
+	os.Exit(run(ctx, os.Args[1:]))
 }
 
-func run() int {
-	optionsPath := flag.String("options", "/data/options.json", "path to the add-on options file")
-	listen := flag.String("listen", ":8234", "listen address (must match the add-on's ingress_port)")
-	statePath := flag.String("state", "", "path of the file keeping paired openccu-lite box tokens (empty: memory only)")
-	flag.Parse()
+// run serves until ctx ends and returns the exit code.
+func run(ctx context.Context, args []string) int {
+	flags := flag.NewFlagSet("openccu-loom-remote", flag.ContinueOnError)
+	optionsPath := flags.String("options", "/data/options.json", "path to the add-on options file")
+	listen := flags.String("listen", ":8234", "listen address (must match the add-on's ingress_port)")
+	statePath := flags.String("state", "", "path of the file keeping paired openccu-lite box tokens (empty: memory only)")
+	peer := flags.String("trusted-peer", remoteproxy.SupervisorPeer,
+		"address or network (CIDR) that may connect; every other peer gets 403 (default: the Home Assistant Supervisor)")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
 
+	trusted, err := remoteproxy.ParsePeer(*peer)
+	if err != nil {
+		slog.Error("invalid -trusted-peer", "value", *peer, "error", err)
+		return 1
+	}
 	opts, err := remoteproxy.LoadOptions(*optionsPath)
 	if err != nil {
 		slog.Error("invalid configuration", "path", *optionsPath, "error", err)
 		return 1
 	}
 	opts.StateFile = *statePath
+	opts.TrustedPeer = trusted
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel(opts.LogLevel)}))
 	slog.SetDefault(log)
 	log.Info("starting openccu-loom-remote",
-		"version", build.Version, "instances", len(opts.Instances), "listen", *listen)
+		"version", build.Version, "instances", len(opts.Instances), "listen", *listen, "trusted_peer", trusted.String())
 
 	srv, err := remoteproxy.New(opts, log)
 	if err != nil {
@@ -48,8 +68,6 @@ func run() int {
 		return 1
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	srv.Start(ctx)
 
 	httpSrv := &http.Server{
@@ -71,12 +89,9 @@ func run() int {
 		return 1
 	case <-ctx.Done():
 	}
-	// Release the signal registration before draining: a second signal
-	// during the drain window then force-quits via default handling.
-	stop()
 
 	log.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		log.Warn("shutdown incomplete", "error", err)
