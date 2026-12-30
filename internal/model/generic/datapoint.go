@@ -1709,12 +1709,13 @@ func (d *DataPoint[T]) WaitForConfirmation(ctx context.Context) error {
 //     tracker would always roll back and spam warnings), or
 //   - the value cannot be coerced into T.
 //
-// Otherwise the closure undoes the optimistic state and fires the
-// rollback callbacks with [RollbackReasonSendError]. When the burst-skip
-// rule triggers (an active tracker already holds the same value) no new
-// optimistic state is staged, but the returned closure still rolls back
-// the active one. Calling the
-// closure on a tracker that already confirmed (because the wire
+// Otherwise the closure reports this send as failed. While it is the latest
+// one, that undoes the optimistic state and fires the rollback callbacks with
+// [RollbackReasonSendError]; when a newer write has taken its place, the newer
+// value stays. When the burst-skip rule triggers (an active tracker already
+// holds the same value) no new optimistic state is staged, and the closure
+// stands for the send that staged the active one. Call it at most once.
+// Calling it on a tracker that already confirmed (because the wire
 // dispatch and CCU echo raced ahead of the failure handler) is a
 // safe no-op.
 func (d *DataPoint[T]) ApplyOptimistic(value any) func() {
@@ -1743,8 +1744,7 @@ func (d *DataPoint[T]) ApplyOptimistic(value any) func() {
 		// CallParameterCollector batching a write that was first staged via
 		// sendAndObserve) must still be able to roll it back when the batched
 		// send fails — otherwise the value lingers until the rollback timer
-		// fires. Return a real send-error rollback, not a no-op. rollback is
-		// idempotent, so firing it more than once is safe.
+		// fires. Return a real send-error rollback, not a no-op.
 		return func() { d.failSend(snap.Send) }
 	}
 

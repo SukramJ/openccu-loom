@@ -76,8 +76,9 @@ func New(store Store, publish func(hmevent.Event), logger *slog.Logger) *Journal
 //
 // Of equal entries marked Coalesce only the first within [coalesceWindow] is
 // stored, and its id is returned for the others. The next entry after that
-// says how many were left out; when none follows, one is stored for them.
-// The count of a window that is still open is lost when the process ends.
+// says how many were left out. When none follows, the next entry of another
+// kind or the next [Journal.Purge] stores one for them; a count that neither
+// has stored yet is lost when the process ends.
 func (j *Journal) Append(ctx context.Context, e engine.JournalEntry) (int64, error) {
 	now := time.Now()
 	key := ""

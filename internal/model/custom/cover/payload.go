@@ -511,8 +511,9 @@ func (c *Cover) HADiscoveryEntity() hamodel.Entity {
 //
 // The Blind's variant is propagated through Cover.Variant so subtypes like
 // VariantShade (HmIP-HDM) surface the correct class. When no explicit variant
-// was set (zero value = VariantShutter) a blind always emits "blind": a plain
-// Blind is never a shutter.
+// was set (zero value = VariantShutter) a blind always emits "blind", also when
+// the actuator is set to roller shutter: that takes the tilt away, not the
+// class.
 func (b *Blind) HADiscoveryEntity() hamodel.Entity {
 	if b == nil {
 		return nil

@@ -1,5 +1,41 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.129.0
+
+This release tightens several defaults. Please update, and make a backup
+before: an earlier version does not open the database afterwards.
+
+**Check before the update**
+
+- **Callbacks only from the configured CCUs.** If no values arrive after the
+  update and the log shows `callback.peer.refused`, switch **Restrict callbacks
+  to CCU IPs** off in the settings and restart the add-on.
+- **OIDC lets in only users who have a role.** Set `role_mapping`, or
+  `allow_without_role` for the behaviour before.
+- **Everybody who logs in to Loom itself does so once more.** The Home Assistant
+  sidebar is not affected.
+- **Alarm: "Require code to disarm: Always" is meant literally.** A zone without a
+  PIN can no longer be disarmed over MQTT, system variables or MCP. Wrong codes
+  count per zone.
+
+**New and changed**
+
+- **The first setup is done in the Home Assistant sidebar**; port 8119 no longer
+  offers it.
+- **Every CCU calls back on a secret address.** Nothing to set.
+- **HTTPS stays on when the certificate does not load**, with a temporary one. The
+  sidebar works with HTTPS switched on as well.
+- **Settings → Users shows who is signed in** and ends their sessions.
+- **Blind actuators set to roller shutter have no slats any more** in Home
+  Assistant, the Config UI and Matter.
+- **CUxD blinds get their cover entity**, and Home Assistant no longer warns
+  about `tilt_opened_value` and `tilt_closed_value`.
+- **Matter: a smoke detector whose state is not known yet is shown as not
+  reachable** instead of "no smoke".
+- The add-on is built on Alpine 3.23.
+
+The full list is in the changelog of the project.
+
 ## 0.128.0
 
 - **Loom can search at eQ-3 for newer device firmware once a day** and warns

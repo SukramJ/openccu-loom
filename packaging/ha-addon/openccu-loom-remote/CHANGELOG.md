@@ -4,6 +4,22 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.129.0
+
+- **Check before the update: an instance with an `http://` address needs
+  `allow_http: true`** in the add-on's configuration. Until it is set, the add-on
+  does not connect to that instance and shows what to do. Better: switch HTTPS on
+  in the instance and enter its `https://` address.
+- **The add-on answers only Home Assistant.** Other add-ons and programs on the
+  host get 403.
+- **Home Assistant's cookies, user name and user id are no longer passed on** to
+  the remote instances. A login server in front of an instance gets no cookies
+  either; use an API token there.
+- A pairing that was cancelled leaves no token behind.
+- The add-on is built on Alpine 3.23.
+- **Version follows OpenCCU-Loom 0.129.0.** An instance that is updated to 0.129.0
+  tightens several defaults, see its changelog.
+
 # 0.128.0
 
 - **Version follows OpenCCU-Loom 0.128.0**: an optional daily search for newer

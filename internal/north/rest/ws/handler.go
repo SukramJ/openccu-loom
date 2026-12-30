@@ -236,7 +236,7 @@ func sameOriginHost(originHost string, r *http.Request) bool {
 	return false
 }
 
-// tokenHandshake reports whether the handshake carries a token, the one
+// tokenHandshake reports whether the handshake carries a token of Loom, the one
 // credential a browser never attaches on its own and the only one that skips
 // the Origin gate. With a login the credential it came from decides, because a
 // session cookie next to a bearer header nobody accepted is still a cookie.

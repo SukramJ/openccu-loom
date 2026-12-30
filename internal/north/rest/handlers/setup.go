@@ -36,8 +36,9 @@ type SetupService struct {
 	Centrals CentralAdminService
 	Sections *sqlite.ConfigSectionStore
 	// Required reports first-run state: true only when there is no way to
-	// authenticate yet (no local admin, no YAML user, no CCU-delegated login,
-	// no OIDC, no login through Home Assistant or the openccu-lite box) AND the operator has not closed the surface. It is the
+	// authenticate yet (no local admin, no YAML user, no API token, no
+	// CCU-delegated login, no OIDC, no login through Home Assistant or the
+	// openccu-lite box) AND the operator has not closed the surface. It is the
 	// daemon's firstRunNeedsSetup probe. When false the finalize endpoint is
 	// closed so nobody can register a second admin.
 	Required func(context.Context) bool

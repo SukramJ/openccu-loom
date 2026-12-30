@@ -13,7 +13,7 @@ import (
 type AlarmCodeAttemptsRow struct {
 	Source        string // "<source>/<zone>", or the source alone in an older row
 	Fails         int    // wrong codes since the last lockout
-	Lockouts      int    // lockouts so far; each one lasts longer
+	Lockouts      int    // lockouts so far; each one lasts longer, up to a limit
 	LockedUntilMS int64
 	LastFailureMS int64
 }

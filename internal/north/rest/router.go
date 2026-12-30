@@ -779,9 +779,10 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 		// whether to show the login page; it returns 401 when there
 		// is no active session.
 		if d.Auth != nil {
-			// The per-IP brute-force speed-bump wraps only the login POST — the
-			// SPA is the sole login surface, so this is the one place a sweep can
-			// guess credentials. Nil limiter ⇒ plain handler (test fixtures).
+			// The brute-force speed-bump of the login form. Basic credentials
+			// draw on the same limiter through GuardBasicAuth above, and
+			// changing one's own password counts there as well. Nil limiter ⇒
+			// plain handler (test fixtures).
 			login := handlers.Login(d.Auth, d.LoginRateLimit)
 			if d.LoginRateLimit != nil {
 				r.With(d.LoginRateLimit.Middleware()).Post("/auth/login", login)
@@ -791,8 +792,10 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			r.Post("/auth/logout", handlers.Logout(d.Auth, d.SessionRevoker))
 			r.Get("/auth/me", handlers.Me())
 		}
-		// Routes that ask for no credential but start work or keep state have
-		// the login's kind of speed bump with a budget of their own per route.
+		// Routes that ask for no credential but start work or keep state, each
+		// time they are called, have the login's kind of speed bump with a
+		// budget of their own per route. POST /setup closes itself with its
+		// first success and has none.
 		// They must not draw on the one of the logins: a web page can make a
 		// visitor's browser send them, and would use up that visitor's
 		// attempts.
@@ -1700,7 +1703,8 @@ func nodeUIHandler(d Deps) http.Handler {
 // admin route's Origin against Host; behind such a proxy the browser's
 // Origin never matches the upstream address, so every admin route — every
 // node read since go-fabric-ui 0.10 — would answer 403. The WebSocket
-// handler applies the same rule to its Origin check. A cross-origin page
+// handler reads the header for its Origin check too, on any Host, because a
+// page cannot set a header on that handshake. Here a cross-origin page
 // cannot send the header without a CORS preflight the daemon refuses. A page
 // that reached the daemon under a rebound name can, so the header counts only
 // where Host is an address a proxy uses and such a page cannot have, see
