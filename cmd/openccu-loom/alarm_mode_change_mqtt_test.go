@@ -62,7 +62,8 @@ func TestAModeChangeOverMQTTWithoutTheCodeIsRefusedVisibly(t *testing.T) {
 		t.Errorf("retained state = %q, want armed_away", got)
 	}
 	faults, err := sqlitestore.NewAlarmJournalStore(s.db).Query(t.Context(), sqlitestore.AlarmJournalFilter{Class: hmenum.AlarmJournalClassFault, Limit: 10})
-	if err != nil || len(faults) != 2 || faults[0].Event != "code_missing" {
-		t.Errorf("faults = %+v (%v), want the missing code of both", faults, err)
+	// The master refusal is the same as the one before, so the journal counts it.
+	if err != nil || len(faults) != 1 || faults[0].Event != "code_missing" {
+		t.Errorf("faults = %+v (%v), want one missing code", faults, err)
 	}
 }

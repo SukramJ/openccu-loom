@@ -848,7 +848,8 @@ goes on under it.
   `silence-without-code` override), zone restriction, optional validity
   window (guest codes), enabled flag.
 - **Policy toggles** per zone: code required for arming (default off),
-  code required for disarming (default on when codes exist), code required
+  code required for disarming (default on when codes exist; an explicit "always"
+  refuses the anonymous sources even while no valid PIN exists), code required
   for silence (default **off** — S3; configurable per surface, §16). An arm
   that changes the mode of a zone that is not disarmed can take protection
   away, so it needs the code of a disarm on top of that of an arm, with both
@@ -877,7 +878,7 @@ goes on under it.
   the only path for virtual remote channels. Security keyfobs
   (HmIP-KRCA and peers) sort first in the picker with an "alarm keyfob"
   badge.
-- **Wrong-code handling**: rate limiting + exponential lockout per source,
+- **Wrong-code handling**: rate limiting + exponential lockout per source and zone,
   journal entries, optional tamper event after N failures (keypads
   additionally lock out on-device).
 - **Degradation & break-glass (S6):**

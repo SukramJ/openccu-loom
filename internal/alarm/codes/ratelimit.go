@@ -6,6 +6,7 @@ package codes
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 )
 
 // Rate-limit parameters (notes/concepts/alarm-concept.md §11):
-// the fifth wrong attempt locks a source out; the
+// the fifth wrong attempt for a zone locks a source out of that zone; the
 // lockout duration starts at rateLimitBaseLockout and doubles on every
 // further violation, capped at rateLimitMaxLockout.
 //
@@ -36,25 +37,44 @@ const (
 	attemptSaveTimeout = 2 * time.Second
 )
 
-// rateLimiter tracks wrong-code attempts per source key — the source
-// string of the verb, e.g. "mqtt". It is safe
+// attemptKey is what wrong codes are counted for: the source string of the
+// verb, e.g. "mqtt", and the zone the code was entered for. A source such as
+// MQTT stands for every client of the broker, so counting it alone would let
+// wrong codes for one zone shut the residents out of all the others.
+type attemptKey struct{ source, zone string }
+
+// attemptKeySeparator joins the two halves in the store. No source contains
+// it.
+const attemptKeySeparator = "/"
+
+// stored is the form of the key in the source column of the store.
+func (k attemptKey) stored() string { return k.source + attemptKeySeparator + k.zone }
+
+// parseAttemptKey reads a stored key. A row of a version that counted per
+// source alone has no zone, and stands for every zone of its source.
+func parseAttemptKey(stored string) attemptKey {
+	source, zone, _ := strings.Cut(stored, attemptKeySeparator)
+	return attemptKey{source: source, zone: zone}
+}
+
+// rateLimiter tracks wrong-code attempts per source and zone. It is safe
 // for concurrent use.
 type rateLimiter struct {
 	mu    sync.Mutex
-	state map[string]*rateLimitEntry
+	state map[attemptKey]*rateLimitEntry
 	// store keeps the state across a restart. Nil keeps it in memory only.
 	store  AttemptStore
 	loaded bool
 }
 
-// AttemptStore persists the wrong codes per source. Satisfied by
+// AttemptStore persists the wrong codes per source and zone. Satisfied by
 // *sqlitestore.AlarmCodeAttemptStore.
 type AttemptStore interface {
 	LoadAttempts(ctx context.Context) ([]sqlitestore.AlarmCodeAttemptsRow, error)
 	SaveAttempts(ctx context.Context, row sqlitestore.AlarmCodeAttemptsRow, forgetBeforeMS int64) error
 }
 
-// rateLimitEntry is one source's failure/lockout bookkeeping.
+// rateLimitEntry is one key's failure/lockout bookkeeping.
 type rateLimitEntry struct {
 	fails       int
 	lockouts    int
@@ -64,7 +84,7 @@ type rateLimitEntry struct {
 
 // newRateLimiter returns an empty limiter over store, which may be nil.
 func newRateLimiter(store AttemptStore) *rateLimiter {
-	return &rateLimiter{state: map[string]*rateLimitEntry{}, store: store}
+	return &rateLimiter{state: map[attemptKey]*rateLimitEntry{}, store: store}
 }
 
 // restore reads the stored state before the first use. It is tried again
@@ -87,7 +107,7 @@ func (l *rateLimiter) restore(ctx context.Context, now time.Time) error {
 		// Offsets from now, so the entries follow the monotonic clock.
 		locked := min(time.UnixMilli(r.LockedUntilMS).Sub(now), rateLimitMaxLockout)
 		since := max(now.Sub(time.UnixMilli(r.LastFailureMS)), 0)
-		l.state[r.Source] = &rateLimitEntry{
+		l.state[parseAttemptKey(r.Source)] = &rateLimitEntry{
 			fails: r.Fails, lockouts: r.Lockouts,
 			lockedUntil: now.Add(locked), lastFailure: now.Add(-since),
 		}
@@ -96,29 +116,42 @@ func (l *rateLimiter) restore(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// allow reports whether source may attempt a code check right now. When
+// entry returns what is known about key: its own entry, or else the one its
+// source brought along from a version that did not tell the zones apart. The
+// caller holds the lock.
+func (l *rateLimiter) entry(key attemptKey) *rateLimitEntry {
+	if e := l.state[key]; e != nil {
+		return e
+	}
+	return l.state[attemptKey{source: key.source}]
+}
+
+// allow reports whether key may attempt a code check right now. When
 // locked out it also returns the remaining lockout duration.
-func (l *rateLimiter) allow(source string, now time.Time) (bool, time.Duration) {
+func (l *rateLimiter) allow(key attemptKey, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	e := l.state[source]
+	e := l.entry(key)
 	if e == nil || !now.Before(e.lockedUntil) {
 		return true, 0
 	}
 	return false, e.lockedUntil.Sub(now)
 }
 
-// recordFailure registers a wrong attempt for source. It returns the
-// lockout duration just engaged, or 0 if the source is still under the
+// recordFailure registers a wrong attempt for key. It returns the
+// lockout duration just engaged, or 0 if the key is still under the
 // attempt threshold. err reports that the attempt counts in memory but could
 // not be stored.
-func (l *rateLimiter) recordFailure(ctx context.Context, source string, now time.Time) (lockout time.Duration, err error) {
+func (l *rateLimiter) recordFailure(ctx context.Context, key attemptKey, now time.Time) (lockout time.Duration, err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	e := l.state[source]
+	e := l.state[key]
 	if e == nil {
 		e = &rateLimitEntry{}
-		l.state[source] = e
+		if known := l.entry(key); known != nil {
+			*e = *known
+		}
+		l.state[key] = e
 	}
 	quiet := now.Sub(e.lastFailure)
 	if quiet >= rateLimitForgetFails {
@@ -142,20 +175,20 @@ func (l *rateLimiter) recordFailure(ctx context.Context, source string, now time
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), attemptSaveTimeout)
 	defer cancel()
 	return lockout, l.store.SaveAttempts(ctx, sqlitestore.AlarmCodeAttemptsRow{
-		Source: source, Fails: e.fails, Lockouts: e.lockouts,
+		Source: key.stored(), Fails: e.fails, Lockouts: e.lockouts,
 		LockedUntilMS: e.lockedUntil.UnixMilli(), LastFailureMS: now.UnixMilli(),
 	}, now.Add(-rateLimitForgetLockouts).UnixMilli())
 }
 
-// clear drops what is known about source. Only the duress probes use it.
-func (l *rateLimiter) clear(source string) {
+// clear drops what is known about key. Only the duress probes use it.
+func (l *rateLimiter) clear(key attemptKey) {
 	l.mu.Lock()
-	delete(l.state, source)
+	delete(l.state, key)
 	l.mu.Unlock()
 }
 
 // lockoutDuration computes the exponentially growing lockout for the
-// step-th lockout of a source (0-based), capped at rateLimitMaxLockout.
+// step-th lockout of a key (0-based), capped at rateLimitMaxLockout.
 func lockoutDuration(step int) time.Duration {
 	if step > rateLimitMaxDoublings {
 		step = rateLimitMaxDoublings

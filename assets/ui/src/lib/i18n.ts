@@ -636,7 +636,7 @@ const EN: Catalog = {
   "alarm.policies.code.require_disarm.default":
     "Automatic (on when codes exist)",
   "alarm.policies.code.require_disarm.hint":
-    "Automatic requires a code as soon as this zone has an enabled code. A zone without codes never demands one, so a disarm can never lock you out. The rule also holds for changing the mode of an armed zone. Home Assistant asks for a code there over MQTT only if a code is required to arm; otherwise disarm first.",
+    "Automatic requires a code as soon as this zone has an enabled code. A zone without codes then never demands one, so a disarm can never lock you out. Always requires one even without a valid PIN: MQTT, system variables and the MCP server then cannot disarm the zone, while this web interface, keypads and remote keys still can. The rule also holds for changing the mode of an armed zone. Home Assistant asks for a code there over MQTT only if a code is required to arm; otherwise disarm first.",
   "alarm.policies.code.require_disarm.never": "Never",
   "alarm.policies.code.require_silence": "Require code to silence",
   "alarm.policies.code.require_silence.hint":
@@ -5116,7 +5116,7 @@ const DE: Catalog = {
   "alarm.policies.code.require_disarm.default":
     "Automatisch (an, sobald Codes existieren)",
   "alarm.policies.code.require_disarm.hint":
-    "Automatisch verlangt einen Code, sobald für diese Zone ein aktiver Code existiert. Eine Zone ohne Codes verlangt nie einen — ein Aussperren ist damit ausgeschlossen. Die Regel gilt auch für den Moduswechsel einer scharfen Zone. Home Assistant fragt dabei über MQTT nur dann nach einem Code, wenn auch das Scharfschalten einen verlangt; sonst zuerst unscharf schalten.",
+    "Automatisch verlangt einen Code, sobald für diese Zone ein aktiver Code existiert. Eine Zone ohne Codes verlangt dann nie einen — ein Aussperren ist damit ausgeschlossen. Immer verlangt auch ohne gültige PIN einen: MQTT, Systemvariablen und der MCP-Server können die Zone dann nicht unscharf schalten, diese Oberfläche, Keypads und Fernbedienungstasten weiterhin. Die Regel gilt auch für den Moduswechsel einer scharfen Zone. Home Assistant fragt dabei über MQTT nur dann nach einem Code, wenn auch das Scharfschalten einen verlangt; sonst zuerst unscharf schalten.",
   "alarm.policies.code.require_disarm.never": "Nie",
   "alarm.policies.code.require_silence": "Code zum Stummschalten erforderlich",
   "alarm.policies.code.require_silence.hint":

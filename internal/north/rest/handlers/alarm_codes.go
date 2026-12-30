@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"time"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/go-chi/chi/v5"
@@ -32,6 +33,10 @@ import (
 // silently inert. Both the REST handlers and the WS codes_* commands
 // share AlarmCodeStoreAdmin, so a check here covers both surfaces.
 var ErrInvalidAlarmCode = errors.New("handlers: invalid alarm code request")
+
+// minPINLength is how many characters a new PIN needs at least. A stored one
+// that is shorter goes on working until it is changed.
+const minPINLength = 4
 
 // errUnexpectedBindingTrailer reports extra content after the decoded
 // binding document (e.g. a second concatenated JSON value).
@@ -293,6 +298,9 @@ func (a *AlarmCodeStoreAdmin) CreateCode(ctx context.Context, req hmapi.AlarmCod
 	if err != nil {
 		return hmapi.AlarmCode{}, err
 	}
+	if err := a.checkPINUnused(ctx, row.ID, req); err != nil {
+		return hmapi.AlarmCode{}, err
+	}
 	if err := a.store.Upsert(ctx, row); err != nil {
 		return hmapi.AlarmCode{}, err
 	}
@@ -311,11 +319,32 @@ func (a *AlarmCodeStoreAdmin) UpdateCode(ctx context.Context, id string, req hma
 	if err != nil {
 		return hmapi.AlarmCode{}, false, err
 	}
+	if err := a.checkPINUnused(ctx, id, req); err != nil {
+		return hmapi.AlarmCode{}, false, err
+	}
 	if err := a.store.Upsert(ctx, row); err != nil {
 		return hmapi.AlarmCode{}, false, err
 	}
 	a.notifyChanged()
 	return alarmCodeFromRow(row), true, nil
+}
+
+// checkPINUnused refuses a new PIN that another code of one of the same zones
+// has already: nothing could tell the two apart, so permissions, the name in
+// the journal and the duress mark would be those of only one of them. An update
+// without a PIN cannot be checked, because the store holds no PIN to compare.
+func (a *AlarmCodeStoreAdmin) checkPINUnused(ctx context.Context, id string, req hmapi.AlarmCodeRequest) error {
+	if req.Kind != string(codes.KindPIN) || req.PIN == "" {
+		return nil
+	}
+	rows, err := a.store.GetAll(ctx)
+	if err != nil {
+		return err
+	}
+	if codes.SharesPIN(rows, id, req.PIN, req.Zones) {
+		return fmt.Errorf("pin is already used by another code of the same zone: %w", ErrInvalidAlarmCode)
+	}
+	return nil
 }
 
 // DeleteCode removes a code, reporting whether it existed.
@@ -401,6 +430,9 @@ func validateAlarmCodeWrite(req hmapi.AlarmCodeRequest, existingHash string) err
 	case string(codes.KindPIN):
 		if existingHash == "" && req.PIN == "" {
 			return fmt.Errorf("pin is required for a new pin code: %w", ErrInvalidAlarmCode)
+		}
+		if req.PIN != "" && utf8.RuneCountInString(req.PIN) < minPINLength {
+			return fmt.Errorf("pin needs at least %d characters: %w", minPINLength, ErrInvalidAlarmCode)
 		}
 	case string(codes.KindKeypadSlot):
 		b, err := decodeStrictBinding(req.Binding)

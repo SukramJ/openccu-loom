@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 
 	hapublisher "sukramj.dev/go-hamqtt/publisher"
 )
@@ -170,7 +171,8 @@ func redactCodeFields(doc any) {
 	switch v := doc.(type) {
 	case map[string]any:
 		for k, inner := range v {
-			if k == "code" {
+			// The decoder takes the field in any spelling of its case.
+			if strings.EqualFold(k, "code") {
 				v[k] = redactedCode
 				continue
 			}

@@ -211,7 +211,8 @@ type MotionResetPort interface {
 //     returns a nil error with an empty identity: the requirement is
 //     inert, so a code policy can never lock an zone out when no codes
 //     exist. This resolves the "codes exist" half of the effective
-//     disarm rule the engine cannot see through this port.
+//     disarm rule the engine cannot see through this port. A policy that
+//     asks for a disarm code in any case is the engine's own to enforce.
 type CodeValidator interface {
 	Validate(ctx context.Context, zoneID, verb, code, source string) (identity string, duress bool, err error)
 }
@@ -252,6 +253,10 @@ type JournalEntry struct {
 	IncidentID int64
 	Hidden     bool
 	Details    map[string]any
+	// Coalesce marks an entry its source can cause as often as it likes
+	// without changing anything, such as a refused code. The journal then
+	// stores the first of a run of equal entries and counts the rest.
+	Coalesce bool
 }
 
 // Journal is the engine's journaling facade. Implementations persist
