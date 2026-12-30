@@ -297,9 +297,9 @@ func runLivenessPoll(
 // probe.
 func regaLivenessClient(cc config.CentralConfig) *http.Client {
 	if c := jsonrpcHTTPClient(cc); c != nil {
-		return &http.Client{Timeout: regaLivenessProbeTimeout, Transport: c.Transport}
+		return httpx.StayOnOrigin(&http.Client{Timeout: regaLivenessProbeTimeout, Transport: c.Transport})
 	}
-	return httpx.NewClient(regaLivenessProbeTimeout)
+	return httpx.StayOnOrigin(httpx.NewClient(regaLivenessProbeTimeout))
 }
 
 // probeRegaLiveness performs one GET and classifies the outcome.

@@ -66,3 +66,17 @@ func TestOTLPFailureNamesNoURL(t *testing.T) {
 		}
 	}
 }
+
+// TestOTLPRedirectIsAFailure pins that a redirect is reported and not followed:
+// the page behind it would answer without having got the spans.
+func TestOTLPRedirectIsAFailure(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	mux.Handle("/v1/traces", http.RedirectHandler("/page", http.StatusFound))
+	mux.HandleFunc("/page", func(http.ResponseWriter, *http.Request) {})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	if log := exportSpanTo(t, srv.URL); !strings.Contains(log, "status=302") {
+		t.Errorf("the log does not report the redirect: %q", log)
+	}
+}

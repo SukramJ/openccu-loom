@@ -16,16 +16,17 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/SukramJ/openccu-loom/internal/httpx"
 )
 
 // DefaultStagePath is where the firmware's install_addon expects the
 // verified archive (ADR 0057 decisions 2/3).
 const DefaultStagePath = "/usr/local/tmp/new_addon.tar.gz"
 
-// maxDownloadBytes bounds both the add-on tarball and checksums.txt
-// downloads. The real tarball bundles the binaries of both architectures
+// maxChecksumBytes bounds the checksum file, which is read into memory. A real
+// one has one short line per release asset.
+const maxChecksumBytes = 1 << 20 // 1 MiB
+
+// maxDownloadBytes bounds the add-on tarball. The real tarball bundles the binaries of both architectures
 // (arm64, amd64), each with the embedded SPA; this ceiling is generous but
 // finite so a misbehaving or compromised endpoint cannot exhaust disk.
 const maxDownloadBytes = 512 << 20 // 512 MiB
@@ -61,7 +62,7 @@ const downloadTimeout = 10 * time.Minute
 // long-running download does not share a connection pool with the rest
 // of the daemon, and carries [downloadTimeout] as its request deadline.
 var downloaderClient = sync.OnceValue(func() *http.Client {
-	return httpx.NewClient(downloadTimeout)
+	return newHTTPSClient(downloadTimeout)
 })
 
 // NewDownloader returns a Downloader wired to a bounded HTTP client of
@@ -113,7 +114,7 @@ func (d *Downloader) DownloadAndStage(ctx context.Context, info ReleaseInfo) err
 	}()
 
 	hasher := sha256.New()
-	if err := d.download(ctx, info.Asset.DownloadURL, io.MultiWriter(tmp, hasher)); err != nil {
+	if err := d.download(ctx, info.Asset.DownloadURL, io.MultiWriter(tmp, hasher), maxDownloadBytes); err != nil {
 		_ = tmp.Close()
 		return fmt.Errorf("addonupdate: download asset: %w", err)
 	}
@@ -135,14 +136,14 @@ func (d *Downloader) DownloadAndStage(ctx context.Context, info ReleaseInfo) err
 // hash for info.Asset.Name.
 func (d *Downloader) fetchChecksum(ctx context.Context, info ReleaseInfo) (string, error) {
 	var buf strings.Builder
-	if err := d.download(ctx, info.ChecksumsAsset.DownloadURL, &buf); err != nil {
+	if err := d.download(ctx, info.ChecksumsAsset.DownloadURL, &buf, maxChecksumBytes); err != nil {
 		return "", fmt.Errorf("addonupdate: download checksums.txt: %w", err)
 	}
 	return findChecksumLine(buf.String(), info.Asset.Name)
 }
 
-// download GETs url and copies the (size-bounded) body to dst.
-func (d *Downloader) download(ctx context.Context, url string, dst io.Writer) error {
+// download GETs url and copies the body of at most limit bytes to dst.
+func (d *Downloader) download(ctx context.Context, url string, dst io.Writer, limit int64) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		return err
@@ -158,11 +159,11 @@ func (d *Downloader) download(ctx context.Context, url string, dst io.Writer) er
 	// Read one byte past the ceiling so an oversized body is detected
 	// as an error instead of silently truncating into a checksum
 	// mismatch that hides the real cause.
-	n, err := io.Copy(dst, io.LimitReader(resp.Body, maxDownloadBytes+1))
+	n, err := io.Copy(dst, io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return err
 	}
-	if n > maxDownloadBytes {
+	if n > limit {
 		return ErrDownloadTooLarge
 	}
 	return nil

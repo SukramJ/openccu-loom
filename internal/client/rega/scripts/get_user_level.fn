@@ -1,7 +1,7 @@
 !# openccu-loom — get_user_level
 !# SPDX-License-Identifier: Apache-2.0
 !# Copyright (C) 2026 The openccu-loom Authors.
-!# Params: ##username## (CCU user name; the caller MUST sanitise this to a
+!# Params: username (CCU user name; the caller MUST sanitise this to a
 !#         safe character set before substitution — it is interpolated into
 !#         the script body)
 !# Output: the user's UserLevel as an integer (8=Admin, 2=User, 1=Guest,

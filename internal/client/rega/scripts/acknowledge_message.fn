@@ -1,7 +1,7 @@
 !# openccu-loom — acknowledge_message
 !# SPDX-License-Identifier: Apache-2.0
 !# Copyright (C) 2026 The openccu-loom Authors.
-!# Params: ##message_id##
+!# Params: message_id
 !# Output: {"success":<bool>,"error":"<reason>"}
 !#
 !# Acknowledges a service message (ID_SERVICES) or alarm message

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
+	"github.com/SukramJ/openccu-loom/internal/httpx"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -88,8 +89,14 @@ func NewCcuBackendForInterface(iface hmenum.Interface, xml, json Caller) *CcuBac
 // The name says HTTP rather than firmware because firmware is the one
 // thing it does not serve: [CcuBackend.DownloadFirmware] goes through
 // JSON-RPC and needs nothing from here.
+//
+// The calls carry the session id, so whatever hc does about redirects, they
+// stay on the CCU ([httpx.StayOnOrigin]).
 func (b *CcuBackend) SetHTTPTransport(baseURL string, hc *http.Client, sessionIDFn func() string) {
 	b.baseURL = baseURL
+	if hc != nil {
+		hc = httpx.StayOnOrigin(hc)
+	}
 	b.httpClient = hc
 	b.sessionIDFn = sessionIDFn
 }

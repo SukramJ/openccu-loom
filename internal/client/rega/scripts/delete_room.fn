@@ -1,7 +1,7 @@
 !# openccu-loom — delete_room
 !# SPDX-License-Identifier: Apache-2.0
 !# Copyright (C) 2026 The openccu-loom Authors.
-!# Params: ##name## (room name to delete)
+!# Params: name (room name to delete)
 !# Output: 1 on success, 0 when the room was not found.
 !#
 !# Removes the room from the ID_ROOMS enum and deletes the object.

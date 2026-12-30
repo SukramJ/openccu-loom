@@ -350,3 +350,24 @@ func TestSystemUpdateInfoTreatsExitCodesAboveThreeAsFailure(t *testing.T) {
 		t.Errorf("exit codes below %s count as a working check, want below 4", m[0][1])
 	}
 }
+
+// TestNoScriptNamesAPlaceholderInAComment pins that a value is put into string
+// literals only. In a comment line [EscapeString] protects nothing.
+func TestNoScriptNamesAPlaceholderInAComment(t *testing.T) {
+	t.Parallel()
+	files, err := scriptFS.ReadDir("scripts")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("read scripts: %d, %v", len(files), err)
+	}
+	for _, f := range files {
+		body, err := scriptFS.ReadFile("scripts/" + f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(body), "\n") {
+			if _, comment, found := strings.Cut(line, "!"); found && strings.Contains(comment, "##") {
+				t.Errorf("%s:%d: placeholder in a comment: %s", f.Name(), i+1, line)
+			}
+		}
+	}
+}

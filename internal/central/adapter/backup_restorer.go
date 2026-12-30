@@ -126,6 +126,7 @@ func (r *HTTPBackupRestorer) Restore(ctx context.Context, id string, payload io.
 	if client == nil {
 		client = defaultRestoreClient(r.InsecureSkipTLSVerify)
 	}
+	client = httpx.StayOnOrigin(client)
 
 	tmpFile, err := r.upload(ctx, client, sid, id, payload)
 	if err != nil {
@@ -146,7 +147,7 @@ func (r *HTTPBackupRestorer) upload(ctx context.Context, client *http.Client, si
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.uploadURL(sid), body)
 	if err != nil {
-		return "", fmt.Errorf("backup_restorer: build upload request: %w", err)
+		return "", fmt.Errorf("backup_restorer: build upload request: %w", httpx.WithoutURL(err))
 	}
 	req.Header.Set("Content-Type", contentType)
 	page, err := doRestoreRequest(client, req)
@@ -155,7 +156,7 @@ func (r *HTTPBackupRestorer) upload(ctx context.Context, client *http.Client, si
 	}
 	m := restoreTempFile.FindStringSubmatch(page)
 	if m == nil {
-		return "", fmt.Errorf("%w: fileupload.ccc: %s", ErrRestoreRejected, firstLine(page))
+		return "", fmt.Errorf("%w: fileupload.ccc: %s", ErrRestoreRejected, firstLine(strings.ReplaceAll(page, sid, "…")))
 	}
 	return m[1], nil
 }
@@ -169,7 +170,7 @@ func (r *HTTPBackupRestorer) store(ctx context.Context, client *http.Client, sid
 	form := url.Values{"action": {restoreUploadAction}, "filename": {tmpFile}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return fmt.Errorf("backup_restorer: build store request: %w", err)
+		return fmt.Errorf("backup_restorer: build store request: %w", httpx.WithoutURL(err))
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	page, err := doRestoreRequest(client, req)
@@ -195,7 +196,7 @@ func (r *HTTPBackupRestorer) uploadURL(sid string) string {
 func (r *HTTPBackupRestorer) storeURL(sid string) (string, error) {
 	parsed, err := url.Parse(strings.TrimRight(r.BaseURL, "/") + restoreUploadCGI)
 	if err != nil {
-		return "", fmt.Errorf("backup_restorer: build url: %w", err)
+		return "", fmt.Errorf("backup_restorer: build url: %w", httpx.WithoutURL(err))
 	}
 	q := parsed.Query()
 	q.Set("sid", "@"+sid+"@")

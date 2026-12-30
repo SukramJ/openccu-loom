@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -105,7 +106,7 @@ func TestDeviceIconProxy_Icon_HappyPath(t *testing.T) {
 
 	const iconFile = "swdo.png"
 	const iconPath = "/config/img/devices/250/" + iconFile
-	pngBody := []byte("PNGDATA")
+	pngBody := []byte("\x89PNG\r\n\x1a\nDATA")
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == iconPath {
@@ -185,7 +186,7 @@ func TestDeviceIconProxy_Icon_SendsBasicAuth(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "image/png")
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte("PNGDATA"))
+				_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nDATA"))
 			}))
 			defer srv.Close()
 
@@ -229,7 +230,7 @@ func TestDeviceIconProxy_Icon_HitCached(t *testing.T) {
 		if r.URL.Path == iconPath {
 			w.Header().Set("Content-Type", "image/png")
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("PNGDATA"))
+			_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nDATA"))
 			return
 		}
 		http.NotFound(w, r)
@@ -511,7 +512,7 @@ func TestDeviceIconProxy_Icon_MissExpires_RefetchesAfterOutage(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("PNGDATA"))
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nDATA"))
 	}))
 	defer srv.Close()
 
@@ -528,7 +529,7 @@ func TestDeviceIconProxy_Icon_MissExpires_RefetchesAfterOutage(t *testing.T) {
 	}
 	reachable.Store(true)
 	data, _, ok := proxy.Icon(context.Background(), "AABB0001")
-	if !ok || string(data) != "PNGDATA" {
+	if !ok || string(data) != "\x89PNG\r\n\x1a\nDATA" {
 		t.Fatalf("after the outage: expected the icon to be served again, got ok=%v data=%q", ok, data)
 	}
 }
@@ -616,5 +617,48 @@ func assertEmbeddedIcon(t *testing.T, model, wantFile string) {
 	}
 	if n := resolves.Load(); n != 0 {
 		t.Errorf("central config resolved %d times, want 0 (embed hit must not reach the upstream path)", n)
+	}
+}
+
+// TestDeviceIconProxyServesNothingButPNG pins that an answer of the CCU which is
+// no PNG, or is larger than an icon, is not served, that a PNG is served as one
+// whatever type the CCU names, and that no other address is asked.
+func TestDeviceIconProxyServesNothingButPNG(t *testing.T) {
+	t.Parallel()
+	const png = "\x89PNG\r\n\x1a\n"
+	foreign := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(png)) }))
+	defer foreign.Close()
+	for name, tc := range map[string]struct {
+		body string
+		to   string
+		want bool
+	}{
+		"PNG":            {body: png + "DATA", want: true},
+		"HTML":           {body: "<html><script>1</script></html>"},
+		"too large":      {body: png + strings.Repeat("x", maxIconBytes)},
+		"from elsewhere": {to: foreign.URL},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tc.to != "" {
+				http.Redirect(w, r, tc.to, http.StatusFound)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte(tc.body))
+		}))
+		host, port := splitHostPort(t, srv.URL)
+		proxy := newDeviceIconProxyWith(
+			func(context.Context, string) (string, string, bool) {
+				return "unknown-to-the-snapshot.png", "ccu", true
+			},
+			resolverFromCentrals(config.CentralConfig{Name: "ccu", Host: host, JSONRPCPort: port}),
+		)
+		for _, from := range []string{"CCU", "cache"} {
+			data, contentType, ok := proxy.Icon(t.Context(), "A")
+			if ok != tc.want || ok && (string(data) != tc.body || contentType != "image/png") {
+				t.Errorf("%s from the %s: served=%v type=%q %d bytes, want served=%v", name, from, ok, contentType, len(data), tc.want)
+			}
+		}
+		srv.Close()
 	}
 }

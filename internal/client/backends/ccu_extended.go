@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -688,12 +687,12 @@ func (b *CcuBackend) downloadBackup(ctx context.Context) ([]byte, error) {
 
 	hc := b.httpClient
 	if hc == nil {
-		hc = httpx.NewClient(firmwareDownloadTimeout)
+		hc = httpx.StayOnOrigin(httpx.NewClient(firmwareDownloadTimeout))
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, http.NoBody)
 	if err != nil {
-		return nil, fmt.Errorf("ccu.CreateBackupAndDownload: build download request: %w", err)
+		return nil, fmt.Errorf("ccu.CreateBackupAndDownload: build download request: %w", httpx.WithoutURL(err))
 	}
 
 	resp, err := hc.Do(req)
@@ -704,7 +703,6 @@ func (b *CcuBackend) downloadBackup(ctx context.Context) ([]byte, error) {
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, resp.Body)
 		return nil, fmt.Errorf("ccu.CreateBackupAndDownload: CCU returned HTTP %d", resp.StatusCode)
 	}
 

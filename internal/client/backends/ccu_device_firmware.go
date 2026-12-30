@@ -22,6 +22,7 @@ import (
 	"sukramj.dev/go-hmrpc/jsonrpc"
 
 	"github.com/SukramJ/openccu-loom/internal/devicefirmware"
+	"github.com/SukramJ/openccu-loom/internal/httpx"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
@@ -210,7 +211,7 @@ func (b *CcuBackend) jpagesFirmwareDo(ctx context.Context, method, path, content
 	req, err := http.NewRequestWithContext(ctx, method,
 		strings.TrimRight(b.baseURL, "/")+"/pages/jpages/"+path+"?sid="+url.QueryEscape(sid), body)
 	if err != nil {
-		return nil, fmt.Errorf("ccu device firmware: build request: %w", err)
+		return nil, fmt.Errorf("ccu device firmware: build request: %w", httpx.WithoutURL(err))
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -218,10 +219,7 @@ func (b *CcuBackend) jpagesFirmwareDo(ctx context.Context, method, path, content
 	resp, err := b.jpagesClient().Do(req)
 	if err != nil {
 		// The URL in the error carries the session id.
-		if ue, ok := errors.AsType[*url.Error](err); ok {
-			err = ue.Err
-		}
-		return nil, fmt.Errorf("ccu device firmware: %s %s: %w", method, path, err)
+		return nil, fmt.Errorf("ccu device firmware: %s %s: %w", method, path, httpx.WithoutURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))

@@ -1,7 +1,7 @@
 !# openccu-loom — set_program_state
 !# SPDX-License-Identifier: Apache-2.0
 !# Copyright (C) 2026 The openccu-loom Authors.
-!# Params: ##id## (program ID), ##state## (0 or 1)
+!# Params: id (program ID), state (0 or 1)
 !# Output: final active state (bare ReGa boolean literal)
 !#
 !# Toggles whether a CCU program is active. Silent no-op if the ID does

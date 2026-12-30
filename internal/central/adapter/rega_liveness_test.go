@@ -532,3 +532,23 @@ func TestALatchedOffProbeRefoldsTheGateBeforeItLeaves(t *testing.T) {
 		t.Fatalf("the latch left the tracker at %v, want unknown", got)
 	}
 }
+
+// TestTheLivenessProbeStaysOnTheCCU pins that the probe asks no other address
+// than the CCU's, with the TLS check and without it.
+func TestTheLivenessProbeStaysOnTheCCU(t *testing.T) {
+	t.Parallel()
+	for _, cc := range []config.CentralConfig{{}, {TLS: true, TLSInsecureSkipVerify: true}} {
+		foreign := 0
+		other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { foreign++ }))
+		ccu := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusFound))
+		resp, err := regaLivenessClient(cc).Get(ccu.URL) //nolint:noctx // the client has a timeout
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		ccu.Close()
+		other.Close()
+		if err == nil || foreign != 0 {
+			t.Errorf("TLS %v: err=%v, %d requests at the other address", cc.TLS, err, foreign)
+		}
+	}
+}

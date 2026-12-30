@@ -4,10 +4,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -25,6 +25,14 @@ import (
 // ccuImagePath is the CCU web-server directory that serves the 250px
 // device artwork.
 const ccuImagePath = "/config/img/devices/250"
+
+// iconContentType is what the route answers with, whatever type the CCU names:
+// the artwork is PNG, and another type would let the CCU's answer run as a
+// page of this daemon.
+const iconContentType = "image/png"
+
+// pngSignature begins every PNG file.
+var pngSignature = []byte("\x89PNG\r\n\x1a\n")
 
 // maxIconBytes caps a single icon download so a misbehaving upstream
 // cannot exhaust memory. Real device PNGs are a few KB.
@@ -61,8 +69,7 @@ type deviceIconProxy struct {
 const negativeIconTTL = 5 * time.Minute
 
 type cachedIcon struct {
-	data        []byte
-	contentType string
+	data []byte
 	// expires bounds a negative entry. A successful fetch carries the
 	// zero time and never expires — the artwork is static.
 	expires time.Time
@@ -103,11 +110,11 @@ func newDeviceIconProxyWith(
 		locate:      locate,
 		resolve:     resolve,
 		negativeTTL: negativeIconTTL,
-		secure:      httpx.NewClient(15 * time.Second),
-		insecure: &http.Client{
+		secure:      httpx.StayOnOrigin(httpx.NewClient(15 * time.Second)),
+		insecure: httpx.StayOnOrigin(&http.Client{
 			Timeout:   15 * time.Second,
 			Transport: insecureIconTransport(),
-		},
+		}),
 		cache: map[string]cachedIcon{},
 	}
 }
@@ -151,7 +158,7 @@ func (p *deviceIconProxy) Icon(ctx context.Context, address string) (data []byte
 	// firmware that ships a device the embedded data predates. An embed
 	// hit needs no cache entry: the bytes already live in the binary.
 	if data, ok := ccudata.DeviceImage(filename); ok {
-		return data, "image/png", true
+		return data, iconContentType, true
 	}
 	p.mu.RLock()
 	// Keyed by central as well: an address that repeats across CCUs has one
@@ -160,11 +167,11 @@ func (p *deviceIconProxy) Icon(ctx context.Context, address string) (data []byte
 	c, cached := p.cache[key]
 	p.mu.RUnlock()
 	if cached && (c.expires.IsZero() || time.Now().Before(c.expires)) {
-		return c.data, c.contentType, len(c.data) > 0
+		return c.data, iconContentType, len(c.data) > 0
 	}
 
-	data, contentType = p.fetch(ctx, filename, centralName)
-	entry := cachedIcon{data: data, contentType: contentType}
+	data = p.fetch(ctx, filename, centralName)
+	entry := cachedIcon{data: data}
 	if len(data) == 0 {
 		ttl := p.negativeTTL
 		if ttl <= 0 {
@@ -175,22 +182,22 @@ func (p *deviceIconProxy) Icon(ctx context.Context, address string) (data []byte
 	p.mu.Lock()
 	p.cache[key] = entry
 	p.mu.Unlock()
-	return data, contentType, len(data) > 0
+	return data, iconContentType, len(data) > 0
 }
 
 // fetch pulls the icon for an already-resolved device from its CCU.
 // Returns nil on any failure so Icon caches the (known-device) miss and
 // does not hammer an unreachable CCU on every request.
-func (p *deviceIconProxy) fetch(ctx context.Context, filename, centralName string) (data []byte, contentType string) {
+func (p *deviceIconProxy) fetch(ctx context.Context, filename, centralName string) []byte {
 	if filename == "" || strings.Contains(filename, "..") || !safeIconName.MatchString(filename) {
-		return nil, ""
+		return nil
 	}
 	if p.resolve == nil {
-		return nil, ""
+		return nil
 	}
 	cc, ok := p.resolve(ctx, centralName)
 	if !ok || cc.Host == "" {
-		return nil, ""
+		return nil
 	}
 	url := ccuImageBaseURL(cc) + ccuImagePath + "/" + filename
 	client := p.secure
@@ -199,7 +206,7 @@ func (p *deviceIconProxy) fetch(ctx context.Context, filename, centralName strin
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
-		return nil, ""
+		return nil
 	}
 	// A CCU with authentication enabled protects its web-server paths.
 	// Sending the central's credentials mirrors the XML-RPC client
@@ -212,21 +219,17 @@ func (p *deviceIconProxy) fetch(ctx context.Context, filename, centralName strin
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, ""
+		return nil
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, ""
+		return nil
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIconBytes))
-	if err != nil || len(body) == 0 {
-		return nil, ""
+	body, err := httpx.ReadLimited(resp.Body, maxIconBytes)
+	if err != nil || !bytes.HasPrefix(body, pngSignature) {
+		return nil
 	}
-	contentType = resp.Header.Get("Content-Type")
-	if contentType == "" {
-		contentType = "image/png"
-	}
-	return body, contentType
+	return body
 }
 
 // ccuImageBaseURL builds the CCU web-server base URL (scheme://host:port).

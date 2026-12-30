@@ -82,6 +82,7 @@ func NewOTLPHTTPExporter(cfg OTLPHTTPConfig) *OTLPHTTPExporter {
 	if cfg.Client == nil {
 		cfg.Client = httpx.NewClient(10 * time.Second)
 	}
+	cfg.Client = httpx.WithoutRedirects(cfg.Client)
 
 	e := &OTLPHTTPExporter{
 		cfg:  cfg,

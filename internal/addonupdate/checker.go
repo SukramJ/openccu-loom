@@ -16,8 +16,6 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
-
-	"github.com/SukramJ/openccu-loom/internal/httpx"
 )
 
 // defaultGitHubAPIBase is the REST API root for this project's own
@@ -98,7 +96,7 @@ const releaseCheckTimeout = 30 * time.Second
 // release check does not share a connection pool with unrelated callers,
 // and carries [releaseCheckTimeout] as its request deadline.
 var checkerClient = sync.OnceValue(func() *http.Client {
-	return httpx.NewClient(releaseCheckTimeout)
+	return newHTTPSClient(releaseCheckTimeout)
 })
 
 // NewChecker returns a Checker wired to the real GitHub API over a
