@@ -163,6 +163,16 @@ func boxPairingTransport(pin []byte) *http.Transport {
 	return t
 }
 
+// boxPairingClient returns the client of the pairing calls. It follows no
+// redirect: the code binds the certificate of the box that was asked, and the
+// calls carry the secret of the pairing.
+func boxPairingClient(pin []byte) *http.Client {
+	return &http.Client{
+		Transport:     boxPairingTransport(pin),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
 // requirePeerCertificate refuses a handshake without a server certificate,
 // which leaves the pairing code nothing to bind.
 func requirePeerCertificate(cs tls.ConnectionState) error {
@@ -215,7 +225,7 @@ func startBoxPairing(ctx context.Context, box *url.URL, instance string) (*boxPa
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	starter := &http.Client{Transport: boxPairingTransport(nil)}
+	starter := boxPairingClient(nil)
 	defer starter.CloseIdleConnections()
 	resp, err := starter.Do(req)
 	if err != nil {
@@ -259,7 +269,7 @@ func startBoxPairing(ctx context.Context, box *url.URL, instance string) (*boxPa
 		fingerprint: seen,
 		expires:     time.Now().Add(time.Duration(ans.ExpiresIn) * time.Second),
 		interval:    interval,
-		client:      &http.Client{Transport: boxPairingTransport(pin)},
+		client:      boxPairingClient(pin),
 	}, nil
 }
 
@@ -434,7 +444,11 @@ func (p *instanceProxy) startPairing(ctx context.Context, done <-chan struct{}) 
 	if pending {
 		return p.pairView()
 	}
-	bp, err := startBoxPairing(ctx, boxOrigin(p.target), p.inst.Name)
+	var bp *boxPairing
+	err := errPlainHTTP
+	if !p.transport.refused {
+		bp, err = startBoxPairing(ctx, boxOrigin(p.target), p.inst.Name)
+	}
 	if err != nil {
 		p.log.Warn("box pairing could not start", "error", err)
 		code, msg := pairErrorCode(err)
@@ -505,9 +519,14 @@ func (p *instanceProxy) runPairing(ctx context.Context, sess *pairSession) {
 				TokenName:   res.Name,
 				PairedAt:    time.Now().UTC(),
 			}
-			if err := p.setPaired(cred); err != nil {
+			stored, err := p.setPaired(sess, cred)
+			if err != nil {
 				p.log.Error("storing the paired token failed", "error", err)
 				p.finishPairing(sess, pairStateFailed, "state-write", err.Error())
+				return
+			}
+			if !stored {
+				p.log.Info("the box approved a pairing that was withdrawn; the token stays unused", "token", res.Name)
 				return
 			}
 			p.log.Info("paired with the box", "token", res.Name)
@@ -562,6 +581,8 @@ func (p *instanceProxy) cancelPairing(ctx context.Context) pairView {
 func pairErrorCode(err error) (code, msg string) {
 	var pe *boxPairingError
 	switch {
+	case errors.Is(err, errPlainHTTP):
+		return statusUnencrypted, err.Error()
 	case errors.Is(err, errPairFingerprint):
 		return "fingerprint", err.Error()
 	case errors.Is(err, errPairNoAddonScope):

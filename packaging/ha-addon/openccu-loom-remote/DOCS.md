@@ -26,6 +26,7 @@ log_level: info
 instances:
   - name: main
     url: "http://192.168.1.10:8119"
+    allow_http: true
     token: "<api token created on that instance>"
   - name: garden-house
     url: "https://loom.garden.example:8119"
@@ -35,9 +36,10 @@ instances:
 | Field | Required | Meaning |
 |---|---|---|
 | `name` | yes | Short slug (`A-Z`, `a-z`, `0-9`, `-`, `_`). Becomes the URL path segment and the tile label. |
-| `url` | yes | Base URL of the remote instance's REST/UI port (default `8119`). `http://` for LAN, `https://` for TLS. |
+| `url` | yes | Base URL of the remote instance's REST/UI port (default `8119`). `https://`, or `http://` together with `allow_http`. |
 | `token` | no | API token minted on the remote instance. When set, HA admins land in the UI **without a second login**. When empty, the remote login page is shown instead. |
 | `tls_insecure` | no | Accept a self-signed certificate for this instance's `https` URL. Default `false`. |
+| `allow_http` | no | Connect although `url` starts with `http://`. Default `false`: the add-on does not connect to such an instance, and the panel says so. |
 
 With **one** instance the panel opens the remote UI directly. With
 **several**, the panel shows an overview with live status tiles
@@ -96,13 +98,21 @@ use the manual token then.
 - The add-on sends a remote instance only OpenCCU-Loom's own cookies, not
   the session or the user name of Home Assistant. Its pages still run inside
   Home Assistant, so add only instances you trust like an administrator.
-- For connections across the internet use `https://` or a VPN;
-  `tls_insecure` is meant for self-signed certificates on your own LAN.
+- Over `http://` the token travels unencrypted, and any device between Home
+  Assistant and the instance can read it and change the pages, which then run
+  inside Home Assistant. Prefer `https://`: OpenCCU-Loom serves it on the same
+  port once a certificate is set. Use `allow_http` only on a network where
+  you trust every device, or through a VPN.
+- `tls_insecure` accepts any certificate, so it does not protect against such
+  a device either. It is meant for self-signed certificates on your own LAN.
 - MQTT and Matter of the remote instance are **not** proxied — this
   add-on bridges the UI/REST/WebSocket surface only.
 
 ## Troubleshooting
 
+- **Tile shows "Not connected: http:// needs allow_http"** — the address of the
+  instance starts with `http://`. Change it to `https://`, or set `allow_http`
+  for the instance (see the security notes) and restart the add-on.
 - **Tile shows "Unreachable"** — the proxy cannot reach `url` from the
   HA host. Check routing/VPN and that the remote daemon's REST port is
   open.

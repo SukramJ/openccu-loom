@@ -116,24 +116,44 @@ func (p *instanceProxy) authSource() string {
 
 // setPaired stores the credential a pairing yielded, then makes it the
 // instance's credential and pins its certificate.
-func (p *instanceProxy) setPaired(cred pairedCredential) error {
-	if err := p.store.put(p.inst.Name, cred); err != nil {
-		return err
-	}
+// It does nothing and returns false when sess is no longer the pairing that is
+// waited for: whoever withdrew it wants no credential any more.
+func (p *instanceProxy) setPaired(sess *pairSession, cred pairedCredential) (bool, error) {
 	p.mu.Lock()
+	if p.session != sess || sess.state != boxPairPending {
+		p.mu.Unlock()
+		return false, nil
+	}
+	if err := p.store.put(p.inst.Name, cred); err != nil {
+		p.mu.Unlock()
+		return false, err
+	}
 	p.paired = cred
 	p.mu.Unlock()
 	p.applyPin()
-	return nil
+	return true, nil
 }
 
 // forgetPaired drops the paired credential from memory and from the state
 // file, and lifts its certificate pin.
 func (p *instanceProxy) forgetPaired(reason string) {
+	p.mu.RLock()
+	token := p.paired.Token
+	p.mu.RUnlock()
+	p.forgetPairedToken(token, reason)
+}
+
+// forgetPairedToken is forgetPaired for the credential with that token. It
+// leaves one alone that a new pairing has put in its place meanwhile.
+func (p *instanceProxy) forgetPairedToken(token, reason string) {
+	p.mu.Lock()
+	if p.paired.Token != token {
+		p.mu.Unlock()
+		return
+	}
 	if err := p.store.drop(p.inst.Name); err != nil {
 		p.log.Warn("forgetting the paired token on disk failed", "error", err)
 	}
-	p.mu.Lock()
 	had := p.paired.Token != ""
 	p.paired = pairedCredential{}
 	p.mu.Unlock()
@@ -163,19 +183,32 @@ func (p *instanceProxy) applyPin() {
 // transport when the certificate pin changes; connections of the old one
 // are closed when idle.
 type upstreamTransport struct {
-	https    bool
+	https bool
+	// refused stops every call, see [errPlainHTTP].
+	refused  bool
 	insecure bool
 	cur      atomic.Pointer[http.Transport]
 }
 
-func newUpstreamTransport(target *url.URL, insecure bool) *upstreamTransport {
-	t := &upstreamTransport{https: target.Scheme == "https", insecure: insecure}
+// errPlainHTTP stands for an instance whose URL is http:// without
+// [Instance.AllowHTTP]. It is not connected to.
+var errPlainHTTP = errors.New("the connection to the instance is not encrypted, and allow_http is not set for it")
+
+func newUpstreamTransport(target *url.URL, inst Instance) *upstreamTransport {
+	t := &upstreamTransport{https: target.Scheme == "https", insecure: inst.TLSInsecure}
+	t.refused = !t.https && !inst.AllowHTTP
 	t.cur.Store(t.build(nil))
 	return t
 }
 
 // RoundTrip implements http.RoundTripper.
 func (t *upstreamTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if t.refused {
+		if r.Body != nil {
+			_ = r.Body.Close()
+		}
+		return nil, errPlainHTTP
+	}
 	return t.cur.Load().RoundTrip(r)
 }
 
@@ -250,7 +283,7 @@ func newInstanceProxy(inst Instance, prefix string, store *pairStore, log *slog.
 		log:       log.With("instance", inst.Name),
 		normURL:   normaliseInstanceURL(inst.URL),
 		store:     store,
-		transport: newUpstreamTransport(target, inst.TLSInsecure),
+		transport: newUpstreamTransport(target, inst),
 	}
 	if cred, ok := store.get(inst.Name); ok {
 		p.paired = cred
@@ -266,7 +299,11 @@ func newInstanceProxy(inst Instance, prefix string, store *pairStore, log *slog.
 		FlushInterval: -1,
 		ErrorLog:      slog.NewLogLogger(p.log.Handler(), slog.LevelWarn),
 	}
-	p.client = &http.Client{Transport: p.transport}
+	p.client = &http.Client{
+		Transport: p.transport,
+		// The probes carry the token, and a redirect may lead anywhere.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	return p, nil
 }
 
@@ -516,8 +553,12 @@ func (p *instanceProxy) errorHandler(w http.ResponseWriter, r *http.Request, err
 		p.log.Debug("client canceled upstream request", "path", r.URL.Path)
 		return
 	}
+	if errors.Is(err, errPlainHTTP) {
+		serveMessage(w, r, http.StatusBadGateway, func(loc locale) string { return fmt.Sprintf(loc.unencrypted, p.inst.Name) })
+		return
+	}
 	p.log.Warn("upstream request failed", "path", r.URL.Path, "error", err)
-	serveUnreachable(w, r, p.inst.Name)
+	serveMessage(w, r, http.StatusBadGateway, func(loc locale) string { return fmt.Sprintf(loc.unreachable, p.inst.Name) })
 }
 
 // isAuthWall reports whether an upstream answer is the openccu-lite box's
