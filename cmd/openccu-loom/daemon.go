@@ -497,7 +497,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// One allowlist instance serves both listeners; it re-resolves the CCU
 	// set on its own so a central adopted at runtime is not refused until the
 	// next restart.
-	callbackAllow := newCallbackAllowlist(ctx, cfg, sqCentrals, logger)
+	callbackAllow := newCallbackAllowlist(ctx, cfg, sqCentrals, reg, logger)
 	cb, stopCallback := wireCallbackReceiver(ctx, cfg, callbackAllow, logger)
 	reportsEnv.cb = cb
 	defer stopCallback()
@@ -647,7 +647,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	if ov.authSessions != nil {
 		sessionPersist = ov.authSessions
 	}
-	as := buildAuthStores(cfg, wsHub, sessionPersist, logger) //nolint:contextcheck // session-store hydration runs at boot wiring with a background ctx; there is no request ctx here
+	as := buildAuthStores(cfg, wsHub, sessionPersist, ov.sqUsers, logger) //nolint:contextcheck // session-store hydration runs at boot wiring with a background ctx; there is no request ctx here
 	users := as.users
 	tokens := as.tokens
 	sessions := as.sessions
@@ -891,8 +891,11 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// First-run probe gates the SPA onboarding endpoints. Built independently
 	// of the UI router so it works whenever REST is up, even with the
 	// diagnostic UI disabled.
-	noUsers := firstRunProbe(cfg, sqUsers, sqTokens, sqCentrals)
+	noUsers := firstRunProbe(cfg, sqUsers, sqTokens, sqCentrals, ov.overlayErr)
 	warnOnDormantOnboarding(ctx, cfg, sqUsers, sqTokens, sqCentrals, logger)
+	lastLogin := &lastLoginGuard{cfg: cfg, users: sqUsers, tokens: sqTokens, centrals: sqCentrals}
+	restTokenAdmin, restCentralAdmin := guardLastLogin(lastLogin, tokenAdminSvc, centralAdminSvc)
+	restConfigAdmin := guardLastLoginSettings(lastLogin, configAdminSvc, configStore)
 
 	// Operator warnings aggregate the health tracker, the incident journal
 	// and the per-central service messages; silences persist per user in
@@ -977,13 +980,13 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 		auditRead:              auditRead,
 		auditRec:               auditRec,
 		restAuth:               restAuth,
-		configSvc:              configAdminSvc,
+		configSvc:              restConfigAdmin,
 		userSvc:                userAdminSvc,
 		passwordSvc:            selfPasswordSvc,
 		prefSvc:                prefSvc,
 		areaSvc:                areaSvc,
-		tokenSvc:               tokenAdminSvc,
-		centSvc:                centralAdminSvc,
+		tokenSvc:               restTokenAdmin,
+		centSvc:                restCentralAdmin,
 		discovery:              discoveryDeps,
 		translations:           translations,
 		catalogs:               catalogs,

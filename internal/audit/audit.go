@@ -396,6 +396,10 @@ const (
 	ActionLogin       Action = "login"
 	ActionLoginFailed Action = "login_failed"
 	ActionLogout      Action = "logout"
+
+	// ActionSessionsEnd records an administrator ending the sessions of one
+	// principal. The Note names the principal.
+	ActionSessionsEnd Action = "sessions_end"
 )
 
 // Entry is one recorded change. The producer (adapter / handler) fills it;

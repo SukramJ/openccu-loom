@@ -930,10 +930,12 @@ func (w *wsHubQuery) FirmwareInfo(_ context.Context) (map[string]any, error) {
 
 func (w *wsHubQuery) TriggerFirmwareUpdate(ctx context.Context) error {
 	h := w.model
-	if h == nil {
+	if h == nil || h.Update == nil {
 		return errors.New("ws: hub not available")
 	}
-	return h.TriggerFirmwareUpdateRemote(ctx)
+	// The REST route's own path: it also marks the update as running and
+	// watches for its end.
+	return h.Update.Install(ctx)
 }
 
 func (w *wsHubQuery) InboxDevices(_ context.Context) ([]map[string]any, error) {

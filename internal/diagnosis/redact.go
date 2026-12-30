@@ -234,7 +234,7 @@ func (r *Redactor) plainValue(v string) bool {
 
 // Text scrubs free text in the order of the rule list: known identifiers
 // longest first and in any case, then the pattern steps, then IP
-// addresses.
+// addresses. The device serials the list has no pattern for come last.
 func (r *Redactor) Text(v string) string {
 	if v == "" {
 		return v
@@ -256,7 +256,40 @@ func (r *Redactor) Text(v string) string {
 			})
 		}
 	}
-	return v
+	return r.replaceSerials(v)
+}
+
+// serialRun finds a run that may be a device serial, with its channel:
+// "LEQ1234567:1". The rule list's device_address step knows only the 14 hex
+// digits of a HomematicIP address; [serialLike] tells a serial from a
+// constant, which RE2 cannot express without lookahead.
+var serialRun = regexp.MustCompile(`\b[0-9A-Z]{8,31}(?::\d{1,3})?\b`)
+
+// serialLike reports whether an upper-case run is a device serial rather
+// than a protocol constant: a serial mixes letters with several digits,
+// "UNREACH" and "CONFIG_PENDING" carry none.
+func serialLike(run string) bool {
+	run, _, _ = strings.Cut(run, ":")
+	var letters, digits int
+	for _, c := range run {
+		if c >= '0' && c <= '9' {
+			digits++
+		} else {
+			letters++
+		}
+	}
+	return letters >= 1 && digits >= 2
+}
+
+// replaceSerials replaces every device serial in v by its token, the one a
+// structured field with the same serial gets.
+func (r *Redactor) replaceSerials(v string) string {
+	return serialRun.ReplaceAllStringFunc(v, func(m string) string {
+		if !serialLike(m) {
+			return m
+		}
+		return r.mint(r.rules.identifier["device_address"], m)
+	})
 }
 
 // replaceKnown replaces every known identifier at least the rules' minimum

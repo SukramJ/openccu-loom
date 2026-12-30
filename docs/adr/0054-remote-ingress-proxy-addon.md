@@ -18,7 +18,7 @@ The obvious shortcut — pointing HA Ingress at a remote host — does not
 exist: Ingress only proxies into an add-on container. And the ADR 0044
 auth passthrough cannot be reused across a network boundary by design:
 its trust chain requires the supervised environment, the Supervisor's
-subnet (`172.30.32.0/23`) as TCP peer, and the `X-Ingress-Path` header.
+address (`172.30.32.2`) as TCP peer, and the `X-Ingress-Path` header.
 A remote daemon sees none of these; trusting any of them from a
 non-Supervisor peer would be a spoofable header check.
 

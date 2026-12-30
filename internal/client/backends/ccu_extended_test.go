@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
 // ---------------------------------------------------------------------------
@@ -2010,5 +2011,38 @@ func TestCcuEnterSafeModeAndRecoveryModeAreIndependentCalls(t *testing.T) {
 	}
 	if method, _, _ := loadArgs(j); method != "RecoveryMode.enter" {
 		t.Fatalf("after EnterRecoveryMode, method=%s, want RecoveryMode.enter", method)
+	}
+}
+
+// TestTextTheCCUMethodsCannotTakeIsRefusedUnsent verifies that a name with a
+// backslash or a control character never reaches the CCU's own methods, which
+// put it into a script.
+func TestTextTheCCUMethodsCannotTakeIsRefusedUnsent(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	for _, name := range []string{`a\b`, "a\nb"} {
+		for method, call := range map[string]func(*CcuBackend) error{
+			"RenameDevice":  func(b *CcuBackend) error { _, err := b.RenameDevice(ctx, 1, name); return err },
+			"RenameChannel": func(b *CcuBackend) error { _, err := b.RenameChannel(ctx, 1, name); return err },
+			"SetBool":       func(b *CcuBackend) error { return b.SetSystemVariable(ctx, name, true) },
+			"SetMetadata":   func(b *CcuBackend) error { return b.SetInHeatingGroupMetadata(ctx, name, true) },
+			"DeviceRegaID":  func(b *CcuBackend) error { _, err := b.DeviceRegaID(ctx, name); return err },
+			"Get":           func(b *CcuBackend) error { _, err := b.GetSystemVariable(ctx, name); return err },
+			"Delete":        func(b *CcuBackend) error { _, err := b.DeleteSystemVariable(ctx, name); return err },
+			"CreateBool":    func(b *CcuBackend) error { _, err := b.CreateSystemVariableBool(ctx, name, true); return err },
+			"CreateFloat":   func(b *CcuBackend) error { _, err := b.CreateSystemVariableFloat(ctx, name, 0, 1); return err },
+			"CreateEnum": func(b *CcuBackend) error {
+				_, err := b.CreateSystemVariableEnum(ctx, "ok", []string{"on", name})
+				return err
+			},
+		} {
+			j := &fakeCaller{}
+			if err := call(NewCcuBackend(nil, j)); !errors.Is(err, hmerr.ErrUnencodableString) {
+				t.Errorf("%s(%q) = %v, want ErrUnencodableString", method, name, err)
+			}
+			if _, _, sent := loadArgs(j); sent {
+				t.Errorf("%s(%q) reached the CCU", method, name)
+			}
+		}
 	}
 }

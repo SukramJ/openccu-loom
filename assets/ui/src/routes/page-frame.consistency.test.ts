@@ -70,6 +70,16 @@ describe("page frame", () => {
   });
 });
 
+describe("markup from strings", () => {
+  it("no component renders a string as HTML", () => {
+    const src = join(ROUTES, "..");
+    const offenders = readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".svelte"))
+      .filter((f) => readFileSync(join(src, f), "utf8").includes("{@html"));
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe("page title", () => {
   it("no view hand-rolls an <h1>; PageHeader owns it", () => {
     const offenders: string[] = [];

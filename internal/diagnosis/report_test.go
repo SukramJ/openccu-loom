@@ -138,7 +138,11 @@ func sampleCut() Cut {
 			Placeholders: map[string]string{"central": "wohnzimmer", "interface_id": "wohnzimmer-HmIP-RF", "advertised_host": adv},
 		},
 		Steps: []hmapi.ReportStep{{Number: 1, Name: "state registering -> connected", Start: start, Result: "ok"}},
-		Calls: []hmapi.ReportCall{{At: start, Method: "init", Interface: "HmIP-RF", Outcome: "error", Error: "dial tcp 192.168.17.4:2010: refused"}},
+		Calls: []hmapi.ReportCall{
+			{At: start, Method: "init", Interface: "HmIP-RF", Outcome: "error", Error: "dial tcp 192.168.17.4:2010: refused"},
+			// A fault that names a device no structured field names.
+			{At: start, Method: "updateFirmware", Interface: "BidCos-RF", Outcome: "fault", Error: "Bootloader in device " + sampleSerial + " didn't start"},
+		},
 		Log: []hmapi.ReportLogRecord{{
 			At: start, Level: "DEBUG", Message: "event for 0021BE9957782F:1 from wohnzimmer",
 			Attrs: map[string]string{"central": "wohnzimmer", "peer": "192.168.17.4:2010", "sysvar": "Anwesenheit Markus", "new_key": "Keller"},
@@ -147,6 +151,9 @@ func sampleCut() Cut {
 		CallsOK:  map[string]int{},
 	}
 }
+
+// sampleSerial is a BidCos serial only a call's error text names.
+const sampleSerial = "KEQ0000099"
 
 // sampleRefusedPeer is a peer the sample allow-list refused inside the
 // sample cut's window.
@@ -179,7 +186,7 @@ func TestPublicVariantLeaksNoIdentifier(t *testing.T) {
 	pub := Public(&full, rs)
 	b, _ := json.Marshal(pub)
 	md := Markdown(&pub)
-	for _, leak := range []string{"wohnzimmer", "192.168.17.4", "192.168.17.9", "0021BE9957782F", "Anwesenheit Markus", "Keller", sampleRefusedPeer} {
+	for _, leak := range []string{"wohnzimmer", "192.168.17.4", "192.168.17.9", "0021BE9957782F", "Anwesenheit Markus", "Keller", sampleRefusedPeer, sampleSerial} {
 		if strings.Contains(string(b), leak) {
 			t.Errorf("public JSON contains %q", leak)
 		}
@@ -192,6 +199,9 @@ func TestPublicVariantLeaksNoIdentifier(t *testing.T) {
 	}
 	if !strings.Contains(string(b), "HmIP-RF") {
 		t.Error("the interface name did not survive")
+	}
+	if !strings.Contains(string(b), "Bootloader in device device#") {
+		t.Error("the fault text around the serial did not survive")
 	}
 	// The same full report renders the same public tokens twice.
 	again := Public(&full, rs)

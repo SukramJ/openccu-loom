@@ -9,6 +9,7 @@
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
   import SectionEditor from "$lib/components/settings/SectionEditor.svelte";
   import UsersAdmin from "$lib/components/settings/UsersAdmin.svelte";
+  import SessionsAdmin from "$lib/components/settings/SessionsAdmin.svelte";
   import TokensAdmin from "$lib/components/settings/TokensAdmin.svelte";
   import VisibilityAdmin from "$lib/components/settings/VisibilityAdmin.svelte";
   import ChangePasswordCard from "$lib/components/settings/ChangePasswordCard.svelte";
@@ -893,7 +894,10 @@
         <VisibilityAdmin />
 
       {:else if activeTab === "users"}
-        <UsersAdmin />
+        <div class="space-y-8">
+          <UsersAdmin />
+          <SessionsAdmin />
+        </div>
 
       {:else if activeTab === "groups"}
         <RoomsFunctionsAdmin />

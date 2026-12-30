@@ -159,7 +159,7 @@ north:
       # plain build / Docker image. Set true/false to override (false opts out).
       # ha_ingress:
       #   enabled: false                  # unset → on in the HA add-on; false opts out
-      #   trusted_proxy_cidr: "172.30.32.0/23"  # HA Supervisor subnet
+      #   trusted_proxy_cidr: "172.30.32.2/32"  # HA Supervisor
       #   role: admin                     # granted role: admin | operator | viewer
       # Idle timeout for a logged-in session. A session unused for longer than
       # this is evicted on its next request, even while its absolute lifetime

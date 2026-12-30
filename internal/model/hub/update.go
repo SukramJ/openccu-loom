@@ -28,7 +28,7 @@ type Update struct {
 	// The zero value gives correct no-service behaviour; the install
 	// service is intentionally not registered because no InstallWriter
 	// is wired on the Update struct (install is triggered via
-	// Hub.TriggerFirmwareUpdateRemote).
+	// [Update.Install]).
 	payload.ServiceRegistry
 
 	// FirmwareUpdater is the optional CCU-side install trigger wired

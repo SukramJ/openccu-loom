@@ -112,7 +112,7 @@ func TestRestartRequiredDiff_SingleFieldChange(t *testing.T) {
 		},
 		{
 			path:   "callback.restrict_source_ips",
-			mutate: func(c *Config) { c.Callback.RestrictSourceIPs = true },
+			mutate: func(c *Config) { c.Callback.RestrictSourceIPs = new(false) },
 		},
 		{
 			path:   "callback.max_connections",

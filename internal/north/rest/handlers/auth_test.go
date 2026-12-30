@@ -122,7 +122,7 @@ func TestLogin_HappyPath(t *testing.T) {
 	body := strings.NewReader(`{"username":"admin","password":"secret"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", body)
 	w := httptest.NewRecorder()
-	Login(d).ServeHTTP(w, req)
+	Login(d, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
@@ -142,7 +142,7 @@ func TestLogin_WrongPassword_Returns401(t *testing.T) {
 	body := strings.NewReader(`{"username":"admin","password":"wrong"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", body)
 	w := httptest.NewRecorder()
-	Login(d).ServeHTTP(w, req)
+	Login(d, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", w.Code)
@@ -154,7 +154,7 @@ func TestLogin_InvalidJSON_Returns400(t *testing.T) {
 	d := newTestAuthDeps(t)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader("NOT JSON"))
 	w := httptest.NewRecorder()
-	Login(d).ServeHTTP(w, req)
+	Login(d, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", w.Code)
@@ -166,7 +166,7 @@ func TestLogin_NilDeps_Returns503(t *testing.T) {
 	body := strings.NewReader(`{"username":"admin","password":"secret"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", body)
 	w := httptest.NewRecorder()
-	Login(nil).ServeHTTP(w, req)
+	Login(nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d", w.Code)

@@ -43,7 +43,7 @@ func (e *reportEnv) env(name string) diagnosis.Env {
 		},
 		Interfaces:             map[string]hmapi.ReportInterface{},
 		AdvertisedHostOverride: e.cfg.Callback.PublicHost != "",
-		AllowList:              e.cfg.Callback.RestrictSourceIPs,
+		AllowList:              e.cfg.Callback.SourceIPsRestricted(),
 		Deployment:             string(deploymentKind()),
 		Container:              inContainer(),
 		LocalAddrs:             netroute.LocalAddrs,

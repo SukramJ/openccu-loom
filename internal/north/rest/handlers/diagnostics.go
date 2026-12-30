@@ -6,7 +6,6 @@ package handlers
 import (
 	"context"
 	"net/http"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -288,17 +287,13 @@ func Diagnostics(deps DiagnosticsDeps) http.HandlerFunc { //nolint:gocognit,funl
 // incidents, health notes and status reasons, carries the same token within
 // the dump: the envelope's sections still join, and the interface name of an
 // interface id stays readable. Tokens of two dumps do not correlate.
-//
-// Device serials outside the rule list's address pattern (a BidCos serial
-// such as "LEQ1234567") are tokenised by [anonymiseFreeText] afterwards
-// until the shared rule list carries a pattern for them.
 func anonymiseDiagnostics(env *DiagnosticsEnvelope) error {
 	rules, err := redactionRules()
 	if err != nil {
 		return err
 	}
 	red := rules.New(nil)
-	text := func(s string) string { return anonymiseFreeText(red.Text(s)) }
+	text := red.Text
 
 	// The identifiers the structured fields name, before any free text.
 	for i := range env.Interfaces {
@@ -374,52 +369,6 @@ func mapStrings(in []string, f func(string) string) []string {
 		out[i] = f(s)
 	}
 	return out
-}
-
-var (
-	// addressLikeRe matches a token shaped like a Homematic device address or
-	// serial — "LEQ1234567", "VCU0000123", "0001D3C99C1234", optionally with a
-	// ":<channel>" suffix. Incident details and status reasons splice these
-	// into free text, so they have to be redacted wherever they appear rather
-	// than only in dedicated address fields. [addressLike] applies the
-	// letters-and-digits test RE2 cannot express without lookahead.
-	addressLikeRe = regexp.MustCompile(`\b[0-9A-Z]{8,20}(?::\d{1,3})?\b`)
-	// ipv4Re matches a dotted-quad literal. The CCU's address reaches free
-	// text through connection errors ("dial tcp 10.0.0.5:2010: …").
-	ipv4Re = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
-)
-
-// anonymiseFreeText tokenises the address- and host-shaped substrings of s,
-// leaving the surrounding prose readable — an operator triaging from the dump
-// still sees which error occurred, only not on which device or host.
-func anonymiseFreeText(s string) string {
-	if s == "" {
-		return ""
-	}
-	s = ipv4Re.ReplaceAllStringFunc(s, func(m string) string { return anonToken("host", m) })
-	return addressLikeRe.ReplaceAllStringFunc(s, func(m string) string {
-		if !addressLike(m) {
-			return m
-		}
-		return anonToken("addr", m)
-	})
-}
-
-// addressLike reports whether an uppercase-alphanumeric token is plausibly a
-// device address rather than a protocol constant. Homematic serials always mix
-// letters with several digits, while the constants that share the character
-// class ("UNREACH", "CONFIG_PENDING") carry no digits at all.
-func addressLike(tok string) bool {
-	var letters, digits int
-	for _, r := range tok {
-		switch {
-		case r >= '0' && r <= '9':
-			digits++
-		case r >= 'A' && r <= 'Z':
-			letters++
-		}
-	}
-	return letters >= 1 && digits >= 2
 }
 
 func parseBool(raw string, defaultVal bool) bool {

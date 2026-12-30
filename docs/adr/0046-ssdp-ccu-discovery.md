@@ -45,8 +45,13 @@ let the operator **adopt** or **ignore** each find.
 
 3. **Identity.** The stable id is the UDN serial
    (`uuid:upnp-BasicDevice-1_0-<SERIAL>`), falling back to the last 10
-   characters of `modelDescription` (homematicip_local's convention). It dedupes
-   responses and keys the ignore list.
+   characters of `modelDescription` (homematicip_local's convention). It keys the
+   ignore list. An entry is identified by serial and host together: two hosts
+   that report the same serial are listed as two, so neither hides the other.
+
+   A description is fetched only from the host that answered, in the form a CCU
+   announces it (`http://<its address>/upnp/basic_dev.cgi`, the scheme's default
+   port), directly and without following a redirect.
 
 4. **Ignore list.** Persistent, keyed by serial
    (`discovery_ignored_ccus` table, migration 023, modelled on the
@@ -71,7 +76,8 @@ let the operator **adopt** or **ignore** each find.
 
 - One-click CCU adoption instead of hand-typing an address; better first-run UX.
 - A new always-on multicast scan loop. Bounded: one small datagram per
-  interface per interval, results capped by what answers on the LAN.
+  interface per interval, at most 64 descriptions fetched per scan and
+  128 centrals kept.
 - The scope deliberately diverges from homematicip_local (OpenCCU-only) by
   also accepting classic eQ-3 / HomeMatic / OpenCCU centrals.
 - Multicast reachability varies by network topology (some container bridges

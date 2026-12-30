@@ -342,6 +342,7 @@ type MemoryUserStore struct {
 	// credential this store has already checked. See [VerifiedBasicCache]
 	// for why that is safe; a nil cache simply verifies every time.
 	verified *VerifiedBasicCache
+	gate     *PasswordGate
 }
 
 type userRecord struct {
@@ -351,7 +352,7 @@ type userRecord struct {
 
 // NewMemoryUserStore constructs a user store.
 func NewMemoryUserStore() *MemoryUserStore {
-	return &MemoryUserStore{users: make(map[string]userRecord), verified: NewVerifiedBasicCache()}
+	return &MemoryUserStore{users: make(map[string]userRecord), verified: NewVerifiedBasicCache(), gate: NewPasswordGate()}
 }
 
 // Put stores or replaces a user under its canonical subject.
@@ -467,20 +468,26 @@ func HashPassword(password string) (string, error) {
 // When the username is not registered a dummy bcrypt compare is performed
 // against [DummyBcryptHash] so the response time is indistinguishable from
 // the wrong-password path, preventing user-enumeration via timing analysis.
-func (s *MemoryUserStore) AuthenticateBasic(_ context.Context, username, password string) (Identity, error) {
+func (s *MemoryUserStore) AuthenticateBasic(ctx context.Context, username, password string) (Identity, error) {
 	subject := CanonicalSubject(username)
 	rec, ok := s.users[subject]
 	if !ok {
 		// Consume roughly the same wall-clock as a real bcrypt verify so
 		// an attacker cannot distinguish "no such user" from "wrong password"
 		// by measuring response latency.
-		_ = bcrypt.CompareHashAndPassword(DummyBcryptHash(), []byte(password))
+		_, _ = s.gate.Compare(ctx, string(DummyBcryptHash()), password)
 		return Identity{}, ErrUnauthenticated
 	}
 	if looksLikeBcryptHash(rec.password) {
+		var gateErr error
 		ok := s.verified.Verify(subject, rec.password, password, func() bool {
-			return bcrypt.CompareHashAndPassword([]byte(rec.password), []byte(password)) == nil
+			var match bool
+			match, gateErr = s.gate.Compare(ctx, rec.password, password)
+			return match
 		})
+		if gateErr != nil {
+			return Identity{}, gateErr
+		}
 		if !ok {
 			return Identity{}, ErrUnauthenticated
 		}

@@ -744,6 +744,7 @@ func TestLiveFirmwareUpdateError(t *testing.T) {
 
 	c := dialWS(t, server)
 	waitForRegistered(t, hub)
+	grantIdentity(hub, testAdminIdentity)
 
 	res := c.call("r1", "firmware.update", map[string]any{})
 	if res.Error == nil || res.Error.Code != CommandErrorInternal {

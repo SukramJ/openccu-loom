@@ -229,9 +229,12 @@ restarts.
 `max_connections` caps the number of concurrent connections each
 callback listener accepts (`0` uses the default of `64`) — a guard
 against a misbehaving or hostile peer exhausting file descriptors.
-`restrict_source_ips`, when `true`, makes the listeners accept
-callbacks only from the configured CCU IPs (plus loopback); leave it
-`false` unless every CCU address is static and known. Both are read
+`restrict_source_ips` (default `true`) makes the listeners accept
+callbacks only from the addresses of the configured CCUs (plus loopback).
+A host name is resolved again every 30 seconds. Set it to `false` only
+where a NAT or a container network rewrites the CCU's address; the log
+then shows `callback.peer.refused` with the address the daemon sees, and
+no values arrive. Both are read
 once, when the listeners bind, so changing either is restart-required —
 the config editor marks them accordingly.
 
@@ -269,7 +272,7 @@ Home Assistant Supervisor as an admin without a local login. It is a
 deliberate, supervised-only auth bypass; a genuine token or session
 always wins over it:
 
-Defaults not shown in the reference: `north.rest.auth.ha_ingress.enabled` supervised add-on: `true`, else `false`; `north.rest.auth.ha_ingress.trusted_proxy_cidr` `172.30.32.0/23` (Supervisor); `north.rest.auth.ha_ingress.role` `admin`.
+Defaults not shown in the reference: `north.rest.auth.ha_ingress.enabled` supervised add-on: `true`, else `false`; `north.rest.auth.ha_ingress.trusted_proxy_cidr` `172.30.32.2/32` (Supervisor); `north.rest.auth.ha_ingress.role` `admin`.
 
 Authentication setup (Basic, Session, API tokens, OIDC, CCU-delegated
 login, and HA Ingress passthrough) is covered in detail on the auth

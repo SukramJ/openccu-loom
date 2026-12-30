@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -278,8 +279,9 @@ type meResponse struct {
 
 // Login authenticates the supplied credentials against the user store
 // and, on success, issues a session cookie the browser uses for every
-// subsequent REST + SPA request.
-func Login(d *AuthDeps) http.HandlerFunc {
+// subsequent REST + SPA request. throttle bounds the wrong passwords per
+// account; the budget of the caller's address is the route's.
+func Login(d *AuthDeps, throttle auth.AccountThrottle) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if d == nil || d.Sessions == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -301,6 +303,10 @@ func Login(d *AuthDeps) http.HandlerFunc {
 				problem.New(problem.TypeBadRequest, r, "Invalid JSON", err.Error()))
 			return
 		}
+		attempt, ok := reserveAccount(w, r, throttle, req.Username)
+		if !ok {
+			return
+		}
 		sess, err := signIn(r.Context(), d.Sessions, resolver, req.Username, req.Password)
 		if errors.Is(err, errLoginRefused) {
 			d.Logins.Failed(r.Context(), req.Username, audit.LoginForm)
@@ -309,9 +315,11 @@ func Login(d *AuthDeps) http.HandlerFunc {
 			return
 		}
 		if err != nil {
+			attempt.Cancel()
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Session issue failed", err)
 			return
 		}
+		attempt.Succeeded()
 		d.Logins.Succeeded(r.Context(), sess.Identity.Subject, audit.LoginForm)
 		auth.WriteSessionCookie(w, sess, d.Secure)
 		// Report the deadline of the session just issued, not the one on
@@ -327,6 +335,23 @@ func Login(d *AuthDeps) http.HandlerFunc {
 			ExpiresAt: &exp,
 		})
 	}
+}
+
+// reserveAccount asks throttle whether a password for account may be checked,
+// and answers the request with 429 when not. A nil throttle allows it.
+func reserveAccount(w http.ResponseWriter, r *http.Request, throttle auth.AccountThrottle, account string) (attempt auth.AccountAttempt, ok bool) {
+	if throttle == nil {
+		return auth.AccountAttempt{}, true
+	}
+	attempt, wait := throttle.ReserveAccount(r, account)
+	if wait <= 0 {
+		return attempt, true
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(wait))
+	problem.Write(w, http.StatusTooManyRequests,
+		problem.New(problem.TypeRateLimited, r, "Too many login attempts",
+			"too many wrong passwords for this account — wait "+strconv.Itoa(wait)+"s and retry"))
+	return auth.AccountAttempt{}, false
 }
 
 // errLoginRefused marks a login whose credentials do not hold.

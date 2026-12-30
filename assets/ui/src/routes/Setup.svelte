@@ -247,7 +247,7 @@
           <div class="mb-3">
             <p class="mb-1 text-xs font-medium text-slate-500 dark:text-slate-400">{t("discovery.found_hint")}</p>
             <div class="flex flex-wrap gap-2">
-              {#each discoveredCCUs as ccu (ccu.serial)}
+              {#each discoveredCCUs as ccu (`${ccu.serial}@${ccu.host}`)}
                 <button
                   type="button"
                   class="flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800"

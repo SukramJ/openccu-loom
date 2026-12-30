@@ -24,6 +24,9 @@ const (
 	LoginForm  LoginMethod = "form"
 	LoginBasic LoginMethod = "basic"
 	LoginOIDC  LoginMethod = "oidc"
+	// LoginPasswordChange is the current password somebody who is signed in
+	// has to enter to choose a new one. It is recorded only when wrong.
+	LoginPasswordChange LoginMethod = "password_change"
 	// LoginIngress is a visit through the Home Assistant ingress, LoginBox
 	// one through the shell of an openccu-lite box.
 	LoginIngress LoginMethod = "ingress"

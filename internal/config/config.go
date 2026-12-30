@@ -523,10 +523,21 @@ type CallbackConfig struct {
 	// PortRange bounds the XML-RPC listener to "<lo>-<hi>" (e.g.
 	// "30000-30099"); the server binds the first free port in it. Empty
 	// leaves Port in charge.
-	PortRange         string `yaml:"port_range" json:"port_range" cfg:"expert"`
-	PublicHost        string `yaml:"public_host" json:"public_host" cfg:"expert"`                 // optional NAT override
-	MaxConnections    int    `yaml:"max_connections" json:"max_connections" cfg:"expert"`         // per-listener concurrent-connection cap; 0 = default (64)
-	RestrictSourceIPs bool   `yaml:"restrict_source_ips" json:"restrict_source_ips" cfg:"expert"` // only accept callbacks from configured CCU IPs (+loopback)
+	PortRange      string `yaml:"port_range" json:"port_range" cfg:"expert"`
+	PublicHost     string `yaml:"public_host" json:"public_host" cfg:"expert"`         // optional NAT override
+	MaxConnections int    `yaml:"max_connections" json:"max_connections" cfg:"expert"` // per-listener concurrent-connection cap; 0 = default (64)
+	// RestrictSourceIPs accepts callbacks only from the addresses of the
+	// configured CCUs and from loopback. Nil means on: a callback carries no
+	// credential, so its source address is the only thing that tells a CCU
+	// from any other host on the network. False accepts every source, which a
+	// daemon needs behind a NAT that rewrites the CCU's address.
+	RestrictSourceIPs *bool `yaml:"restrict_source_ips,omitempty" json:"restrict_source_ips,omitempty" cfg:"expert"`
+}
+
+// SourceIPsRestricted reports whether the callback listeners accept only the
+// configured CCUs, applying the default-true policy when the pointer is nil.
+func (c CallbackConfig) SourceIPsRestricted() bool {
+	return orDefault(c.RestrictSourceIPs, true)
 }
 
 // NorthConfig bundles north-bound server settings.
@@ -1926,7 +1937,7 @@ type HAIngressConfig struct {
 	Enabled *bool `yaml:"enabled,omitempty" json:"enabled,omitempty" cfg:"basic"`
 	// TrustedProxyCIDR is the network the Ingress request must originate from
 	// (the request's real RemoteAddr). Empty uses the HA Supervisor default
-	// (172.30.32.0/23), which the composition root applies as
+	// (172.30.32.2/32), which the composition root applies as
 	// defaultSupervisorCIDR, declared in its ingress auth wiring and used by
 	// the node host check as well; a change to the value here has to be made
 	// there too.
@@ -2390,6 +2401,9 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Callback.MaxConnections == 0 {
 		c.Callback.MaxConnections = 64
+	}
+	if c.Callback.RestrictSourceIPs == nil {
+		c.Callback.RestrictSourceIPs = new(true)
 	}
 	if c.North.REST.Listen == "" {
 		c.North.REST.Listen = defaultRESTListen
@@ -3161,6 +3175,30 @@ const (
 // configuration shows it as [RedactURL] returns it.
 func LoginURLPaths() []string {
 	return []string{brokerURLPath, webhookURLPath, measurementsURLPath, tracingURLPath}
+}
+
+// SecretAddressPaths maps each secret that belongs to a configured address to
+// the field that holds the address. Such a secret is only good for that
+// address: whoever changes the address without knowing the secret must not get
+// it sent there. The other secrets of a section are checked by the daemon
+// itself and go nowhere.
+func SecretAddressPaths() map[string]string {
+	return map[string]string{ //nolint:gosec // field paths, no credentials
+		"north.mqtt.password":                brokerURLPath,
+		"north.webhook.secret":               webhookURLPath,
+		"north.rest.auth.oidc.client_secret": "north.rest.auth.oidc.issuer",
+	}
+}
+
+// StringAt returns the string value of the field at path, "" when there is
+// none.
+func (c *Config) StringAt(path string) string {
+	tree, err := configTree(c)
+	if err != nil {
+		return ""
+	}
+	s, _ := valueAtPath(tree, path).(string)
+	return s
 }
 
 // RedactBrokerURL is [RedactURL] for the broker URL.

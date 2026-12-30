@@ -322,8 +322,12 @@ long press), the action (an arm mode or disarm) and, optionally, the
 zone it applies to. Raw JSON binding remains available as an expert
 fallback, and is the only way to bind a virtual remote channel.
 
-Wrong codes are rate-limited with escalating lockout per source;
-operator sessions are exempt from the lockout (an attacker spamming a
+After five wrong codes a source (MQTT, one keypad) is locked out for a
+minute, and for twice as long each further time, up to 15 minutes. A
+correct code in between does not clear the count, and neither does a
+restart; an hour without a wrong code does, and after a day the next
+lockout is a short one again. A code that belongs to another zone does not
+count as wrong. Operator sessions are exempt from the lockout (an attacker spamming a
 wall keypad cannot lock you out of your own panel).
 
 ## 9. Walk test

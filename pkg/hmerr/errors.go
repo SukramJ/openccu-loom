@@ -535,3 +535,16 @@ func (e *GroupMembersNotAssignedError) Error() string {
 func (e *GroupMembersNotAssignedError) Is(target error) bool {
 	return target == ErrGroupMembersNotAssigned
 }
+
+// ErrScriptText is the [ErrUnencodableString] of a text with a backslash or a
+// control character, for a CCU method that puts it into a script. Its own text
+// names the characters, because the wire could carry them.
+var ErrScriptText error = scriptTextError{}
+
+type scriptTextError struct{}
+
+func (scriptTextError) Error() string {
+	return "the text must not contain a backslash or a control character"
+}
+
+func (scriptTextError) Unwrap() error { return ErrUnencodableString }

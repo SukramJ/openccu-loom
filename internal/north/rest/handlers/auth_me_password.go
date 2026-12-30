@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
@@ -36,8 +37,11 @@ type changeOwnPasswordRequest struct {
 // knowledge of the current password, and it never changes the role.
 //
 // A federated identity is refused up front with 409, because the provider
-// owns its credentials. An identity without a local account, such as that of
-// a bearer token, gets the 403 of a wrong current password. A change that an
+// owns its credentials, and so is an API token: it is a credential of its own
+// that carries the name of an account, not the login of its owner. The
+// current password is a password check like a login, so a wrong one draws on
+// the same budgets and is recorded in logins. A request that checks no
+// password, or a right one, costs nothing. A change that an
 // admin's change of the same account has overtaken gets a 409 and writes
 // nothing.
 //
@@ -45,7 +49,7 @@ type changeOwnPasswordRequest struct {
 // (the caller's own session is preserved) so a change made in response to
 // a suspected compromise immediately invalidates any parallel stolen
 // session instead of letting it live out the session TTL.
-func ChangeOwnPassword(svc SelfPasswordService, rec audit.Recorder, revoker SessionRevoker) http.HandlerFunc {
+func ChangeOwnPassword(svc SelfPasswordService, rec audit.Recorder, revoker SessionRevoker, throttle auth.BasicAuthThrottle, logins *audit.LoginLog) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -69,6 +73,13 @@ func ChangeOwnPassword(svc SelfPasswordService, rec audit.Recorder, revoker Sess
 			return
 		}
 
+		if ident.Scheme.Token() {
+			problem.Write(w, http.StatusConflict,
+				problem.New(problem.TypeConflict, r, "No local password",
+					"an API token cannot change a password; sign in with the account"))
+			return
+		}
+
 		var body changeOwnPasswordRequest
 		if err := DecodeJSON(r, &body); err != nil {
 			problem.Write(w, DecodeJSONStatus(err),
@@ -82,21 +93,30 @@ func ChangeOwnPassword(svc SelfPasswordService, rec audit.Recorder, revoker Sess
 			return
 		}
 
+		attempt, ok := reservePasswordCheck(w, r, throttle, ident.Subject)
+		if !ok {
+			return
+		}
 		err := svc.ChangePassword(r.Context(), ident.Subject, body.CurrentPassword, body.NewPassword)
 		switch {
 		case err == nil:
+			attempt.succeeded()
 		case errors.Is(err, auth.ErrUnauthenticated):
+			logins.Failed(r.Context(), ident.Subject, audit.LoginPasswordChange)
 			problem.Write(w, http.StatusForbidden,
 				problem.New(problem.TypeForbidden, r, "Current password incorrect", ""))
 			return
 		case errors.Is(err, sqlite.ErrPasswordChanged):
+			attempt.cancel()
 			problem.Write(w, http.StatusConflict,
 				problem.New(problem.TypeConflict, r, "Account changed meanwhile",
 					"the account was changed or deleted while the password was being checked"))
 			return
 		case writePasswordRefusal(w, r, err):
+			attempt.cancel()
 			return
 		default:
+			attempt.cancel()
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Password change failed", err)
 			return
 		}
@@ -116,4 +136,47 @@ func ChangeOwnPassword(svc SelfPasswordService, rec audit.Recorder, revoker Sess
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// passwordCheck is one password check that the budget of the address and that
+// of the account allowed. A check that is not settled counts as wrong.
+type passwordCheck struct {
+	account       auth.AccountAttempt
+	refundAddress func()
+}
+
+func (c passwordCheck) succeeded() {
+	c.refundAddress()
+	c.account.Succeeded()
+}
+
+// cancel settles a check that said nothing about the password.
+func (c passwordCheck) cancel() {
+	c.refundAddress()
+	c.account.Cancel()
+}
+
+// reservePasswordCheck asks throttle whether a password for account may be
+// checked for the address of r, and answers the request with 429 when not. A
+// nil throttle allows it.
+func reservePasswordCheck(w http.ResponseWriter, r *http.Request, throttle auth.BasicAuthThrottle, account string) (check passwordCheck, ok bool) {
+	if throttle == nil {
+		return passwordCheck{refundAddress: func() {}}, true
+	}
+	refund, ok := throttle.ReserveBasicAttempt(r)
+	if !ok {
+		_, wait := throttle.Budget(r)
+		wait = max(wait, 1)
+		w.Header().Set("Retry-After", strconv.Itoa(wait))
+		problem.Write(w, http.StatusTooManyRequests,
+			problem.New(problem.TypeRateLimited, r, "Too many login attempts",
+				"too many wrong passwords from this address — wait "+strconv.Itoa(wait)+"s and retry"))
+		return passwordCheck{}, false
+	}
+	attempt, ok := reserveAccount(w, r, throttle, account)
+	if !ok {
+		refund()
+		return passwordCheck{}, false
+	}
+	return passwordCheck{account: attempt, refundAddress: refund}, true
 }

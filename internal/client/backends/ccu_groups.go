@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/client/rega"
 	"github.com/SukramJ/openccu-loom/internal/httpx"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
@@ -143,7 +144,8 @@ func (b *CcuBackend) jpagesDo(ctx context.Context, method, path string, body any
 	}
 	resp, err := b.jpagesClient().Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("ccu groups: %s %s: %w", method, path, err)
+		// The URL in the error carries the session id.
+		return nil, fmt.Errorf("ccu groups: %s %s: %w", method, path, httpx.WithoutURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
@@ -286,6 +288,9 @@ func (b *CcuBackend) SetInHeatingGroupMetadata(ctx context.Context, deviceAddres
 	if b.json == nil {
 		return ErrUnsupported
 	}
+	if err := rega.CheckMethodText(deviceAddress); err != nil {
+		return err
+	}
 	_, err := b.json.Call(ctx, "Interface.setMetadata", map[string]any{
 		"objectId": deviceAddress,
 		"dataId":   jpagesInHeatingGroupDataID,
@@ -302,6 +307,9 @@ func (b *CcuBackend) SetInHeatingGroupMetadata(ctx context.Context, deviceAddres
 func (b *CcuBackend) DeviceRegaID(ctx context.Context, address string) (string, error) {
 	if b.json == nil {
 		return "", ErrUnsupported
+	}
+	if err := rega.CheckMethodText(address); err != nil {
+		return "", err
 	}
 	raw, err := b.json.Call(ctx, "Device.getReGaIDByAddress", map[string]any{"address": address})
 	if err != nil {

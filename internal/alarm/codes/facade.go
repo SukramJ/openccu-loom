@@ -95,6 +95,9 @@ type Store interface {
 // Deps wires a Facade.
 type Deps struct {
 	Store Store
+	// Attempts keeps the wrong codes per source across a restart. Nil keeps
+	// them in memory only.
+	Attempts AttemptStore
 	// Journal receives invalid-code and lockout fault entries via the
 	// engine's Journal port. A nil Journal disables journaling (the
 	// facade still authenticates and rate-limits normally).
@@ -115,8 +118,9 @@ type Facade struct {
 	// never move the code plane's lockout, and a locked-out code plane
 	// must never mute the covert channel.
 	probes *rateLimiter
-	// memo narrows the per-attempt hash sweep of Validate to one row.
-	memo *verifyMemo
+	// memo narrows the per-attempt hash sweep of Validate to one row, and
+	// memoAll that of the check against the codes of every zone.
+	memo, memoAll *verifyMemo
 }
 
 // The engine resolves the duress matcher by interface assertion on the
@@ -138,9 +142,10 @@ func New(deps Deps) *Facade {
 		store:   deps.Store,
 		journal: deps.Journal,
 		log:     logger,
-		limiter: newRateLimiter(),
-		probes:  newRateLimiter(),
+		limiter: newRateLimiter(deps.Attempts),
+		probes:  newRateLimiter(nil),
 		memo:    newVerifyMemo(),
+		memoAll: newVerifyMemo(),
 	}
 }
 
@@ -172,6 +177,9 @@ func (f *Facade) Validate(ctx context.Context, zoneID, verb, code, source string
 	// when it matters most (notes/concepts/alarm-concept.md §11/§16).
 	opSource := engine.IsOperatorSource(source)
 	if !opSource {
+		if err := f.limiter.restore(ctx, now); err != nil {
+			return "", false, fmt.Errorf("codes: validate: %w", err)
+		}
 		if allowed, remaining := f.limiter.allow(source, now); !allowed {
 			f.journalFault(ctx, zoneID, source, "code_locked_out", map[string]any{
 				"remaining_s": int(remaining.Seconds()),
@@ -206,20 +214,27 @@ func (f *Facade) Validate(ctx context.Context, zoneID, verb, code, source string
 		return "", false, engine.ErrInvalidCode
 	}
 
-	if c := f.matchCandidate(candidates, code); c != nil {
+	if c := matchCandidate(f.memo, candidates, code); c != nil {
 		if !permits(c.perms, verb) {
 			f.journalFault(ctx, zoneID, source, "code_permission_denied", map[string]any{
 				"code_id": c.id, "verb": verb,
 			})
 			return "", false, engine.ErrInvalidCode
 		}
-		f.limiter.recordSuccess(source)
 		return c.name, c.duress, nil
 	}
 
-	// A supplied code that matched no candidate is a genuine wrong guess:
-	// it charges the limiter, preserving the brute-force lockout.
-	f.recordInvalid(ctx, zoneID, source, "invalid_code", opSource, true)
+	// A supplied code that matched no candidate is a genuine wrong guess and
+	// charges the limiter, unless it is the code of another zone: a client
+	// that sends one code to every zone in turn enters it here with each
+	// ordinary use.
+	guess := true
+	if !opSource {
+		if guess, err = f.knownNowhere(ctx, code, now); err != nil {
+			return "", false, fmt.Errorf("codes: validate: %w", err)
+		}
+	}
+	f.recordInvalid(ctx, zoneID, source, "invalid_code", opSource, guess)
 	return "", false, engine.ErrInvalidCode
 }
 
@@ -291,7 +306,7 @@ func (f *Facade) MatchDuress(ctx context.Context, zoneID, verb, code, source str
 		}
 		if VerifyPIN(c.hash, code) {
 			if limited {
-				f.probes.recordSuccess(source)
+				f.probes.clear(source)
 			}
 			return c.name, true
 		}
@@ -308,9 +323,9 @@ func (f *Facade) MatchDuress(ctx context.Context, zoneID, verb, code, source str
 	}
 	if limited {
 		if knownCode {
-			f.probes.recordSuccess(source)
+			f.probes.clear(source)
 		} else {
-			f.probes.recordFailure(source, now)
+			_, _ = f.probes.recordFailure(ctx, source, now) // never stored
 		}
 	}
 	return "", false
@@ -352,6 +367,15 @@ func (f *Facade) Rows(ctx context.Context) ([]Row, error) {
 	return out, nil
 }
 
+// knownNowhere reports whether code is no enabled PIN of any zone.
+func (f *Facade) knownNowhere(ctx context.Context, code string, now time.Time) (bool, error) {
+	all, err := f.loadPINs(ctx, now.UnixMilli(), func([]string) bool { return true })
+	if err != nil {
+		return false, err
+	}
+	return matchCandidate(f.memoAll, all, code) == nil, nil
+}
+
 // matchCandidate returns the first candidate whose stored hash the
 // supplied code verifies against, or nil when it matches none.
 //
@@ -362,9 +386,9 @@ func (f *Facade) Rows(ctx context.Context) ([]Row, error) {
 // The verification itself is never skipped on the accept path: a match
 // reported here always comes from a real hash comparison, so the memo can
 // deny fast but can never authenticate on its own.
-func (f *Facade) matchCandidate(candidates []pinCandidate, code string) *pinCandidate {
+func matchCandidate(memo *verifyMemo, candidates []pinCandidate, code string) *pinCandidate {
 	scope := candidateScope(candidates)
-	if rowID, known := f.memo.lookup(scope, code); known {
+	if rowID, known := memo.lookup(scope, code); known {
 		if rowID == "" {
 			return nil
 		}
@@ -380,16 +404,24 @@ func (f *Facade) matchCandidate(candidates []pinCandidate, code string) *pinCand
 		if !VerifyPIN(candidates[i].hash, code) {
 			continue
 		}
-		f.memo.remember(scope, code, candidates[i].id)
+		memo.remember(scope, code, candidates[i].id)
 		return &candidates[i]
 	}
-	f.memo.remember(scope, code, "")
+	memo.remember(scope, code, "")
 	return nil
 }
 
 // pinCandidates loads every enabled, in-validity-window pin-kind code
 // applicable to zoneID (Zones empty means every zone).
 func (f *Facade) pinCandidates(ctx context.Context, zoneID string, nowMS int64) ([]pinCandidate, error) {
+	return f.loadPINs(ctx, nowMS, func(zones []string) bool {
+		return len(zones) == 0 || slices.Contains(zones, zoneID)
+	})
+}
+
+// loadPINs loads every enabled, in-validity-window pin-kind code whose zones
+// applies accepts.
+func (f *Facade) loadPINs(ctx context.Context, nowMS int64, applies func(zones []string) bool) ([]pinCandidate, error) {
 	dbRows, err := f.store.GetAll(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load rows: %w", err)
@@ -416,7 +448,7 @@ func (f *Facade) pinCandidates(ctx context.Context, zoneID string, nowMS int64) 
 			f.log.Error("alarm code zones_json malformed, skipping", "id", r.ID, "error", err)
 			continue
 		}
-		if len(zones) > 0 && !slices.Contains(zones, zoneID) {
+		if !applies(zones) {
 			continue
 		}
 		if _, err := decodePINHash(r.Hash); err != nil {
@@ -447,7 +479,10 @@ func (f *Facade) recordInvalid(ctx context.Context, zoneID, source, event string
 	if operatorSource || !chargeLimiter {
 		return
 	}
-	lockout := f.limiter.recordFailure(source, time.Now())
+	lockout, err := f.limiter.recordFailure(ctx, source, time.Now())
+	if err != nil {
+		f.log.Error("alarm code attempt not stored, it counts until the next restart", "source", source, "error", err)
+	}
 	if lockout <= 0 {
 		return
 	}

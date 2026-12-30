@@ -24,14 +24,14 @@ import (
 )
 
 // sealedFixture seals one value of each store under c: a central's
-// password, the MQTT section's password and a Matter secret setting in a
+// password and API token, the MQTT section's password and a Matter secret setting in a
 // store opened sealed.
 func sealedFixture(t *testing.T, db *gosql.DB, c *secret.Cipher) {
 	t.Helper()
 	ctx := context.Background()
 	centrals := sqlite.NewCentralsStore(db)
 	centrals.SetCipher(c)
-	if err := centrals.Put(ctx, sqlite.CentralRow{Name: "ccu1", Host: "10.0.0.1", PasswordPlain: "ccu-pw", Enabled: true}); err != nil {
+	if err := centrals.Put(ctx, sqlite.CentralRow{Name: "ccu1", Host: "10.0.0.1", PasswordPlain: "ccu-pw", APITokenPlain: "box-token", Enabled: true}); err != nil {
 		t.Fatalf("put central: %v", err)
 	}
 	sections := sqlite.NewConfigSectionStore(db)
@@ -57,8 +57,9 @@ func assertFixtureOpensUnder(t *testing.T, db *gosql.DB, c, old *secret.Cipher) 
 	ctx := context.Background()
 	centrals := sqlite.NewCentralsStore(db)
 	centrals.SetCipher(c)
-	if row, err := centrals.Get(ctx, "ccu1"); err != nil || row.PasswordPlain != "ccu-pw" {
-		t.Fatalf("central password under the new key = %q, %v", row.PasswordPlain, err)
+	if row, err := centrals.Get(ctx, "ccu1"); err != nil || row.PasswordPlain != "ccu-pw" || row.APITokenPlain != "box-token" {
+		t.Fatalf("central credentials under the new key: password ok=%v token ok=%v, %v",
+			row.PasswordPlain == "ccu-pw", row.APITokenPlain == "box-token", err)
 	}
 	sections := sqlite.NewConfigSectionStore(db)
 	sections.SetSecretTransform(func(section string, value []byte, seal bool) ([]byte, error) {

@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 11 of 584.
+Guards without a doc comment: 11 of 586.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -71,6 +71,8 @@ Guards without a doc comment: 11 of 584.
 | TestCCUAddonRCScriptStartsNoLoopOutsideTheUnit | ccu_addon_rc_script_test.go | TestCCUAddonRCScriptStartsNoLoopOutsideTheUnit pins the install path on openccu-lite: the installer runs the script as root in its own scope, where a supervising loop would outlive the install and keep starting a second daemon as root beside the unit's. |
 | TestCCUAddonRCScriptStartsTheDaemonOnStart | ccu_addon_rc_script_test.go | TestCCUAddonRCScriptStartsTheDaemonOnStart pins the action openccu-lite's generated unit runs: its ExecStart is "<script> start". |
 | TestCCUAddonRCScriptStopIgnoresAStalePidfile | ccu_addon_rc_script_test.go | TestCCUAddonRCScriptStopIgnoresAStalePidfile pins the failure seen on openccu-lite: the pidfile was left by a root-run install and named a PID that no longer belonged to the daemon. |
+| TestCCUAddonUpdateCheckAnswersOnlyAVersion | ccu_addon_update_check_test.go | TestCCUAddonUpdateCheckAnswersOnlyAVersion runs the CGI with a wget of its own: the CCU's add-on page puts the answer into its markup, so everything that is not a version number has to come out as N/A. |
+| TestCCUAddonUpdateCheckVerifiesTheServer | ccu_addon_update_check_test.go | TestCCUAddonUpdateCheckVerifiesTheServer pins that the add-on page's version check asks GitHub with certificate verification. |
 | TestCCUAddonUpdateScriptExitCodeContract | ccu_addon_update_script_test.go | TestCCUAddonUpdateScriptExitCodeContract locks the exit-code contract OpenCCU's /bin/install_addon relies on: 0 means "installed without reboot", 10 means "reboot required" and anything else means the platform identifier ($1) was rejected outright. |
 | TestCCUAddonUpdateScriptRefuses32Bit | ccu_addon_update_script_test.go | TestCCUAddonUpdateScriptRefuses32Bit locks that the add-on, which ships only 64-bit binaries, refuses a 32-bit system with exit 1 on a platform identifier that would otherwise install. |
 | TestCentralLinksEligibilityMatchesDeviceRule | central_links_eligibility_test.go | TestCentralLinksEligibilityMatchesDeviceRule pins the dispatching adapter to the domain rule it claims to follow. |

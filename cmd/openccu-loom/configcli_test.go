@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
+	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
@@ -596,5 +597,139 @@ func TestConfigImportNonRedactedDocumentClearsSecrets(t *testing.T) {
 	}
 	if central.PasswordPlain != "" {
 		t.Errorf("central password_plain = %q, want cleared by a non-redacted import", central.PasswordPlain)
+	}
+}
+
+// importEditedExport exports the seeded database redacted, applies edit to
+// the document and imports it, then returns the central, the MQTT section
+// and what the import wrote to stderr.
+func importEditedExport(t *testing.T, edit func(doc *configExportDoc)) (central sqlite.CentralRow, mqtt, stderrText string) {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	cfgFile := makeConfigDB(t, dir)
+	db, err := sqlite.Open(ctx, filepath.Join(dir, "openccu-loom.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	ss, cs := sqlite.NewConfigSectionStore(db), sqlite.NewCentralsStore(db)
+	wireConfigStoreCrypto(ss, cs, dir)
+	if _, err := ss.Put(ctx, "north.mqtt", []byte(`{"broker_url":"tcp://broker.example:1883","password":"mqtt-s3cret","topic_base":"a"}`), "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cs.Put(ctx, sqlite.CentralRow{
+		Name: "box", Host: "192.0.2.10", TLS: true, Enabled: true,
+		PasswordPlain: "ccu-s3cret", APITokenPlain: "box-t0ken",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	file := filepath.Join(t.TempDir(), "export.json")
+	var stdout, stderr bytes.Buffer
+	if err := runConfigCLI([]string{"export", "--config", cfgFile, "--out", file}, &stdout, &stderr); err != nil {
+		t.Fatalf("config export: %v", err)
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"mqtt-s3cret", "ccu-s3cret", "box-t0ken"} {
+		if strings.Contains(string(raw), s) {
+			t.Fatalf("the redacted export carries %q", s)
+		}
+	}
+	var doc configExportDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	edit(&doc)
+	if raw, err = json.Marshal(doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stderr.Reset()
+	if err := runConfigCLI([]string{"import", "--config", cfgFile, file}, &stdout, &stderr); err != nil {
+		t.Fatalf("config import: %v", err)
+	}
+	if central, err = cs.Get(ctx, "box"); err != nil {
+		t.Fatal(err)
+	}
+	row, err := ss.Get(ctx, "north.mqtt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return central, string(row.ValueJSON), stderr.String()
+}
+
+// TestConfigRoundTripKeepsEveryStoredCredential: an export without
+// --include-secrets holds no credential of a central, and its import keeps
+// the stored ones, the API token included, whatever else it changes.
+func TestConfigRoundTripKeepsEveryStoredCredential(t *testing.T) {
+	central, mqtt, _ := importEditedExport(t, func(doc *configExportDoc) {
+		doc.Centrals[0].Username = "other"
+		doc.Sections["north.mqtt"] = json.RawMessage(strings.Replace(string(doc.Sections["north.mqtt"]), `"a"`, `"b"`, 1))
+	})
+	if central.PasswordPlain != "ccu-s3cret" || central.APITokenPlain != "box-t0ken" || central.Username != "other" {
+		t.Errorf("central after the round trip: password kept=%v token kept=%v username=%q",
+			central.PasswordPlain == "ccu-s3cret", central.APITokenPlain == "box-t0ken", central.Username)
+	}
+	if !strings.Contains(mqtt, "mqtt-s3cret") || !strings.Contains(mqtt, `"b"`) {
+		t.Errorf("MQTT section after the round trip: %s", mqtt)
+	}
+}
+
+// TestConfigImportKeepsACredentialOnlyForItsAddress: a stored credential
+// belongs to the address it was entered for. An import that names another
+// one leaves it empty and says so.
+func TestConfigImportKeepsACredentialOnlyForItsAddress(t *testing.T) {
+	for name, edit := range map[string]func(*sqlite.CentralRow){
+		"host":                func(r *sqlite.CentralRow) { r.Host = "192.0.2.66" },
+		"port":                func(r *sqlite.CentralRow) { r.JSONRPCPort = 8080 },
+		"interface port":      func(r *sqlite.CentralRow) { r.Ports = map[string]int{"HmIP-RF": 9999} },
+		"TLS off":             func(r *sqlite.CentralRow) { r.TLS = false },
+		"certificate ignored": func(r *sqlite.CentralRow) { r.TLSInsecureSkipVerify = true },
+		"other certificate":   func(r *sqlite.CentralRow) { r.TLSFingerprint = "ab" },
+		"interface list port": func(r *sqlite.CentralRow) { r.Interfaces = []config.InterfaceSpec{{Name: "HmIP-RF", Port: 9999}} },
+	} {
+		t.Run("central "+name, func(t *testing.T) {
+			central, mqtt, stderr := importEditedExport(t, func(doc *configExportDoc) { edit(&doc.Centrals[0]) })
+			if central.PasswordPlain != "" || central.APITokenPlain != "" {
+				t.Error("the stored credentials moved to another address")
+			}
+			if !strings.Contains(stderr, `central "box"`) {
+				t.Errorf("stderr does not name the central: %s", stderr)
+			}
+			if !strings.Contains(mqtt, "mqtt-s3cret") {
+				t.Error("an unchanged section lost its password")
+			}
+		})
+	}
+	for name, section := range map[string]string{
+		"null leaf":       `{"broker_url":"tcp://other.example:1883","password":null}`,
+		"leaf left out":   `{"broker_url":"tcp://other.example:1883"}`,
+		"key in capitals": `{"BROKER_URL":"tcp://other.example:1883","password":null}`,
+	} {
+		for _, redacted := range []bool{true, false} {
+			t.Run(fmt.Sprintf("section %s redacted=%v", name, redacted), func(t *testing.T) {
+				central, mqtt, stderr := importEditedExport(t, func(doc *configExportDoc) {
+					doc.Redacted = redacted
+					doc.Sections["north.mqtt"] = json.RawMessage(section)
+				})
+				// Written as empty rather than left out: a key a row does
+				// not carry takes its value from config.yaml.
+				if strings.Contains(mqtt, "mqtt-s3cret") || !strings.Contains(mqtt, `"password":""`) {
+					t.Errorf("MQTT section = %s, want an empty password", mqtt)
+				}
+				if !strings.Contains(stderr, "north.mqtt.password") {
+					t.Errorf("stderr does not name the field: %s", stderr)
+				}
+				if redacted && central.PasswordPlain != "ccu-s3cret" {
+					t.Error("an unchanged central lost its password")
+				}
+			})
+		}
 	}
 }

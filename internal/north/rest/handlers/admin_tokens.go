@@ -32,6 +32,22 @@ type TokenAdminService interface {
 	List(ctx context.Context) ([]sqlite.TokenRow, error)
 }
 
+// ErrLastLogin is returned by a deletion that would leave nothing to log in
+// with. Callers translate it into a 409, as [sqlite.ErrLastAdmin].
+var ErrLastLogin = errors.New("nothing would be left to log in with")
+
+// writeLastLoginRefusal answers err when it is [ErrLastLogin] and reports
+// whether it did.
+func writeLastLoginRefusal(w http.ResponseWriter, r *http.Request, err error) bool {
+	if !errors.Is(err, ErrLastLogin) {
+		return false
+	}
+	problem.Write(w, http.StatusConflict,
+		problem.New(problem.TypeConflict, r, "Cannot remove the last login",
+			"nothing would be left to log in with; create a local admin user first"))
+	return true
+}
+
 // TokenSocketRevoker closes the WebSocket connections a bearer token
 // authenticated. Revoking a token stops REST calls immediately because
 // every request re-resolves the credential, while a socket resolves it
@@ -166,6 +182,9 @@ func DeleteTokenAdmin(svc TokenAdminService, rec audit.Recorder, sockets TokenSo
 		if errors.Is(err, sqlite.ErrTokenNotFound) {
 			problem.Write(w, http.StatusNotFound,
 				problem.New(problem.TypeNotFound, r, "Token not found", fp))
+			return
+		}
+		if writeLastLoginRefusal(w, r, err) {
 			return
 		}
 		if err != nil {

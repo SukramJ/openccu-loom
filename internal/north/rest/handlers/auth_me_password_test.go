@@ -67,7 +67,7 @@ func TestChangeOwnPassword_Success_Returns204(t *testing.T) {
 	req = withIdentity(req, auth.Identity{Subject: "alice", Role: auth.RoleOperator})
 	w := httptest.NewRecorder()
 
-	ChangeOwnPassword(svc, audit.NoopRecorder(), revoker).ServeHTTP(w, req)
+	ChangeOwnPassword(svc, audit.NoopRecorder(), revoker, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d body=%s", w.Code, w.Body.String())
@@ -104,7 +104,7 @@ func TestChangeOwnPassword_WrongCurrentPassword_Returns403(t *testing.T) {
 	req = withIdentity(req, auth.Identity{Subject: "alice", Role: auth.RoleOperator})
 	w := httptest.NewRecorder()
 
-	ChangeOwnPassword(svc, nil, revoker).ServeHTTP(w, req)
+	ChangeOwnPassword(svc, nil, revoker, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("expected 403, got %d body=%s", w.Code, w.Body.String())
@@ -128,7 +128,7 @@ func TestChangeOwnPassword_PreservesCallersSessionCookie(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "own-session-id"})
 	w := httptest.NewRecorder()
 
-	ChangeOwnPassword(svc, nil, revoker).ServeHTTP(w, req)
+	ChangeOwnPassword(svc, nil, revoker, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d body=%s", w.Code, w.Body.String())
@@ -164,7 +164,7 @@ func TestChangeOwnPassword_Refusals(t *testing.T) {
 				strings.NewReader(`{"current_password":"correct","new_password":"brandnew"}`))
 			req = withIdentity(req, auth.Identity{Subject: tc.subject, Role: auth.RoleOperator})
 			w := httptest.NewRecorder()
-			ChangeOwnPassword(svc, nil, revoker).ServeHTTP(w, req)
+			ChangeOwnPassword(svc, nil, revoker, nil, nil).ServeHTTP(w, req)
 			if w.Code != tc.want {
 				t.Fatalf("status = %d, want %d body=%s", w.Code, tc.want, w.Body.String())
 			}
@@ -189,7 +189,7 @@ func TestChangeOwnPassword_FederatedIdentity_Returns409(t *testing.T) {
 	req = withIdentity(req, auth.Identity{Subject: "alice", Role: auth.RoleOperator, Scheme: auth.SchemeOIDC})
 	w := httptest.NewRecorder()
 
-	ChangeOwnPassword(svc, audit.NoopRecorder(), revoker).ServeHTTP(w, req)
+	ChangeOwnPassword(svc, audit.NoopRecorder(), revoker, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusConflict {
 		t.Fatalf("expected 409, got %d body=%s", w.Code, w.Body.String())
@@ -210,7 +210,7 @@ func TestChangeOwnPassword_NoIdentityInContext_Returns401(t *testing.T) {
 	// No identity injected.
 	w := httptest.NewRecorder()
 
-	ChangeOwnPassword(svc, nil, nil).ServeHTTP(w, req)
+	ChangeOwnPassword(svc, nil, nil, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d body=%s", w.Code, w.Body.String())
@@ -225,7 +225,7 @@ func TestChangeOwnPassword_EmptyCurrentPassword_Returns400(t *testing.T) {
 	req = withIdentity(req, auth.Identity{Subject: "alice", Role: auth.RoleOperator})
 	w := httptest.NewRecorder()
 
-	ChangeOwnPassword(svc, nil, nil).ServeHTTP(w, req)
+	ChangeOwnPassword(svc, nil, nil, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", w.Code, w.Body.String())
@@ -240,7 +240,7 @@ func TestChangeOwnPassword_EmptyNewPassword_Returns400(t *testing.T) {
 	req = withIdentity(req, auth.Identity{Subject: "alice", Role: auth.RoleOperator})
 	w := httptest.NewRecorder()
 
-	ChangeOwnPassword(svc, nil, nil).ServeHTTP(w, req)
+	ChangeOwnPassword(svc, nil, nil, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", w.Code, w.Body.String())
@@ -254,7 +254,7 @@ func TestChangeOwnPassword_NilService_Returns503(t *testing.T) {
 	req = withIdentity(req, auth.Identity{Subject: "alice", Role: auth.RoleOperator})
 	w := httptest.NewRecorder()
 
-	ChangeOwnPassword(nil, nil, nil).ServeHTTP(w, req)
+	ChangeOwnPassword(nil, nil, nil, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d body=%s", w.Code, w.Body.String())
@@ -270,7 +270,7 @@ func TestChangeOwnPassword_WriteError_Returns500(t *testing.T) {
 	req = withIdentity(req, auth.Identity{Subject: "alice", Role: auth.RoleOperator})
 	w := httptest.NewRecorder()
 
-	ChangeOwnPassword(svc, nil, nil).ServeHTTP(w, req)
+	ChangeOwnPassword(svc, nil, nil, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d body=%s", w.Code, w.Body.String())
