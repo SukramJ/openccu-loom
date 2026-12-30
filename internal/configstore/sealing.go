@@ -96,19 +96,29 @@ func TransformSectionJSON(c *secret.Cipher, sec Section, raw []byte, seal bool) 
 	if tgt == nil || len(raw) == 0 {
 		return raw, nil
 	}
-	paths := secretPaths(tgt)
-	if len(paths) == 0 {
-		return raw, nil
-	}
-
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return raw, nil //nolint:nilerr // non-object/foreign payloads pass through untouched
 	}
 	changed := false
-	for _, p := range paths {
+	for _, p := range secretPaths(tgt) {
 		if err := applyAtPath(m, p, c, seal, &changed); err != nil {
 			return nil, err
+		}
+	}
+	// A URL is sealed when it has a part that no answer shows.
+	for path, rel := range sectionLoginURLs(sec) {
+		v := stringAtPath(m, rel)
+		if v == "" || seal && config.RedactURL(path, v) == v {
+			continue
+		}
+		out, err := transform(c, seal, v)
+		if err != nil {
+			return nil, err
+		}
+		if out != v {
+			setPath(m, rel, out)
+			changed = true
 		}
 	}
 	if !changed {

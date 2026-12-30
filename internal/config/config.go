@@ -3185,6 +3185,7 @@ const (
 
 	urlLoginMask        = "***"
 	redactedUserInfo    = urlLoginMask + "@"
+	maskedURLPath       = "/" + urlLoginMask
 	unparsableURLPrefix = "<unparsable "
 )
 
@@ -3232,8 +3233,30 @@ func RedactBrokerURL(rawURL string) string { return RedactURL(brokerURLPath, raw
 // rest as an opaque part; everything up to its last `@` is masked. A URL
 // with an `@` that does not parse is replaced whole by a placeholder that
 // names the field: there is no telling which part of it is the secret.
+//
+// A receiver may know its sender by the webhook URL alone, so of that one only
+// scheme and host are shown.
 func RedactURL(path, rawURL string) string {
-	if !strings.Contains(rawURL, "@") || URLIsRedacted(rawURL) {
+	if URLIsRedacted(rawURL) {
+		return rawURL
+	}
+	out := redactURLLogin(path, rawURL)
+	if path != webhookURLPath {
+		return out
+	}
+	u, err := url.Parse(out)
+	if err != nil || u.Host == "" || u.Path+u.RawQuery+u.Fragment == "" || out == u.Scheme+"://"+u.Host+"/" {
+		return out
+	}
+	head, behind, _ := strings.Cut(out, "//")
+	if end := strings.IndexAny(behind, "/?#"); end >= 0 {
+		behind = behind[:end]
+	}
+	return head + "//" + behind + maskedURLPath
+}
+
+func redactURLLogin(path, rawURL string) string {
+	if !strings.Contains(rawURL, "@") {
 		return rawURL
 	}
 	u, err := url.Parse(rawURL)
@@ -3255,7 +3278,7 @@ func RedactURL(path, rawURL string) string {
 // withheld. Such a value names no endpoint and is not stored. An `@` behind
 // the host does not count: `https://***@host/hook?to=a@b` is a masked URL.
 func URLIsRedacted(rawURL string) bool {
-	if strings.HasPrefix(rawURL, unparsableURLPrefix) {
+	if strings.HasPrefix(rawURL, unparsableURLPrefix) || strings.HasSuffix(rawURL, maskedURLPath) {
 		return true
 	}
 	before, rest, found := strings.Cut(rawURL, redactedUserInfo)
@@ -3305,8 +3328,8 @@ func (c *Config) ValidateURLsForSave(section string) error {
 				return ErrMQTTBrokerURLCredentials
 			}
 		case urlCarriesMask(rawURL):
-			return fmt.Errorf("config: %s: *** stands for the user name and password of the stored URL and "+
-				"cannot be used in another one; enter them again (https://user:password@host/...)", path)
+			return fmt.Errorf("config: %s: *** stands for a part of the stored URL that is not shown "+
+				"and cannot be used in another one; enter the whole URL again (https://user:password@host/...)", path)
 		}
 	}
 	return nil

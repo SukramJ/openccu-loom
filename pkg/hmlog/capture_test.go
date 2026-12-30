@@ -5,7 +5,9 @@ package hmlog_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -483,5 +485,19 @@ func TestAnonymiseToken_NonEmptyHasAnonPrefix(t *testing.T) {
 	got := hmlog.AnonymiseToken("HEQ123")
 	if !strings.HasPrefix(got, "anon:") {
 		t.Errorf("AnonymiseToken(%q) = %q, want anon: prefix", "HEQ123", got)
+	}
+}
+
+// TestAnonymiseToken_IsNoPlainHash pins that a token cannot be found by hashing
+// guesses: it is not the hash of the value.
+func TestAnonymiseToken_IsNoPlainHash(t *testing.T) {
+	t.Parallel()
+	const serial = "LEQ1234567"
+	token := hmlog.AnonymiseToken(serial)
+	if token != hmlog.AnonymiseToken(serial) {
+		t.Error("the same value has two tokens")
+	}
+	if plain := sha256.Sum256([]byte(serial)); token == fmt.Sprintf("anon:%x", plain[:6]) {
+		t.Error("the token is the plain hash of the value")
 	}
 }

@@ -123,3 +123,28 @@ func TestAuditStoreOpportunisticPurge_TriggersOnThreshold(t *testing.T) {
 		t.Errorf("expected %d recent entries, got %d", auditPurgeEveryNAppends, len(all))
 	}
 }
+
+// TestAuditStorePurge_CapsTheNumberOfRows pins that recent rows do not fill the
+// disk either: beyond the cap the oldest ones go.
+func TestAuditStorePurge_CapsTheNumberOfRows(t *testing.T) {
+	t.Parallel()
+	db, err := Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	store := NewAuditStore(db)
+	store.maxRows = 3
+	for _, note := range []string{"1", "2", "3", "4", "5"} {
+		if err := store.Append(t.Context(), audit.Entry{Action: audit.ActionBackupCreate, Note: note}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := store.Purge(t.Context(), auditRetentionDays); n != 2 || err != nil {
+		t.Fatalf("Purge = %d, %v, want 2", n, err)
+	}
+	rows, err := store.Query(t.Context(), audit.Query{})
+	if err != nil || len(rows) != 3 || rows[0].Note != "5" || rows[2].Note != "3" {
+		t.Errorf("kept %+v, %v, want the three newest", rows, err)
+	}
+}

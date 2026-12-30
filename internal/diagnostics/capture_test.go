@@ -4,7 +4,10 @@
 package diagnostics_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"errors"
+	"io"
 	"log/slog"
 	"testing"
 	"testing/synctest"
@@ -472,4 +475,35 @@ func TestArchiveFIFO_OverMax_EvictsOldest(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestAnonymisedArchiveDoesNotNameTheOperator pins that the archive's own
+// metadata keeps the promise it makes, and names the operator otherwise.
+func TestAnonymisedArchiveDoesNotNameTheOperator(t *testing.T) {
+	t.Parallel()
+	for _, anonymise := range []bool{true, false} {
+		mgr := diagnostics.NewManager(nil, nil)
+		sum, err := mgr.Start(diagnostics.StartOptions{Anonymise: anonymise, Triggered: "alice"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := mgr.Stop(sum.ID); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := mgr.OpenArchive(sum.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gz, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := io.ReadAll(gz)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if named := bytes.Contains(content, []byte("alice")); named == anonymise {
+			t.Errorf("anonymise %t: the archive names the operator: %t", anonymise, named)
+		}
+	}
 }

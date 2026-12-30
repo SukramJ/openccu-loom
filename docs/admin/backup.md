@@ -67,7 +67,8 @@ openccu-loom backup create --config /etc/openccu-loom/config.yaml
 | `--json` | off | emit a single-line JSON result for scripting |
 
 The archive contains `state/openccu-loom.db` (the database snapshot),
-any other files under `data_dir` **except `secret.key`**, optionally
+any other files under `data_dir` **except the master key files
+(`secret.key…`)** and lock files, optionally
 the `config.yaml` you passed, and `manifest.json`.
 
 !!! danger "The archive is NOT self-contained for decryption"
@@ -104,6 +105,18 @@ openccu-loom backup restore --config /etc/openccu-loom/config.yaml backup-host-2
 | `--config` | — | path to `config.yaml`; also receives an extracted `config.yaml` if present |
 | `--data-dir` | from `--config` or `./var` | override the restore target |
 | `--force` | off | overwrite an existing `openccu-loom.db`, and accept a backup whose database schema is newer than this binary supports |
+| `--allow-unencrypted` | off | accept an unencrypted archive although this installation has a master key |
+
+The command refuses to run while a daemon uses the data directory.
+
+An installation with a master key encrypts its backups, so an unencrypted
+archive was not written by it. Restore one only if you know where it comes
+from: it brings its own users, API tokens and settings. A master key file
+(`secret.key…`) inside an archive is never restored.
+
+After a restore the users, passwords and API tokens are those of the backup:
+an account you deleted or a token you revoked since then is valid again, so
+delete it once more. All browser sessions are ended.
 
 Restore validates every file's SHA-256 against the manifest, writes to
 a staging directory, then atomically renames the database into place.
@@ -247,9 +260,11 @@ window.
 
 The user name and password in `north.mqtt.broker_url`, `north.webhook.url`,
 `north.measurements.endpoint` and `north.rest.tracing.otlp_endpoint` are
-replaced by `***@`; the rest of the URL stays readable. Except for the broker
-URL, the import takes the unchanged masked URL back as the stored one. Any other URL that still carries `***@` is refused and nothing is imported:
-enter the login again, or remove `***@` from the URL.
+replaced by `***@`; the rest of the URL stays readable. Of the webhook URL only
+scheme and host are shown (`https://host/***`), because its path or query can be
+the receiver's token. Except for the broker URL, the import takes the unchanged
+masked URL back as the stored one. Any other URL that still carries `***` is
+refused and nothing is imported: enter the whole URL again.
 
 Importing a redacted document **keeps the credentials already stored in
 the target database**. The import reads the stored values first and

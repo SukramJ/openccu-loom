@@ -345,7 +345,7 @@ func checkURLLoginRoundTrip(t *testing.T, section, format, url string) {
 		t.Fatal(err)
 	}
 	doc := exported.String()
-	if strings.Contains(doc, "h00k-pass") || !strings.Contains(doc, "https://***@hook.example/in") {
+	if strings.Contains(doc, "h00k-pass") || !strings.Contains(doc, config.RedactURL(section+".url", url)) {
 		t.Fatalf("the export does not mask the login: %s", doc)
 	}
 	if err := importDoc(doc); err != nil {

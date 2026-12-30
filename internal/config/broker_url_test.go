@@ -46,7 +46,7 @@ func TestRedactBrokerURL(t *testing.T) {
 	}
 }
 
-// TestRedactURLWithPathAndQuery covers what a webhook URL has and a broker URL
+// TestRedactURLWithPathAndQuery covers what another URL has and a broker URL
 // has not: an `@` behind the host, which belongs to no login.
 func TestRedactURLWithPathAndQuery(t *testing.T) {
 	t.Parallel()
@@ -59,14 +59,14 @@ func TestRedactURLWithPathAndQuery(t *testing.T) {
 		{"https://h/@me?to=a@b", "https://h/@me?to=a@b", "https://h"},
 		{"https://u:p@h?next=//***@x", "https://***@h?next=//***@x", "https://h"},
 		{"https://h?next=//***@x", "https://h?next=//***@x", "https://h"},
-		{"https://u:p%zz@h/a", "<unparsable url>", "<unparsable url>"},
+		{"https://u:p%zz@h/a", "<unparsable endpoint>", "<unparsable url>"},
 		{"u:p@h/a", "***@h/a", "<unparsable url>"},
 	} {
-		got := RedactURL("north.webhook.url", c.in)
+		got := RedactURL("north.measurements.endpoint", c.in)
 		if got != c.want {
 			t.Errorf("RedactURL(%q) = %q, want %q", c.in, got, c.want)
 		}
-		if again := RedactURL("north.webhook.url", got); again != got {
+		if again := RedactURL("north.measurements.endpoint", got); again != got {
 			t.Errorf("redacting %q again changes it to %q", got, again)
 		}
 		if redacted := URLIsRedacted(got); redacted != (got != c.in) {
@@ -74,6 +74,38 @@ func TestRedactURLWithPathAndQuery(t *testing.T) {
 		}
 		if origin := URLOrigin(c.in); origin != c.origin {
 			t.Errorf("URLOrigin(%q) = %q, want %q", c.in, origin, c.origin)
+		}
+	}
+}
+
+// TestRedactURLShowsOnlyTheHostOfAWebhook pins that the path and the query of
+// the webhook URL, which can be all a receiver knows its sender by, are not
+// shown, and that a masked one is not stored.
+func TestRedactURLShowsOnlyTheHostOfAWebhook(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"https://h":                       "https://h",
+		"https://h/":                      "https://h/",
+		"https://h/hook/T0ken":            "https://h/***",
+		"https://h:8443?token=t":          "https://h:8443/***",
+		"https://u:p@h/api/webhook/T0ken": "https://***@h/***",
+		"https://h/#T0ken":                "https://h/***",
+		"":                                "",
+	} {
+		got := RedactURL("north.webhook.url", in)
+		if got != want {
+			t.Errorf("RedactURL(%q) = %q, want %q", in, got, want)
+		}
+		if again := RedactURL("north.webhook.url", got); again != got {
+			t.Errorf("redacting %q again changes it to %q", got, again)
+		}
+		if redacted := URLIsRedacted(got); redacted != (got != in) {
+			t.Errorf("URLIsRedacted(%q) = %v", got, redacted)
+		}
+		cfg := &Config{}
+		cfg.North.Webhook.URL = got
+		if err := cfg.ValidateURLsForSave("north.webhook"); (err != nil) != (got != in) {
+			t.Errorf("saving %q = %v", got, err)
 		}
 	}
 }

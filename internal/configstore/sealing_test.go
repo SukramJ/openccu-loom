@@ -218,3 +218,48 @@ func TestEveryConfigBackedSectionHasASealingTarget(t *testing.T) {
 		}
 	}
 }
+
+// TestTransformSectionJSONSealsURLsWithAHiddenPart pins that a URL which holds
+// a login or a token is sealed, reads back the same, and stays legible in the
+// database when it holds neither.
+func TestTransformSectionJSONSealsURLsWithAHiddenPart(t *testing.T) {
+	t.Parallel()
+	c := loadTestCipher(t)
+	for _, tc := range []struct {
+		section Section
+		payload string
+		sealed  bool
+	}{
+		{"north.webhook", `{"url":"https://h/hook/T0ken"}`, true},
+		{"north.webhook", `{"url":"https://h"}`, false},
+		{"north.measurements", `{"endpoint":"http://u:T0ken@influx:8086"}`, true},
+		{"north.measurements", `{"endpoint":"http://influx:8086/x"}`, false},
+		{"north.rest", `{"tracing":{"otlp_endpoint":"http://u:T0ken@h"}}`, true},
+	} {
+		stored, err := TransformSectionJSON(c, tc.section, []byte(tc.payload), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sealed := strings.Contains(string(stored), "enc:v1:"); sealed != tc.sealed || sealed && strings.Contains(string(stored), "T0ken") {
+			t.Errorf("%s is stored as %s", tc.payload, stored)
+		}
+		if opened, err := TransformSectionJSON(c, tc.section, stored, false); err != nil || string(opened) != tc.payload {
+			t.Errorf("%s reads back as %s, %v", tc.payload, opened, err)
+		}
+	}
+}
+
+// TestDecodedNumberErrorHidesTheSecret pins that a secret which is no number
+// does not reach the error, and with it the log.
+func TestDecodedNumberErrorHidesTheSecret(t *testing.T) {
+	t.Parallel()
+	c := loadTestCipher(t)
+	sealed, err := c.Seal("s3cret-text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = TransformSectionJSON(c, "north.matter", []byte(`{"commissioning":{"passcode":"`+sealed+`"},"passcode":"`+sealed+`"}`), false)
+	if err == nil || strings.Contains(err.Error(), "s3cret") {
+		t.Errorf("error = %v", err)
+	}
+}

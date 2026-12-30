@@ -26,6 +26,8 @@ type AuditStore struct {
 	// the change-history table stays bounded without a separate
 	// scheduler job.
 	appendsSincePurge atomic.Int64
+	// maxRows is auditMaxRows; a test sets a smaller one.
+	maxRows int64
 }
 
 const (
@@ -36,6 +38,9 @@ const (
 	// The table can therefore exceed the retention window by at most
 	// this many inserts before it is trimmed again.
 	auditPurgeEveryNAppends = 256
+	// auditMaxRows bounds the table beside the retention window: somebody who
+	// may write could otherwise fill the disk within it.
+	auditMaxRows = 200_000
 	// maxAuditListRows caps the number of rows returned by List when the
 	// caller passes limit <= 0 ("all"). A multi-year install can
 	// accumulate hundreds of thousands of rows; an unbounded scan risks
@@ -45,10 +50,10 @@ const (
 )
 
 // NewAuditStore returns a store backed by db.
-func NewAuditStore(db *sql.DB) *AuditStore { return &AuditStore{db: db} }
+func NewAuditStore(db *sql.DB) *AuditStore { return &AuditStore{db: db, maxRows: auditMaxRows} }
 
-// Purge deletes audit rows older than retainDays and returns the number
-// removed. Retention is enforced with SQLite's own clock
+// Purge deletes audit rows older than retainDays, and the oldest ones beyond
+// auditMaxRows, and returns the number removed. Retention is enforced with SQLite's own clock
 // (datetime('now', …)) so the store needs no injected wall clock.
 func (s *AuditStore) Purge(ctx context.Context, retainDays int) (int64, error) {
 	if s == nil || s.db == nil {
@@ -61,7 +66,15 @@ func (s *AuditStore) Purge(ctx context.Context, retainDays int) (int64, error) {
 		return 0, fmt.Errorf("sqlite: purge audit: %w", err)
 	}
 	n, _ := res.RowsAffected()
-	return n, nil
+	// Ids are given out in order and never again, so the distance to the newest
+	// one bounds the number of rows without counting them.
+	res, err = s.db.ExecContext(ctx,
+		`DELETE FROM audit_log WHERE id <= (SELECT MAX(id) FROM audit_log) - ?`, s.maxRows)
+	if err != nil {
+		return n, fmt.Errorf("sqlite: cap audit: %w", err)
+	}
+	capped, _ := res.RowsAffected()
+	return n + capped, nil
 }
 
 // Append inserts one audit entry. The caller is expected to have

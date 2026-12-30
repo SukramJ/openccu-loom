@@ -786,7 +786,7 @@ func TestPutConfigSection_MaskedBrokerURL(t *testing.T) {
 // authentication, and an `@` behind the host.
 const webhookURLWithLogin = "https://anna:h00k-pass@hook.example/in/abc?to=me@home"
 
-const maskedWebhookURL = "https://***@hook.example/in/abc?to=me@home"
+const maskedWebhookURL = "https://***@hook.example/***"
 
 func webhookLoginConfig() *config.Config {
 	cfg := mqttSectionConfig()

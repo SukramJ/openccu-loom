@@ -417,6 +417,10 @@ func buildArchive(c *Capture) ([]byte, error) {
 	if err := writeTarFile(tw, "logs.ndjson", logs, c.StartedAt); err != nil {
 		return nil, err
 	}
+	triggered := c.Triggered
+	if c.Anonymised {
+		triggered = hmlog.AnonymiseToken(triggered)
+	}
 	meta := map[string]any{
 		"id":           c.ID,
 		"started_at":   c.StartedAt.UTC().Format(time.RFC3339Nano),
@@ -426,7 +430,7 @@ func buildArchive(c *Capture) ([]byte, error) {
 		"anonymised":   c.Anonymised,
 		"events":       c.sink.Events(),
 		"buffer_bytes": c.sink.Bytes(),
-		"triggered_by": c.Triggered,
+		"triggered_by": triggered,
 		"overrides":    c.overrides,
 	}
 	metaJSON, err := json.MarshalIndent(meta, "", "  ")

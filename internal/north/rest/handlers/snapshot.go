@@ -5,8 +5,6 @@ package handlers
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"sort"
@@ -17,6 +15,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/taxonomy"
 	"github.com/SukramJ/openccu-loom/internal/routingkey"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmlog"
 )
 
 // SnapshotEnvelope is the wire shape of `GET /api/v1/snapshot`.
@@ -354,9 +353,8 @@ func wantsAnonymise(r *http.Request) bool {
 // programs and sysvars and the rule summaries of a program, which quote
 // object names inside running text.
 //
-// Tokens are stable hashes (12 hex chars from SHA-256) so the same
-// input always yields the same anonymised output — diagnostics that
-// span two snapshots can still correlate "device foo".
+// Tokens are hashes salted per process: two snapshots of one run can still
+// correlate "device foo", and nobody can find the name by trying names.
 //
 // String slices are replaced, never written through: some of them are the
 // model's own.
@@ -472,7 +470,7 @@ func anonHubKey(key, kind, name string) string {
 	return strings.TrimSuffix(key, slug) + anonToken(kind, name)
 }
 
-// anonToken returns a stable 12-char SHA-256 prefix for value, scoped
+// anonToken returns a 12-char hash of value, salted per process and scoped
 // by kind so the same string in different fields yields different
 // tokens. Empty inputs return an empty string so structurally-empty
 // fields stay empty.
@@ -480,8 +478,7 @@ func anonToken(kind, value string) string {
 	if value == "" {
 		return ""
 	}
-	h := sha256.Sum256([]byte(kind + ":" + value))
-	return kind + "_" + hex.EncodeToString(h[:6])
+	return kind + "_" + strings.TrimPrefix(hmlog.AnonymiseToken(kind+":"+value), "anon:")
 }
 
 // snapshotDeviceChannels nests each device's channels (and, when
