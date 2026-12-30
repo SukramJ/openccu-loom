@@ -6,6 +6,7 @@
   import { alarmPanelStore } from "$lib/stores/alarmPanel.svelte";
   import { prefs } from "$lib/stores/preferences.svelte";
   import { t } from "$lib/i18n";
+  import { toCsv } from "$lib/csv";
   import type { AlarmJournalClass, AlarmJournalEntry } from "$lib/api/types";
 
   import Card from "$lib/components/ui/Card.svelte";
@@ -197,10 +198,6 @@
     }
   }
 
-  function csvField(v: string): string {
-    return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-  }
-
   // Client-side export of the currently loaded/filtered rows — the
   // journal has no server-side CSV endpoint, so the table itself is the
   // source of truth for what gets downloaded.
@@ -221,9 +218,7 @@
       e.actor ?? "",
       e.source ?? "",
     ]);
-    const csv = [header, ...rows]
-      .map((r) => r.map(csvField).join(","))
-      .join("\r\n");
+    const csv = toCsv([header, ...rows]);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

@@ -87,6 +87,20 @@
       />
     </label>
 
+    {#if authStore.logoutFailed}
+      <div role="alert" class="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+        <p>{t("auth.logout_failed")}</p>
+        <button
+          type="button"
+          class="mt-1 min-h-9 font-medium underline disabled:opacity-50"
+          disabled={authStore.loggingOut}
+          onclick={() => void authStore.logout()}
+        >
+          {t("auth.logout_retry")}
+        </button>
+      </div>
+    {/if}
+
     {#if authStore.error}
       <div class="mb-3 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
         {authStore.error}

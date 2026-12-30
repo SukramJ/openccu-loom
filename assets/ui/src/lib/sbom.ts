@@ -36,7 +36,12 @@ type CycloneDXDocument = {
  *  external-reference types worth surfacing on a per-component basis. */
 export type SbomLinkType = "website" | "vcs" | "distribution";
 
-export type SbomLink = { type: SbomLinkType; url: string };
+export type SbomLink = {
+  type: SbomLinkType;
+  url: string;
+  /** Whether the URL may be rendered as a link; false means plain text. */
+  web: boolean;
+};
 
 /** One row of the Licenses table, derived from a CycloneDX component. */
 export type SbomRow = {
@@ -81,13 +86,22 @@ function licenseLabel(licenses: CycloneDXLicenseChoice[] | undefined): string {
   return parts.join(", ");
 }
 
+function isWebURL(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function externalLinks(refs: CycloneDXExternalRef[] | undefined): SbomLink[] {
   if (!Array.isArray(refs)) return [];
   const links: SbomLink[] = [];
   for (const ref of refs) {
     if (typeof ref?.type !== "string" || typeof ref?.url !== "string") continue;
     if (!isLinkType(ref.type)) continue;
-    links.push({ type: ref.type, url: ref.url });
+    links.push({ type: ref.type, url: ref.url, web: isWebURL(ref.url) });
   }
   return links;
 }

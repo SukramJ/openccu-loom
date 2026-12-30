@@ -8,6 +8,7 @@ import {
   type Identity,
 } from "$lib/api/client";
 import { shutdown as shutdownEventPump } from "$lib/stores/events.svelte";
+import { toastStore } from "$lib/stores/toast.svelte";
 import { t } from "$lib/i18n";
 
 /**
@@ -29,6 +30,10 @@ function createAuthStore() {
   let identity = $state<Identity | null>(null);
   let checking = $state(true);
   let error = $state<string | null>(null);
+  // Set when the daemon did not confirm a logout: the session cookie is
+  // HttpOnly, so only the daemon can end the session.
+  let logoutFailed = $state(false);
+  let loggingOut = $state(false);
   // expiresAt is the parsed identity.expires_at, or null when the
   // credential has no server-side deadline (Basic, HA Ingress, an
   // unbounded bearer token). Kept beside the identity rather than derived
@@ -53,6 +58,16 @@ function createAuthStore() {
   }
 
   /**
+   * Drop the identity. Toasts go with it: warnings and errors are sticky
+   * and would otherwise stay readable on the login page.
+   */
+  function clearIdentity() {
+    identity = null;
+    adoptDeadline(null);
+    toastStore.dismissAll();
+  }
+
+  /**
    * Recompute the remaining lifetime and, once it is gone, hand over to
    * the logged-out state directly.
    *
@@ -69,10 +84,7 @@ function createAuthStore() {
     const remaining = expiresAt.getTime() - Date.now();
     msToExpiry = remaining;
     if (remaining <= 0) {
-      stopTicker();
-      identity = null;
-      expiresAt = null;
-      msToExpiry = null;
+      clearIdentity();
       error = t("api.error.unauthorized");
       shutdownEventPump();
     }
@@ -107,10 +119,10 @@ function createAuthStore() {
     try {
       identity = await api.me();
       adoptDeadline(identity);
+      logoutFailed = false;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        identity = null;
-        adoptDeadline(null);
+        clearIdentity();
       } else {
         error = err instanceof Error ? err.message : String(err);
       }
@@ -124,6 +136,7 @@ function createAuthStore() {
     try {
       identity = await api.login(username, password);
       adoptDeadline(identity);
+      logoutFailed = false;
     } catch (err) {
       error =
         err instanceof ApiError && err.status === 401
@@ -136,14 +149,18 @@ function createAuthStore() {
   }
 
   async function logout() {
+    loggingOut = true;
     try {
       await api.logout();
-    } catch {
-      // Even if the server call fails, clear the local state so the
-      // UI returns to the login screen.
+      logoutFailed = false;
+    } catch (err) {
+      // The UI returns to the login screen either way. Only a 401 says
+      // there is no session left; anything else is reported there.
+      logoutFailed = !(err instanceof ApiError && err.status === 401);
+    } finally {
+      loggingOut = false;
     }
-    identity = null;
-    adoptDeadline(null);
+    clearIdentity();
     // The shared WS pump ref-counts its handlers, but a store bound for
     // the tab's lifetime (maintenanceStore) never unsubscribes, so the
     // count never reaches zero on its own — without this the pump keeps
@@ -173,8 +190,7 @@ function createAuthStore() {
       // keeping the old one ticking.
       adoptDeadline(identity);
     } catch {
-      identity = null;
-      adoptDeadline(null);
+      clearIdentity();
       // Reuse the shared "session expired" string (de/en) the API-error
       // formatter already exposes, so the login screen shows it in the
       // active locale instead of a hard-coded German line.
@@ -196,6 +212,14 @@ function createAuthStore() {
     },
     get error() {
       return error;
+    },
+    /** Whether the last logout was not confirmed by the daemon. */
+    get logoutFailed() {
+      return logoutFailed;
+    },
+    /** Whether a logout call is in flight. */
+    get loggingOut() {
+      return loggingOut;
     },
     get authenticated() {
       return identity !== null;

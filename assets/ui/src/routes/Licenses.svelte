@@ -210,15 +210,19 @@
                   {#if row.links.length > 0}
                     <div class="flex flex-wrap gap-x-2 text-xs">
                       {#each row.links as link (link.type + link.url)}
-                        <a
-                          href={link.url}
-                          target="_blank"
-                          rel="noopener"
-                          class="underline"
-                          style="color: var(--ha-primary-color);"
-                        >
-                          {linkLabel(link.type)}
-                        </a>
+                        {#if link.web}
+                          <a
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener"
+                            class="underline"
+                            style="color: var(--ha-primary-color);"
+                          >
+                            {linkLabel(link.type)}
+                          </a>
+                        {:else}
+                          <span class="break-all">{linkLabel(link.type)}: {link.url}</span>
+                        {/if}
                       {/each}
                     </div>
                   {/if}

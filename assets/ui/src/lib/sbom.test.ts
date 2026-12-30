@@ -51,11 +51,11 @@ describe("parseSBOM", () => {
       purl: "pkg:npm/vite@5.4.0",
       author: "Evan You",
       links: [
-        { type: "website", url: "https://vitejs.dev" },
-        { type: "vcs", url: "https://github.com/vitejs/vite.git" },
+        { type: "website", url: "https://vitejs.dev", web: true },
+        { type: "vcs", url: "https://github.com/vitejs/vite.git", web: true },
         {
           type: "distribution",
-          url: "https://registry.npmjs.org/vite/-/vite-5.4.0.tgz",
+          url: "https://registry.npmjs.org/vite/-/vite-5.4.0.tgz", web: true,
         },
       ],
     });
@@ -69,7 +69,7 @@ describe("parseSBOM", () => {
       license: "",
       purl: "pkg:golang/github.com/SukramJ/go-fabric@v0.0.0?type=module",
       author: "",
-      links: [{ type: "vcs", url: "https://github.com/thingfabric/go-fabric" }],
+      links: [{ type: "vcs", url: "https://github.com/thingfabric/go-fabric", web: true }],
     });
   });
 
@@ -132,7 +132,7 @@ describe("parseSBOM", () => {
         },
       ],
     });
-    expect(rows[0].links).toEqual([{ type: "vcs", url: "https://example.com/repo" }]);
+    expect(rows[0].links).toEqual([{ type: "vcs", url: "https://example.com/repo", web: true }]);
   });
 
   it("returns an empty list for a document with no components array", () => {
@@ -145,5 +145,22 @@ describe("parseSBOM", () => {
   it("uses a positional fallback key when name and purl are both absent", () => {
     const rows = parseSBOM({ components: [{}, {}] });
     expect(rows.map((r) => r.key)).toEqual(["component-0", "component-1"]);
+  });
+});
+
+describe("parseSBOM link safety", () => {
+  it.each([
+    ["https://example.org", true],
+    ["HTTP://example.org", true],
+    ["javascript:alert(1)", false],
+    ["data:text/html,x", false],
+    ["git+https://example.org/r.git", false],
+    ["//example.org", false],
+    ["not a url", false],
+  ])("marks %s web=%s", (url, web) => {
+    const rows = parseSBOM({
+      components: [{ name: "a", externalReferences: [{ type: "vcs", url }] }],
+    });
+    expect(rows[0].links).toEqual([{ type: "vcs", url, web }]);
   });
 });

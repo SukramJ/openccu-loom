@@ -23,10 +23,16 @@ vi.mock("$lib/api/client", () => ({
 }));
 
 let authError: string | null = null;
+let logoutFailed = false;
+const mockLogout = vi.fn();
 
 vi.mock("$lib/stores/auth.svelte", () => ({
   authStore: {
     login: (...args: unknown[]) => mockLogin(...args),
+    logout: () => mockLogout(),
+    get logoutFailed() {
+      return logoutFailed;
+    },
     get error() {
       return authError;
     },
@@ -51,6 +57,7 @@ import Login from "./Login.svelte";
 beforeEach(() => {
   vi.clearAllMocks();
   authError = null;
+  logoutFailed = false;
   mockInfo.mockResolvedValue({ capabilities: [] });
   mockLogin.mockResolvedValue(undefined);
   location.hash = "";
@@ -214,5 +221,22 @@ describe("Login — error banner", () => {
     render(Login);
 
     expect(screen.queryByText("auth.error.invalid_credentials")).toBeNull();
+  });
+});
+
+describe("Login — unconfirmed logout", () => {
+  it("says the session may still be active and offers a retry", async () => {
+    logoutFailed = true;
+    render(Login);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("auth.logout_failed");
+    await fireEvent.click(screen.getByRole("button", { name: "auth.logout_retry" }));
+    expect(mockLogout).toHaveBeenCalledOnce();
+  });
+
+  it("shows nothing when the logout was confirmed", () => {
+    render(Login);
+
+    expect(screen.queryByText("auth.logout_failed")).toBeNull();
   });
 });

@@ -3555,6 +3555,8 @@ const EN: Catalog = {
   "api.error.unencodable_string":
     "The text contains a character the CCU cannot store (such as –, €, “ or an emoji). Replace it and try again.",
   "api.error.unauthorized": "Session expired. Please sign in again.",
+  "auth.logout_failed": "Sign-out failed. Your session may still be active.",
+  "auth.logout_retry": "Sign out again",
   "auth.error.invalid_credentials": "Invalid username or password.",
   "auth.session_expiring":
     "Your session ends in {minutes} min. Finish what you are editing and sign in again — activity does not extend it.",
@@ -8059,6 +8061,8 @@ const DE: Catalog = {
   "api.error.unencodable_string":
     "Der Text enthält ein Zeichen, das die CCU nicht speichern kann (z. B. –, €, „ oder ein Emoji). Bitte ersetzen und erneut versuchen.",
   "api.error.unauthorized": "Sitzung abgelaufen. Bitte erneut anmelden.",
+  "auth.logout_failed": "Abmelden fehlgeschlagen. Die Sitzung ist möglicherweise noch aktiv.",
+  "auth.logout_retry": "Erneut abmelden",
   "auth.error.invalid_credentials": "Ungültige Anmeldedaten.",
   "auth.session_expiring":
     "Deine Sitzung endet in {minutes} Min. Schließe ab, was du gerade bearbeitest, und melde dich neu an — Aktivität verlängert sie nicht.",
