@@ -10,7 +10,7 @@ description: >-
   API, and a built-in Config UI — with optional Matter support.
 url: https://github.com/SukramJ/openccu-loom
 # Restricted to amd64 for dev to save resources. Re-add aarch64
-# (build.yaml already lists its base image) to restore the multi-arch add-on.
+# (its base image exists for both) to restore the multi-arch add-on.
 arch:
   - amd64
 

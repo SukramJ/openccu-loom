@@ -10,7 +10,7 @@ on:
 # only read the source or the published image run in jobs of their own. The
 # versions of goreleaser, BuildKit, Trivy and the SBOM generator are fixed here
 # or in the Makefile, and no job restores a cache: a cache is written by jobs
-# that follow looser rules. The base images still follow their tags.
+# that follow looser rules.
 # Guard: TestReleaseWorkflowPublishesFromPinnedTools.
 permissions:
   contents: read
@@ -284,7 +284,6 @@ jobs:
           push: true
           provenance: false
           build-args: |
-            BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.19
             OPENCCU_LOOM_IMAGE=ghcr.io/sukramj/openccu-loom
             BUILD_VERSION=${{ env.HA_VERSION }}
           tags: |
@@ -302,7 +301,6 @@ jobs:
           push: true
           provenance: false
           build-args: |
-            BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.19
             OPENCCU_LOOM_IMAGE=ghcr.io/sukramj/openccu-loom
             BUILD_VERSION=${{ env.HA_VERSION }}
           tags: |

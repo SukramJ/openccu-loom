@@ -49,21 +49,18 @@ else
   BASE_TAG="$VERSION"
 fi
 
-# Map the host arch to the Home Assistant arch name + base image. The base pins
-# mirror build.yaml; keep them in sync when bumping there.
+# Map the host arch to the Home Assistant arch name.
 case "$(uname -m)" in
-  x86_64|amd64)        HA_ARCH=amd64;   BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.19 ;;
-  aarch64|arm64)       HA_ARCH=aarch64; BUILD_FROM=ghcr.io/home-assistant/aarch64-base:3.19 ;;
+  x86_64|amd64)        HA_ARCH=amd64 ;;
+  aarch64|arm64)       HA_ARCH=aarch64 ;;
   *) echo "unsupported host arch: $(uname -m)" >&2; exit 1 ;;
 esac
 
 TAG="${ADDON}-ha-${HA_ARCH}:${VERSION}"
 echo "Building HA add-on ${TAG}"
-echo "  base image:     ${BUILD_FROM}"
 echo "  upstream image: ${UPSTREAM_IMAGE}:${BASE_TAG}"
 
 docker buildx build --load \
-  --build-arg "BUILD_FROM=${BUILD_FROM}" \
   --build-arg "OPENCCU_LOOM_IMAGE=${UPSTREAM_IMAGE}" \
   --build-arg "BUILD_VERSION=${BASE_TAG}" \
   -t "${TAG}" \

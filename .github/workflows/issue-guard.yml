@@ -9,11 +9,13 @@ on:
     types: [opened, edited, reopened]
 
 permissions:
-  issues: write
   contents: read
 
 jobs:
   guard:
+    permissions:
+      issues: write
+      contents: read
     uses: SukramJ/.github/.github/workflows/issue-guard.yml@main
     with:
       auto_close: ${{ vars.AUTO_CLOSE_INVALID_TEMPLATE || 'true' }}

@@ -109,7 +109,11 @@ func openLoomDB(cfg *config.Config, logger *slog.Logger) (db *gosql.DB, err erro
 	if cfg == nil {
 		return nil, nil
 	}
-	dsn := sqlitestore.FileDSN(filepath.Join(effectiveDataDir(cfg), "openccu-loom.db"))
+	path := filepath.Join(effectiveDataDir(cfg), "openccu-loom.db")
+	if err := sqlitestore.KeepPrivate(path); err != nil {
+		logger.Warn("loom_db.mode_failed", slog.String("path", path), slog.String("err", err.Error()))
+	}
+	dsn := sqlitestore.FileDSN(path)
 	openCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	db, err = sqlitestore.Open(openCtx, dsn)

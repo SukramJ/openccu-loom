@@ -27,8 +27,8 @@ install is coupled to a reboot.
 2. **Trust model: release-pinned, checksum-verified.** The updater
    only talks HTTPS to the project's own GitHub releases. The add-on
    tarball's SHA256 is verified against the release's `checksums.txt`
-   BEFORE the archive is staged; the tarball additionally embeds
-   `*.sha256` files so `install_addon` performs the firmware-side
+   BEFORE the archive is staged; the tarball additionally carries
+   `openccu-loom.sha256` at its top level, where `install_addon` looks, so it performs the firmware-side
    second check. No third-party feeds, no unsigned artefacts.
 3. **Detached install.** The add-on's `update_script` stops the daemon
    that triggered the install (self-replacement), so the daemon spawns

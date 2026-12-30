@@ -10,8 +10,8 @@ description: >-
   Bring the Config UI of one or more remote OpenCCU-Loom instances into the
   Home Assistant sidebar via Ingress — no local daemon required.
 url: https://github.com/SukramJ/openccu-loom
-# Mirrors the main add-on's dev restriction; build.yaml already lists the
-# aarch64 base image for the multi-arch restore.
+# Mirrors the main add-on's dev restriction; the base image also exists for
+# aarch64.
 arch:
   - amd64
 
