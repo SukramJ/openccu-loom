@@ -20,6 +20,8 @@ type Stores struct {
 	Journal   *sqlitestore.AlarmJournalStore
 	Runtime   *sqlitestore.AlarmRuntimeStore
 	Codes     *sqlitestore.AlarmCodeStore
+	// CodeAttempts keeps the wrong codes per source across a restart.
+	CodeAttempts *sqlitestore.AlarmCodeAttemptStore
 	// IncidentSources is the per-incident source ledger.
 	IncidentSources *sqlitestore.AlarmIncidentSourceStore
 }
@@ -36,5 +38,6 @@ func NewStores(db *sql.DB) *Stores {
 		Runtime:         sqlitestore.NewAlarmRuntimeStore(db),
 		IncidentSources: sqlitestore.NewAlarmIncidentSourceStore(db),
 		Codes:           sqlitestore.NewAlarmCodeStore(db),
+		CodeAttempts:    sqlitestore.NewAlarmCodeAttemptStore(db),
 	}
 }

@@ -86,7 +86,7 @@ func gatedAuthMiddleware(cfg *config.Config, users auth.UserStore, tokens auth.T
 // save-through): it hydrates active sessions on boot and mirrors
 // Issue/Revoke. Without it, or when hydration fails, sessions live in memory
 // only.
-func buildAuthStores(cfg *config.Config, wsHub *ws.Hub, sessionPersist auth.SessionPersistence, logger *slog.Logger) authStores {
+func buildAuthStores(cfg *config.Config, wsHub *ws.Hub, sessionPersist auth.SessionPersistence, accounts *sqlitestore.UserStore, logger *slog.Logger) authStores {
 	users := auth.NewMemoryUserStore()
 	for name, pass := range cfg.North.REST.Auth.Users {
 		hashed, err := auth.HashPassword(pass)
@@ -100,6 +100,7 @@ func buildAuthStores(cfg *config.Config, wsHub *ws.Hub, sessionPersist auth.Sess
 	tokens := auth.NewMemoryTokenStore(buildTokenMap(cfg))
 	sessions := buildSessionStore(sessionPersist, logger, auth.SessionStoreOptions{
 		IdleTTL: cfg.North.REST.Auth.SessionIdleTimeout,
+		Keep:    sessionStillAllowed(cfg, accountLookup(accounts, users, logger)),
 	})
 
 	if cfg.North.REST.Auth.BearerAuthEnabled() {
@@ -120,6 +121,23 @@ func buildAuthStores(cfg *config.Config, wsHub *ws.Hub, sessionPersist auth.Sess
 		authMw:         authMw,
 		sessionResolve: sessionResolve,
 		restResolve:    restResolve,
+	}
+}
+
+// sessionStillAllowed tells which stored sessions go on after a start: those
+// whose principal could still sign in. A session of the identity provider
+// ends when that was switched off. One of a name without an account here can
+// only come from the CCU, and ends when the CCU's users no longer sign in.
+func sessionStillAllowed(cfg *config.Config, known func(ctx context.Context, name string) (string, bool)) func(auth.Identity) bool {
+	return func(id auth.Identity) bool {
+		if id.Scheme == auth.SchemeOIDC {
+			return cfg.North.REST.Auth.OIDC.Enabled
+		}
+		if ccuAuthEnabled(cfg.North.REST.Auth.CCU) {
+			return true
+		}
+		_, ok := known(context.Background(), id.Subject)
+		return ok
 	}
 }
 

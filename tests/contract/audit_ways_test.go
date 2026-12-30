@@ -189,6 +189,7 @@ var auditedRESTWays = map[string]auditedWay{
 	"PUT /ui/surfaces":                                                   {action: audit.ActionConfigSectionUpdate},
 	"POST /users":                                                        {action: audit.ActionUserCreate},
 	"DELETE /users/{subject}":                                            {action: audit.ActionUserDelete},
+	"DELETE /auth/sessions":                                              {action: audit.ActionSessionsEnd},
 	"PATCH /users/{subject}":                                             {action: audit.ActionUserUpdate},
 	"PUT /visibility/unignore":                                           {action: audit.ActionUnIgnoreUpdate},
 	"DELETE /warnings/{id}/silence":                                      {action: audit.ActionWarningSilence},

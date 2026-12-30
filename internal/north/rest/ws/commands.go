@@ -64,6 +64,10 @@ var writeCommandRoles = map[string]auth.Role{
 	"groups.update": auth.RoleAdmin,
 	"groups.delete": auth.RoleAdmin,
 
+	// Installs firmware on the CCU and reboots it, like the admin-gated
+	// POST /system/update/install.
+	"firmware.update": auth.RoleAdmin,
+
 	// Operator-tier: every real device / config / schedule / link mutation.
 	// Taxonomy node edits mirror the operator-gated REST node routes.
 	"taxonomy.node_create":    auth.RoleOperator,
@@ -105,7 +109,6 @@ var writeCommandRoles = map[string]auth.Role{
 	"device.set_channel_functions":        auth.RoleOperator,
 	"device.set_channel_rooms":            auth.RoleOperator,
 	"firmware.refresh":                    auth.RoleOperator,
-	"firmware.update":                     auth.RoleOperator,
 	"inbox.accept":                        auth.RoleOperator,
 	"addon_update.check":                  auth.RoleOperator,
 	"addon_update.install":                auth.RoleOperator,

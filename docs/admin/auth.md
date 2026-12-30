@@ -100,6 +100,12 @@ encrypted at rest (see the [security guide](../SECURITY.md)). Clients
 send `Authorization: Basic <base64(user:pass)>`; the realm advertised on
 a `401` is `openccu-loom`.
 
+Wrong passwords are slowed down per address, per IPv6 network and per
+account. After too many of them the login screen, HTTP Basic and the change of
+the own password answer `429` with a `Retry-After` header. An address from
+which the account was logged into since the last start is not affected by wrong
+passwords from elsewhere.
+
 ## Browser sessions
 
 A successful login (`POST /api/v1/auth/login`, which the web UI's login
@@ -115,6 +121,12 @@ SPA's core login mechanism and has no config gate.
   connections, and clears the cookie. Called with an API token it ends
   only the session whose cookie is sent along; a token is ended by
   revoking it.
+- An administrator sees who is signed in under **Settings → Users** and can
+  end the sessions of one user there (`DELETE /api/v1/auth/sessions`). Do that
+  after you removed somebody, or changed their rights, on the CCU or at the
+  OIDC provider: a session that already exists does not notice.
+- When OIDC or the CCU login is switched off, the sessions that came from it
+  end with the next start.
 - The `Secure` flag is set when the daemon is told it sits behind TLS —
   pair this with `north.rest.csrf_secure: true` behind an HTTPS proxy.
 
@@ -413,7 +425,8 @@ UI, REST, WebSocket, MCP, and MQTT for the switches of a schedule):
 
 **Logins** are recorded too: `login`, `login_failed` and `logout`. The
 entry names the way in: `method=form`, `basic`, `oidc`, `ingress` or
-`occulite`. HTTP Basic, the Home Assistant ingress and the box shell of an
+`occulite`; `password_change` is a wrong current password when changing the own
+one. HTTP Basic, the Home Assistant ingress and the box shell of an
 openccu-lite system have no session here and show the login with every
 request. For them one visit is one login: the next one is recorded after an
 hour without a request.

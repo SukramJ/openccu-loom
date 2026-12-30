@@ -40,6 +40,46 @@ type BasicAuthThrottle interface {
 	// throttle wired, so a mount that misses that wiring is still throttled —
 	// after the verification rather than before it.
 	Charge(r *http.Request)
+	AccountThrottle
+}
+
+// AccountThrottle bounds the wrong passwords for one account whatever address
+// they come from. Every place that checks a password asks it, right before
+// the check.
+type AccountThrottle interface {
+	// ReserveAccount takes one attempt for account, a name as somebody typed
+	// it. retryAfter > 0 refuses it: the password must not be checked for
+	// that many seconds. An attempt that is not settled counts as a wrong
+	// password.
+	ReserveAccount(r *http.Request, account string) (attempt AccountAttempt, retryAfter int)
+}
+
+// AccountAttempt is one password check [AccountThrottle] allowed. The zero
+// value settles nothing.
+type AccountAttempt struct {
+	succeeded func()
+	refund    func()
+}
+
+// NewAccountAttempt builds an attempt: refund gives back what it took,
+// succeeded notes where the login came from. Either may be nil.
+func NewAccountAttempt(succeeded, refund func()) AccountAttempt {
+	return AccountAttempt{succeeded: succeeded, refund: refund}
+}
+
+// Succeeded settles an attempt whose password was right.
+func (a AccountAttempt) Succeeded() {
+	a.Cancel()
+	if a.succeeded != nil {
+		a.succeeded()
+	}
+}
+
+// Cancel settles an attempt whose password could not be checked.
+func (a AccountAttempt) Cancel() {
+	if a.refund != nil {
+		a.refund()
+	}
 }
 
 // GuardBasicAuth answers 429 for a source that has spent its Basic-auth
@@ -89,6 +129,9 @@ func GuardBasicAuth(t BasicAuthThrottle) func(http.Handler) http.Handler {
 				return
 			}
 			ok, retry := t.Budget(r)
+			if wait := accountRetryAfter(r.Context()); wait > 0 {
+				ok, retry = false, wait
+			}
 			if !ok {
 				w.Header().Set("Retry-After", strconv.Itoa(retry))
 				problem.Write(w, http.StatusTooManyRequests,
@@ -126,6 +169,15 @@ func markBasicAttemptAccounted(ctx context.Context) context.Context {
 func basicAttemptAccounted(ctx context.Context) bool {
 	accounted, _ := ctx.Value(keyBasicAccounted).(bool)
 	return accounted
+}
+
+// keyAccountRetryAfter carries the seconds after which the account of a Basic
+// header may be tried again, when [AccountThrottle] refused the check.
+const keyAccountRetryAfter ctxKey = "account-retry-after"
+
+func accountRetryAfter(ctx context.Context) int {
+	wait, _ := ctx.Value(keyAccountRetryAfter).(int)
+	return wait
 }
 
 // keyBasicSchemeDisabled marks a request that carried a Basic header

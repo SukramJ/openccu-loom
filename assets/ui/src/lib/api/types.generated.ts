@@ -2340,6 +2340,37 @@ export interface paths {
         patch: operations["changeOwnPassword"];
         trace?: never;
     };
+    "/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who is signed in (admin)
+         * @description One entry per principal with a live browser session. Session ids are
+         *     never returned. A login that shows its credential with every request
+         *     (API token, HTTP Basic, Home Assistant ingress, openccu-lite box) has
+         *     no session and is not listed.
+         */
+        get: operations["listAuthSessions"];
+        put?: never;
+        post?: never;
+        /**
+         * End all sessions of one principal (admin)
+         * @description Ends every session of the principal and closes their open
+         *     connections. Use it for somebody who was removed or given other
+         *     rights on the CCU or at the identity provider: that does not reach a
+         *     session that already exists. It does not keep them from signing in
+         *     again.
+         */
+        delete: operations["endAuthSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/preferences/{key}": {
         parameters: {
             query?: never;
@@ -10468,6 +10499,36 @@ export interface components {
             username: string;
             /** @enum {string} */
             role: "admin" | "operator" | "viewer";
+        };
+        /**
+         * @description `session` is a name and password, checked by this daemon or by the CCU; `oidc` is the identity provider.
+         * @enum {string}
+         */
+        SessionScheme: "session" | "oidc";
+        /**
+         * @description Role of the principal's newest session.
+         * @enum {string}
+         */
+        SessionRole: "admin" | "operator" | "viewer";
+        SessionPrincipal: {
+            scheme: components["schemas"]["SessionScheme"];
+            subject: string;
+            role: components["schemas"]["SessionRole"];
+            sessions: number;
+            /**
+             * Format: date-time
+             * @description When the newest session began
+             */
+            since: string;
+            /**
+             * Format: date-time
+             * @description When the last session ends at the latest
+             */
+            until: string;
+        };
+        EndSessionsResponse: {
+            /** @description Number of sessions ended */
+            ended: number;
         };
         TokenListEntry: {
             /** @description Stable management identifier (16 hex chars from sha256 of the token). */
@@ -18929,6 +18990,66 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+            /** @description Too many wrong passwords, from this address or for this account */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAuthSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Principals with a live session, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionPrincipal"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    endAuthSessions: {
+        parameters: {
+            query: {
+                /** @description As listed by `GET /auth/sessions`. */
+                scheme: components["schemas"]["SessionScheme"];
+                subject: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done; `ended` is 0 when there was no session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndSessionsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getPreference: {

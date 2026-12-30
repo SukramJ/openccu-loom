@@ -37,11 +37,27 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **Alarm:** arming a zone again in the mode it is already in, from a source that
   needs a code to disarm (MQTT for example), leaves it armed instead of starting
   the exit delay over.
+- **The system update of the CCU over WebSocket (`firmware.update`) needs an
+  administrator**, like the button in the UI; an operator could start it before.
+- **Wrong passwords are also counted per account and per IPv6 network**, not
+  only per address, and changing your own password counts like a login. An
+  address you logged in from before is not locked out by others. An API token can
+  no longer change the password of the account it is named after.
+- **Wrong alarm codes are counted across a restart**, and a correct code in
+  between no longer clears the count. An hour without a wrong code does. The code
+  of another zone does not count as wrong.
 - **`config import` keeps a stored password only for the address it belongs to.**
   If the file names another host, port or TLS setting for a CCU, or another MQTT
   broker, webhook address or OIDC issuer, the password is left empty and the
   command says which one to enter again. `--dry-run` lists the addresses in the
   file.
+
+### Added
+
+- **Settings → Users shows who is signed in** and ends the sessions of one user,
+  also of users of the CCU or an OIDC provider, who have no account in Loom.
+  When OIDC or the CCU login is switched off, its sessions end with the next
+  start. API 21.24.0: `GET` and `DELETE /auth/sessions`.
 
 ### Fixed
 

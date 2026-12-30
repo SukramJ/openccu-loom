@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.23.0
+  version: 21.24.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -3117,6 +3117,72 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "429":
+          description: Too many wrong passwords, from this address or for this account
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /auth/sessions:
+    get:
+      operationId: listAuthSessions
+      summary: List who is signed in (admin)
+      description: |
+        One entry per principal with a live browser session. Session ids are
+        never returned. A login that shows its credential with every request
+        (API token, HTTP Basic, Home Assistant ingress, openccu-lite box) has
+        no session and is not listed.
+      tags: [auth]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      responses:
+        "200":
+          description: Principals with a live session, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SessionPrincipal" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    delete:
+      operationId: endAuthSessions
+      summary: End all sessions of one principal (admin)
+      description: |
+        Ends every session of the principal and closes their open
+        connections. Use it for somebody who was removed or given other
+        rights on the CCU or at the identity provider: that does not reach a
+        session that already exists. It does not keep them from signing in
+        again.
+      tags: [auth]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      parameters:
+        - name: scheme
+          in: query
+          required: true
+          description: As listed by `GET /auth/sessions`.
+          schema: { $ref: "#/components/schemas/SessionScheme" }
+        - name: subject
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Done; `ended` is 0 when there was no session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EndSessionsResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /me/preferences/{key}:
     parameters:
       - { in: path, name: key, required: true, schema: { type: string } }
@@ -13210,6 +13276,31 @@ components:
       properties:
         username: { type: string }
         role: { type: string, enum: [admin, operator, viewer] }
+    SessionScheme:
+      type: string
+      enum: [session, oidc]
+      description: >
+        `session` is a name and password, checked by this daemon or by the
+        CCU; `oidc` is the identity provider.
+    SessionRole:
+      type: string
+      enum: [admin, operator, viewer]
+      description: Role of the principal's newest session.
+    SessionPrincipal:
+      type: object
+      required: [scheme, subject, role, sessions, since, until]
+      properties:
+        scheme: { $ref: "#/components/schemas/SessionScheme" }
+        subject: { type: string }
+        role: { $ref: "#/components/schemas/SessionRole" }
+        sessions: { type: integer, minimum: 1 }
+        since: { type: string, format: date-time, description: When the newest session began }
+        until: { type: string, format: date-time, description: When the last session ends at the latest }
+    EndSessionsResponse:
+      type: object
+      required: [ended]
+      properties:
+        ended: { type: integer, minimum: 0, description: Number of sessions ended }
     TokenListEntry:
       type: object
       required: [id, fingerprint, subject, role]

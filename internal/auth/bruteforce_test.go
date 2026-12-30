@@ -41,6 +41,10 @@ func (f *fakeThrottle) ReserveBasicAttempt(*http.Request) (refund func(), ok boo
 	return func() { f.refunds++; f.budget++ }, true
 }
 
+func (f *fakeThrottle) ReserveAccount(*http.Request, string) (attempt AccountAttempt, retryAfter int) {
+	return AccountAttempt{}, 0
+}
+
 func (f *fakeThrottle) Charge(*http.Request) {
 	f.charges++
 	if f.budget > 0 {

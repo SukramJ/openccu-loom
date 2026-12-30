@@ -4,12 +4,14 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 )
@@ -97,6 +99,10 @@ type SessionStoreOptions struct {
 	// its next lookup. Zero disables the idle check. Mirrors
 	// north.rest.auth.session_idle_timeout.
 	IdleTTL time.Duration
+	// Keep decides at the start which stored sessions go on. It ends those
+	// whose way of logging in is gone, a provider that was switched off for
+	// example: nothing else would before they expire. Nil keeps all.
+	Keep func(id Identity) bool
 }
 
 // NewSessionStore constructs an in-memory store with no durable backing.
@@ -141,6 +147,10 @@ func NewPersistentSessionStoreWithOptions(persist SessionPersistence, logger *sl
 		// session.
 		hydratedAt := time.Now()
 		for _, sess := range active {
+			if opts.Keep != nil && !opts.Keep(sess.Identity) {
+				s.deletePersisted(sess.ID)
+				continue
+			}
 			if sess.lastSeen.IsZero() {
 				sess.lastSeen = hydratedAt
 			}
@@ -369,6 +379,62 @@ func (s *SessionStore) RevokeFederated(scheme Scheme, subject string) int {
 	return s.revokeMatching(func(_ string, id Identity) bool {
 		return id.Scheme == scheme && id.Subject == subject
 	})
+}
+
+// SessionPrincipal is somebody who is signed in, with all their sessions.
+type SessionPrincipal struct {
+	// Scheme is the provider that knows Subject, or [SchemeSession] for a
+	// name and password checked by this daemon or by the CCU.
+	Scheme  Scheme
+	Subject string
+	// Role is the one of the newest session.
+	Role     Role
+	Sessions int
+	// Since is when the newest session began, Until when the last one ends.
+	Since, Until time.Time
+}
+
+// Principals returns everybody who has a live session, by name. It never
+// returns a session id: that is the credential.
+func (s *SessionStore) Principals() []SessionPrincipal {
+	type key struct {
+		scheme  Scheme
+		subject string
+	}
+	now := time.Now()
+	found := make(map[key]*SessionPrincipal)
+	s.mu.RLock()
+	for _, sess := range s.items {
+		idle := s.IdleTTL > 0 && !sess.lastSeen.IsZero() && now.Sub(sess.lastSeen) > s.IdleTTL
+		if now.After(sess.Expires) || idle {
+			continue
+		}
+		k := key{sess.Identity.Scheme, sess.Identity.Subject}
+		if !k.scheme.Federated() {
+			k = key{SchemeSession, CanonicalSubject(k.subject)}
+		}
+		p := found[k]
+		if p == nil {
+			p = &SessionPrincipal{Scheme: k.scheme, Subject: k.subject}
+			found[k] = p
+		}
+		p.Sessions++
+		if p.Since.IsZero() || sess.Created.After(p.Since) {
+			p.Since, p.Role = sess.Created, sess.Identity.Role
+		}
+		if sess.Expires.After(p.Until) {
+			p.Until = sess.Expires
+		}
+	}
+	s.mu.RUnlock()
+	out := make([]SessionPrincipal, 0, len(found))
+	for _, p := range found {
+		out = append(out, *p)
+	}
+	slices.SortFunc(out, func(a, b SessionPrincipal) int {
+		return cmp.Or(cmp.Compare(a.Subject, b.Subject), cmp.Compare(a.Scheme, b.Scheme))
+	})
+	return out
 }
 
 // RevokeBySubjectExcept is RevokeBySubject but preserves the session with

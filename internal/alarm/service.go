@@ -217,9 +217,10 @@ func NewService(deps Deps) (*Service, error) {
 	// directly without importing this package, which already imports
 	// the facade's package to construct it).
 	s.codes = codes.New(codes.Deps{
-		Store:   deps.Stores.Codes,
-		Journal: s.journal,
-		Logger:  logger,
+		Store:    deps.Stores.Codes,
+		Attempts: deps.Stores.CodeAttempts,
+		Journal:  s.journal,
+		Logger:   logger,
 	})
 
 	eng, err := engine.New(s.engineDeps(deps, mgr, logger))

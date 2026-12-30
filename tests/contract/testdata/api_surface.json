@@ -1,9 +1,10 @@
 {
- "api_version": "21.23.0",
+ "api_version": "21.24.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
   "DELETE /areas/{id}": "deleteArea",
+  "DELETE /auth/sessions": "endAuthSessions",
   "DELETE /auth/tokens/v2/{fingerprint}": "deleteTokenV2",
   "DELETE /auth/tokens/{id}": "deleteToken",
   "DELETE /backups/{id}": "deleteBackup",
@@ -55,6 +56,7 @@
   "GET /auth/me": "me",
   "GET /auth/oidc/callback": "oidcCallback",
   "GET /auth/oidc/start": "oidcStart",
+  "GET /auth/sessions": "listAuthSessions",
   "GET /auth/tokens": "listTokens",
   "GET /auth/tokens/v2": "listTokensV2",
   "GET /auth/users": "listUsers",
@@ -1529,6 +1531,9 @@
    "prefix:string"
   ],
   "EditorRouteMethod": [],
+  "EndSessionsResponse": [
+   "ended:integer"
+  ],
   "Endpoint": [
    "clusters:array\u003c$ref:Cluster\u003e",
    "device_type:integer",
@@ -2700,6 +2705,16 @@
    "supported_transports:integer",
    "tcp:boolean"
   ],
+  "SessionPrincipal": [
+   "role:$ref:SessionRole",
+   "scheme:$ref:SessionScheme",
+   "sessions:integer",
+   "since:string",
+   "subject:string",
+   "until:string"
+  ],
+  "SessionRole": [],
+  "SessionScheme": [],
   "SetActiveProfileRequest": [
    "profile:string"
   ],

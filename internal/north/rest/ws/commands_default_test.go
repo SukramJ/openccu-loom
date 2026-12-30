@@ -2099,7 +2099,7 @@ func TestFirmwareInfoAndUpdate(t *testing.T) {
 		t.Fatalf("info=%+v", res.Data)
 	}
 
-	res = r.Dispatch(opCtx(), "firmware.update", nil)
+	res = r.Dispatch(adminCtx(), "firmware.update", nil)
 	if res.Error != nil {
 		t.Fatalf("update err: %+v", res.Error)
 	}

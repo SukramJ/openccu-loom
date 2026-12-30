@@ -686,6 +686,20 @@ export async function mockAllApis(page: Page): Promise<void> {
   await page.route('**/api/v1/auth/users', (route) =>
     route.fulfill({ json: fixture('auth-users.json') }),
   );
+  await page.route('**/api/v1/auth/sessions', (route) =>
+    route.fulfill({
+      json: [
+        {
+          scheme: 'oidc',
+          subject: 'anna',
+          role: 'operator',
+          sessions: 2,
+          since: '2026-01-01T08:00:00Z',
+          until: '2026-01-01T20:00:00Z',
+        },
+      ],
+    }),
+  );
   await page.route('**/api/v1/auth/tokens', (route) =>
     route.fulfill({ json: fixture('tokens.json') }),
   );

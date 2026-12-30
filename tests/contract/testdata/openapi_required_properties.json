@@ -759,6 +759,9 @@
   "method",
   "prefix"
  ],
+ "EndSessionsResponse": [
+  "ended"
+ ],
  "Endpoint": [
   "clusters",
   "device_type",
@@ -1550,6 +1553,14 @@
   "specification_version_hex",
   "supported_transports",
   "tcp"
+ ],
+ "SessionPrincipal": [
+  "role",
+  "scheme",
+  "sessions",
+  "since",
+  "subject",
+  "until"
  ],
  "SetActiveProfileRequest": [
   "profile"

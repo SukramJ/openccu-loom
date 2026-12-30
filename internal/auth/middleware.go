@@ -50,22 +50,25 @@ func NewMiddleware(users UserStore, tokens TokenStore) *Middleware {
 // traffic — that is Require's job.
 func (m *Middleware) Resolve(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id, ok, throttled, basicDisabled := m.resolve(r)
+		res := m.resolve(r)
 		ctx := r.Context()
-		if throttled {
+		if res.throttled {
 			// Tell the downstream guard this attempt is already accounted for,
 			// so the two never charge the same source twice.
 			ctx = markBasicAttemptAccounted(ctx)
 		}
-		if basicDisabled {
+		if res.accountWait > 0 {
+			ctx = context.WithValue(ctx, keyAccountRetryAfter, res.accountWait)
+		}
+		if res.basicDisabled {
 			// Tell the downstream guard this Basic header was never
 			// attempted at all, so it has nothing to charge either.
 			ctx = markBasicSchemeDisabled(ctx)
 		}
-		if ok {
-			ctx = context.WithValue(ctx, keyIdentity, id)
+		if res.ok {
+			ctx = context.WithValue(ctx, keyIdentity, res.id)
 		}
-		if throttled || ok || basicDisabled {
+		if res.throttled || res.ok || res.basicDisabled {
 			r = r.WithContext(ctx)
 		}
 		next.ServeHTTP(w, r)
@@ -105,56 +108,78 @@ func (m *Middleware) RequireRole(want Role, next http.Handler) http.Handler {
 	})
 }
 
-// resolve reports the identity the request's credentials carry, whether one
-// was found, whether a Basic verification went through the throttle (so the
-// downstream guard knows the attempt is already accounted for), and whether
-// the request carried a Basic header that was never attempted because the
-// scheme is administratively off (no UserStore wired) — the downstream guard
-// must not charge that against the shared per-IP bucket either.
-func (m *Middleware) resolve(r *http.Request) (id Identity, ok, throttled, basicDisabled bool) {
+// resolution is what [Middleware.resolve] found out about a request.
+type resolution struct {
+	id Identity
+	ok bool // an identity was found
+	// throttled says that a Basic verification went through the throttle, so
+	// the downstream guard knows the attempt is already accounted for.
+	throttled bool
+	// accountWait > 0 says that the Basic verification did not run because
+	// its account had too many wrong passwords, and for how many seconds.
+	accountWait int
+	// basicDisabled says that the request carried a Basic header that was
+	// never attempted because the scheme is administratively off (no
+	// UserStore wired). The downstream guard must not charge that against the
+	// shared per-IP bucket either.
+	basicDisabled bool
+}
+
+// resolve reports the identity the request's credentials carry.
+func (m *Middleware) resolve(r *http.Request) resolution {
 	// Bearer first — lets operators use tokens for CI/automation.
 	if m.Tokens != nil {
 		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
 			token := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
 			if id, err := m.Tokens.AuthenticateToken(r.Context(), token); err == nil {
-				return id, true, false, false
+				return resolution{id: id, ok: true}
 			}
 		}
 	}
 	if m.Users == nil {
 		if _, _, hasBasic := r.BasicAuth(); hasBasic {
-			return Identity{}, false, false, true
+			return resolution{basicDisabled: true}
 		}
-		return Identity{}, false, false, false
+		return resolution{}
 	}
+	var res resolution
 	if user, pass, hasBasic := r.BasicAuth(); hasBasic {
 		// Charge the attempt before the password KDF runs, not after: the
 		// KDF is what the throttle has to bound. A source out of budget
 		// is refused here, so it never reaches the verification.
 		refund := func() {}
+		var attempt AccountAttempt
 		if m.BasicThrottle != nil {
 			cancel, allowed := m.BasicThrottle.ReserveBasicAttempt(r)
 			if !allowed {
-				return Identity{}, false, true, false
+				return resolution{throttled: true}
+			}
+			res.throttled = true
+			if attempt, res.accountWait = m.BasicThrottle.ReserveAccount(r, user); res.accountWait > 0 {
+				// Nothing was checked, so the address pays nothing.
+				cancel()
+				return res
 			}
 			refund = cancel
-			throttled = true
 		}
 		if id, err := m.Users.AuthenticateBasic(r.Context(), user, pass); err == nil {
 			// A credential that verified costs nothing.
 			refund()
-			return id, true, throttled, false
+			attempt.Succeeded()
+			res.id, res.ok = id, true
+			return res
 		} else if !errors.Is(err, ErrUnauthenticated) {
 			// Other errors propagate as unresolved — they'll be
 			// re-surfaced as 401 in Require below. A store failure is not
 			// the caller's doing, so the token goes back.
 			refund()
-			return Identity{}, false, throttled, false
+			attempt.Cancel()
+			return res
 		} else if m.BasicFailed != nil {
 			m.BasicFailed(r.Context(), user)
 		}
 	}
-	return Identity{}, false, throttled, false
+	return res
 }
 
 // IdentityFrom returns the Identity attached to ctx by [Resolve].

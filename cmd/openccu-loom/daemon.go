@@ -647,7 +647,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	if ov.authSessions != nil {
 		sessionPersist = ov.authSessions
 	}
-	as := buildAuthStores(cfg, wsHub, sessionPersist, logger) //nolint:contextcheck // session-store hydration runs at boot wiring with a background ctx; there is no request ctx here
+	as := buildAuthStores(cfg, wsHub, sessionPersist, ov.sqUsers, logger) //nolint:contextcheck // session-store hydration runs at boot wiring with a background ctx; there is no request ctx here
 	users := as.users
 	tokens := as.tokens
 	sessions := as.sessions

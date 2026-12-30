@@ -33,28 +33,40 @@ const (
 // protection. Keyed by client IP; the backing table is hard-bounded at
 // loginLimiterCap buckets, so a source rotating through an address range —
 // an IPv6 /64 offers 2^64 of them, all able to complete a handshake — cannot
-// grow it. Rotation still buys the attacker a fresh burst per address; the
-// bound is about the daemon's memory, not about defeating rotation.
+// grow it.
+//
+// What an attacker gains by rotating is bounded by two further budgets: one
+// per IPv6 /64, and one per account over all addresses, see
+// [LoginRateLimiter.ReserveAccount].
 type LoginRateLimiter struct {
-	store *keyedLimiterStore
+	store           *keyedLimiterStore
+	networks        *keyedLimiterStore
+	accounts        *keyedLimiterStore
+	addressAccounts *keyedLimiterStore
+	familiar        familiarSources
 }
 
 // NewLoginRateLimiter builds a limiter allowing loginRatePerSec sustained
 // requests per IP with a small burst.
 func NewLoginRateLimiter() *LoginRateLimiter {
 	return &LoginRateLimiter{
-		store: newKeyedLimiterStore(rate.Limit(loginRatePerSec), loginRateBurst, loginLimiterCap, loginLimiterIdle),
+		store:    newKeyedLimiterStore(rate.Limit(loginRatePerSec), loginRateBurst, loginLimiterCap, loginLimiterIdle),
+		networks: newKeyedLimiterStore(rate.Limit(networkPerSec), networkBurst, loginLimiterCap, loginLimiterIdle),
+		accounts: newKeyedLimiterStore(rate.Every(accountEvery), accountBurst, loginLimiterCap, loginLimiterIdle),
+		addressAccounts: newKeyedLimiterStore(rate.Every(addressAccountEvery), addressAccountBurst,
+			loginLimiterCap, loginLimiterIdle),
 	}
 }
 
 // allow reports whether a request from ip may proceed, and — when denied —
 // the integer seconds the caller should wait before a token frees up.
 func (l *LoginRateLimiter) allow(ip string) (ok bool, retryAfter int) {
-	lim := l.store.get(ip)
-	if lim.Allow() {
-		return true, 0
+	for _, lim := range l.buckets(ip) {
+		if !lim.Allow() {
+			return false, retryAfterSeconds(lim)
+		}
 	}
-	return false, retryAfterSeconds(lim)
+	return true, 0
 }
 
 // Middleware wraps next with the per-IP limiter. On overflow it writes an
@@ -82,11 +94,12 @@ func (l *LoginRateLimiter) Middleware() func(http.Handler) http.Handler {
 // seconds when it does not. It backs the Basic-auth guard
 // ([auth.GuardBasicAuth]), which turns a spent budget into a 429.
 func (l *LoginRateLimiter) Budget(r *http.Request) (ok bool, retryAfter int) {
-	lim := l.store.get(loginClientIP(r))
-	if lim.Tokens() >= 1 {
-		return true, 0
+	for _, lim := range l.buckets(loginClientIP(r)) {
+		if lim.Tokens() < 1 {
+			return false, retryAfterSeconds(lim)
+		}
 	}
-	return false, retryAfterSeconds(lim)
+	return true, 0
 }
 
 // ReserveBasicAttempt takes one token from the source's bucket for a Basic
@@ -101,21 +114,21 @@ func (l *LoginRateLimiter) Budget(r *http.Request) (ok bool, retryAfter int) {
 // outrun it. The buckets are shared with the login POST, so a Basic-guessing
 // sweep and a login sweep deplete one budget.
 func (l *LoginRateLimiter) ReserveBasicAttempt(r *http.Request) (refund func(), ok bool) {
-	now := time.Now()
-	res := l.store.get(loginClientIP(r)).ReserveN(now, 1)
-	// A positive delay means the token only becomes available in the future:
-	// the bucket is empty now, so the attempt must not run. Cancelling undoes
-	// the reservation, or a refused attempt would push the next one further
-	// out.
-	if !res.OK() || res.Delay() > 0 {
-		res.Cancel()
-		return nil, false
+	var refunds []func()
+	refund = func() {
+		for _, undo := range refunds {
+			undo()
+		}
 	}
-	// Cancel at the instant the token was taken, not at the instant of the
-	// refund: a reservation whose act time has already passed is treated as
-	// consumed and Cancel() then restores nothing, so a valid credential
-	// would silently spend the source's budget after all.
-	return func() { res.CancelAt(now) }, true
+	for _, lim := range l.buckets(loginClientIP(r)) {
+		undo, ok := reserveOne(lim)
+		if !ok {
+			refund()
+			return nil, false
+		}
+		refunds = append(refunds, undo)
+	}
+	return refund, true
 }
 
 // Charge records one failed credential verification from the source of r that
@@ -124,7 +137,9 @@ func (l *LoginRateLimiter) ReserveBasicAttempt(r *http.Request) (refund func(), 
 // path uses [LoginRateLimiter.ReserveBasicAttempt] instead, which charges
 // before the verification rather than after it.
 func (l *LoginRateLimiter) Charge(r *http.Request) {
-	_ = l.store.get(loginClientIP(r)).Allow()
+	for _, lim := range l.buckets(loginClientIP(r)) {
+		_ = lim.Allow()
+	}
 }
 
 // loginClientIP is the best-effort source address used as the rate-limit key.
