@@ -689,10 +689,10 @@ func EscapeString(v string) string {
 func CheckMethodText(values ...string) error {
 	for _, v := range values {
 		if strings.Contains(v, `\`) {
-			return fmt.Errorf("rega: text contains a backslash: %w", hmerr.ErrUnencodableString)
+			return fmt.Errorf("rega: text contains a backslash: %w", hmerr.ErrScriptText)
 		}
 		if c, found := firstControlChar(v); found {
-			return fmt.Errorf("rega: text contains the control character %U: %w", c, hmerr.ErrUnencodableString)
+			return fmt.Errorf("rega: text contains the control character %U: %w", c, hmerr.ErrScriptText)
 		}
 	}
 	return nil
