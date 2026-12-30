@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -25,6 +26,12 @@ import (
 // e2e harness uses.
 func startOnboardFixture(t *testing.T) (*sqlitestore.CentralsStore, *litefake.Fake) {
 	t.Helper()
+	return startOnboardFixtureWith(t, litefake.Options{})
+}
+
+// startOnboardFixtureWith is [startOnboardFixture] for a box set up by opts.
+func startOnboardFixtureWith(t *testing.T, opts litefake.Options) (*sqlitestore.CentralsStore, *litefake.Fake) {
+	t.Helper()
 	dir := t.TempDir()
 	db, err := sql.Open(sqlitestore.DriverName, sqlitestore.FileDSN(filepath.Join(dir, "onboard.db")))
 	if err != nil {
@@ -38,7 +45,7 @@ func startOnboardFixture(t *testing.T) (*sqlitestore.CentralsStore, *litefake.Fa
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	fake, err := litefake.Start(ctx, litefake.Options{})
+	fake, err := litefake.Start(ctx, opts)
 	if err != nil {
 		t.Fatalf("litefake: %v", err)
 	}
@@ -112,6 +119,51 @@ func TestLiteAddonOnboardingAdoptsTheLocalBox(t *testing.T) {
 	want := litefake.DefaultInterfaces()
 	if len(names) != len(want) {
 		t.Errorf("interfaces = %v, want the box's %v", names, want)
+	}
+}
+
+// TestLiteAddonOnboardingStoresNoAddonInterface pins ADR 0097, point 1, for
+// both ways the daemon writes a central for its own box: the configuration
+// names radio interfaces only, because the connection attaches an add-on's by
+// itself and the validation refuses its name. A stored one made every later
+// save of the central fail.
+func TestLiteAddonOnboardingStoresNoAddonInterface(t *testing.T) {
+	for name, seed := range map[string]*sqlitestore.CentralRow{
+		"first boot": nil,
+		"move from a CCU": func() *sqlitestore.CentralRow {
+			row := migratedCCURow("Otto")
+			return &row
+		}(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, _ := startOnboardFixtureWith(t, litefake.Options{Logic: &litefake.LogicOptions{}})
+			ctx := t.Context()
+			if seed != nil {
+				if err := store.Put(ctx, *seed); err != nil {
+					t.Fatalf("seed: %v", err)
+				}
+			}
+			admin := &putRecorder{CentralAdminService: store}
+			maybeStartLiteAddonOnboarding(ctx, admin, nil, slog.New(slog.DiscardHandler))
+
+			deadline := time.Now().Add(20 * time.Second)
+			for len(admin.stored()) == 0 {
+				if time.Now().After(deadline) {
+					t.Fatal("no central was written")
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			got := make([]string, 0, len(admin.stored()[0].Interfaces))
+			for _, in := range admin.stored()[0].Interfaces {
+				got = append(got, in.Name)
+			}
+			slices.Sort(got)
+			want := litefake.DefaultInterfaces()
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("stored interfaces = %v, want the radio interfaces %v", got, want)
+			}
+		})
 	}
 }
 

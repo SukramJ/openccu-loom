@@ -382,13 +382,12 @@
       "defaults": {
         "embedded": false,
         "standalone": true,
-        "lite": false
+        "lite": true
       },
       "warn": "last_ccu_editor",
       "warn_profile": "standalone",
       "multi_central_visible": true,
-      "ha_owns": true,
-      "box_owns": true
+      "ha_owns": true
     },
     {
       "id": "settings.callback",

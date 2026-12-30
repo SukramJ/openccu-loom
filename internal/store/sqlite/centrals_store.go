@@ -352,6 +352,7 @@ func (s *CentralsStore) scanRow(row scannable, r *CentralRow) error {
 	if err := json.Unmarshal([]byte(ifJSON), &r.Interfaces); err != nil {
 		return fmt.Errorf("sqlite: centrals: parse interfaces: %w", err)
 	}
+	r.Interfaces = config.StoredInterfaces(r.SystemType, r.Interfaces)
 	if err := json.Unmarshal([]byte(portsJSON), &r.Ports); err != nil {
 		return fmt.Errorf("sqlite: centrals: parse ports: %w", err)
 	}
