@@ -1,14 +1,14 @@
 {
-  "generated": "2d46208a2",
-  "head": "2d46208a2",
+  "generated": "73feef77d",
+  "head": "73feef77d",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6308,
-    "reachable": 4278,
+    "total_exported": 6311,
+    "reachable": 4281,
     "whitelisted": 1977,
     "unreachable": 53
   },
@@ -1048,7 +1048,7 @@
       "identifier": "BrokerURLParseError",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3161
+      "line": 3160
     },
     {
       "package": "internal/config",
@@ -1167,7 +1167,7 @@
       "identifier": "DefaultMQTTBirthTopic",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3120
+      "line": 3119
     },
     {
       "package": "internal/config",
@@ -1244,7 +1244,7 @@
       "identifier": "ErrMQTTBrokerURLCredentials",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3332
+      "line": 3331
     },
     {
       "package": "internal/config",
@@ -1356,14 +1356,14 @@
       "identifier": "LoginURLPaths",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3195
+      "line": 3194
     },
     {
       "package": "internal/config",
       "identifier": "MQTTTLSScheme",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3077
+      "line": 3076
     },
     {
       "package": "internal/config",
@@ -1622,14 +1622,14 @@
       "identifier": "RedactBrokerURL",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3224
+      "line": 3223
     },
     {
       "package": "internal/config",
       "identifier": "RedactURL",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3236
+      "line": 3235
     },
     {
       "package": "internal/config",
@@ -1685,7 +1685,7 @@
       "identifier": "SecretAddressPaths",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3204
+      "line": 3203
     },
     {
       "package": "internal/config",
@@ -1762,14 +1762,14 @@
       "identifier": "URLIsRedacted",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3258
+      "line": 3257
     },
     {
       "package": "internal/config",
       "identifier": "URLOrigin",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3280
+      "line": 3279
     },
     {
       "package": "internal/config",
@@ -1783,14 +1783,14 @@
       "identifier": "ValidateCentralHost",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2956
+      "line": 2955
     },
     {
       "package": "internal/config",
       "identifier": "ValidateCentralKeySerials",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2887
+      "line": 2886
     },
     {
       "package": "internal/config",
@@ -13683,7 +13683,7 @@
       "identifier": "IsValidCentralName",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "pkg/hmtypes/central_name.go",
-      "line": 45
+      "line": 42
     },
     {
       "package": "pkg/hmtypes",
@@ -13795,7 +13795,7 @@
       "identifier": "ValidateCentralName",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "pkg/hmtypes/central_name.go",
-      "line": 29
+      "line": 26
     },
     {
       "package": "pkg/hmtypes",
@@ -13858,56 +13858,56 @@
       "identifier": "MatterBoolMeasurementSource",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 257
+      "line": 258
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterChangeNotifier",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 260
+      "line": 261
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterClusterDataVersion",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 172
+      "line": 173
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterClusterServer",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 169
+      "line": 170
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterElectricalReadings",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 248
+      "line": 249
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterEligibilitySource",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 302
+      "line": 303
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterEligibilityState",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 284
+      "line": 285
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterEligibilityVerdict",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 299
+      "line": 300
     },
     {
       "package": "pkg/interfaces",
@@ -13921,42 +13921,42 @@
       "identifier": "MatterEventEmitter",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 278
+      "line": 279
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterEventPriority",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 263
+      "line": 264
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterEventReceiver",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 281
+      "line": 282
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterFloatMeasurementSource",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 254
+      "line": 255
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterMeasurementClass",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 175
+      "line": 176
     },
     {
       "package": "pkg/interfaces",
       "identifier": "MatterMeasurementSource",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
-      "line": 251
+      "line": 252
     },
     {
       "package": "pkg/interfaces",

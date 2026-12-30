@@ -1,14 +1,14 @@
 # Dead-Code Summary
 
-Generated: 2d46208a2
-HEAD: 2d46208a2
+Generated: 73feef77d
+HEAD: 73feef77d
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6308 |
-| Reachable | 4278 |
+| Total Exported | 6311 |
+| Reachable | 4281 |
 | Whitelisted | 1977 |
 | **Unreachable** | **53** |
 
