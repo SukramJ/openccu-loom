@@ -15,7 +15,7 @@
   "callback.port": "int",
   "callback.port_range": "string",
   "callback.public_host": "string",
-  "callback.restrict_source_ips": "bool",
+  "callback.restrict_source_ips": "*bool,omitempty",
   "ccu_data.easymode_path": "string",
   "ccu_data.translations_path": "string",
   "device_firmware.daily_check": "bool,omitempty",

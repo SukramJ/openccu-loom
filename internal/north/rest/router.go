@@ -781,7 +781,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// The per-IP brute-force speed-bump wraps only the login POST — the
 			// SPA is the sole login surface, so this is the one place a sweep can
 			// guess credentials. Nil limiter ⇒ plain handler (test fixtures).
-			login := handlers.Login(d.Auth)
+			login := handlers.Login(d.Auth, d.LoginRateLimit)
 			if d.LoginRateLimit != nil {
 				r.With(d.LoginRateLimit.Middleware()).Post("/auth/login", login)
 			} else {
@@ -875,6 +875,8 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 		r.With(admin).Post("/pairing-requests/{id}/reject", handlers.RejectPairing(d.Pairing, d.AuditRecorder))
 		if d.Auth != nil {
 			r.With(admin).Get("/auth/users", handlers.ListUsers(d.Auth))
+			r.With(admin).Get("/auth/sessions", handlers.ListSessions(d.sessions()))
+			r.With(admin).Delete("/auth/sessions", handlers.EndSessions(d.SessionRevoker, d.AuditRecorder))
 			r.With(admin).Get("/auth/tokens", handlers.ListTokens(d.Auth))
 			r.With(admin).Post("/auth/tokens", handlers.CreateToken(d.Auth))
 			r.With(admin).Delete("/auth/tokens/{id}", handlers.DeleteToken(d.Auth, d.TokenSockets))
@@ -929,7 +931,12 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// Any authenticated role; the handler verifies the current
 			// password and preserves the role.
 			if d.SelfPassword != nil {
-				pr.Patch("/auth/me/password", handlers.ChangeOwnPassword(d.SelfPassword, d.AuditRecorder, d.SessionRevoker))
+				var throttle auth.BasicAuthThrottle
+				if d.LoginRateLimit != nil {
+					throttle = d.LoginRateLimit
+				}
+				pr.Patch("/auth/me/password",
+					handlers.ChangeOwnPassword(d.SelfPassword, d.AuditRecorder, d.SessionRevoker, throttle, d.logins()))
 			}
 			// Per-user preferences (the start route). Any
 			// authenticated role; scoped to the caller's subject.

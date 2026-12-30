@@ -28,11 +28,13 @@ type UserStore struct {
 	// [auth.VerifiedBasicCache] for why that is safe. A nil cache verifies
 	// every time.
 	verified *auth.VerifiedBasicCache
+	// gate bounds how many passwords are checked at the same time.
+	gate *auth.PasswordGate
 }
 
 // NewUserStore returns a store backed by db.
 func NewUserStore(db *sql.DB) *UserStore {
-	return &UserStore{db: db, verified: auth.NewVerifiedBasicCache()}
+	return &UserStore{db: db, verified: auth.NewVerifiedBasicCache(), gate: auth.NewPasswordGate()}
 }
 
 // Compile-time assertion.
@@ -395,15 +397,21 @@ func (s *UserStore) verify(ctx context.Context, username, password string) (id a
 		// by measuring response latency (user enumeration via timing).
 		// The dummy hash tracks the active cost, so this compare costs what a
 		// real verify costs — see [auth.DummyBcryptHash].
-		_ = bcrypt.CompareHashAndPassword(auth.DummyBcryptHash(), []byte(password))
+		_, _ = s.gate.Compare(ctx, string(auth.DummyBcryptHash()), password)
 		return auth.Identity{}, "", auth.ErrUnauthenticated
 	}
 	if err != nil {
 		return auth.Identity{}, "", fmt.Errorf("sqlite: users authn: %w", err)
 	}
+	var gateErr error
 	ok := s.verified.Verify(subject, hash, password, func() bool {
-		return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
+		var match bool
+		match, gateErr = s.gate.Compare(ctx, hash, password)
+		return match
 	})
+	if gateErr != nil {
+		return auth.Identity{}, "", fmt.Errorf("sqlite: users authn: %w", gateErr)
+	}
 	if !ok {
 		return auth.Identity{}, "", auth.ErrUnauthenticated
 	}

@@ -442,6 +442,9 @@ func UpdateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 			if writeCentralSecretRefusal(w, r, err) {
 				return
 			}
+			if writeLastLoginRefusal(w, r, err) {
+				return
+			}
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Central update failed", err)
 			return
 		}
@@ -601,6 +604,9 @@ func DeleteCentral(svc CentralAdminService, rec audit.Recorder) http.HandlerFunc
 		if errors.Is(err, sqlite.ErrCentralNotFound) {
 			problem.Write(w, http.StatusNotFound,
 				problem.New(problem.TypeNotFound, r, "Central not found", name))
+			return
+		}
+		if writeLastLoginRefusal(w, r, err) {
 			return
 		}
 		if err != nil {

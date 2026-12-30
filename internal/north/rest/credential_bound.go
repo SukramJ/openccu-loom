@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
@@ -83,6 +84,14 @@ func (d Deps) sessions() *auth.SessionStore {
 		return nil
 	}
 	return d.Auth.Sessions
+}
+
+// logins returns the record of logins, or nil.
+func (d Deps) logins() *audit.LoginLog {
+	if d.Auth == nil {
+		return nil
+	}
+	return d.Auth.Logins
 }
 
 // recheckUntilGone returns when holds first answers false or ctx ends.

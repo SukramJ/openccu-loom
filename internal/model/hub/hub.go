@@ -339,8 +339,6 @@ type Hub struct {
 	FunctionMutator FunctionMutator
 	// BackupTrigger initiates a CCU backup; nil → "feature unavailable".
 	BackupTrigger BackupTrigger
-	// FirmwareUpdater triggers global OpenCCU firmware update flows.
-	FirmwareUpdater FirmwareUpdater
 	// InboxAccepter promotes an inbox device.
 	InboxAccepter InboxAccepter
 
@@ -808,7 +806,6 @@ func (h *Hub) SetMutator(m Mutator) {
 	h.RoomMutator = m
 	h.FunctionMutator = m
 	h.BackupTrigger = m
-	h.FirmwareUpdater = m
 	h.InboxAccepter = m
 	// Opportunistic: the JSON-RPC writer also reads sysvar usage. An
 	// in-memory fake that doesn't implement it leaves the reader nil.
@@ -824,12 +821,6 @@ func (h *Hub) roomMut() RoomMutator { h.mu.RLock(); defer h.mu.RUnlock(); return
 func (h *Hub) funcMut() FunctionMutator { h.mu.RLock(); defer h.mu.RUnlock(); return h.FunctionMutator }
 
 func (h *Hub) backupMut() BackupTrigger { h.mu.RLock(); defer h.mu.RUnlock(); return h.BackupTrigger }
-
-func (h *Hub) firmwareMut() FirmwareUpdater {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return h.FirmwareUpdater
-}
 
 func (h *Hub) inboxMut() InboxAccepter { h.mu.RLock(); defer h.mu.RUnlock(); return h.InboxAccepter }
 
@@ -1044,20 +1035,6 @@ func (h *Hub) BackupStatusRemote(ctx context.Context) (string, error) {
 		return "", ErrNoBackupTrigger
 	}
 	return m.BackupStatus(ctx)
-}
-
-// TriggerFirmwareUpdateRemote kicks off the global CCU firmware
-// update flow.
-func (h *Hub) TriggerFirmwareUpdateRemote(ctx context.Context) error {
-	m := h.firmwareMut()
-	if m == nil {
-		return ErrNoFirmwareUpdater
-	}
-	if err := m.TriggerFirmwareUpdate(ctx); err != nil {
-		return err
-	}
-	h.changes.record(ctx, audit.Entry{Action: audit.ActionSystemFirmwareUpdate})
-	return nil
 }
 
 // AcceptInboxDeviceRemote flips the device's ReadyConfig flag.

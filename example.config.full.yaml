@@ -254,8 +254,8 @@ north:
         # build / Docker image. Set true/false to override (false opts out).
         enabled: false
         # Network the Ingress request must originate from (real RemoteAddr).
-        # Empty = HA Supervisor default (172.30.32.0/23).
-        trusted_proxy_cidr: "172.30.32.0/23"
+        # Empty = HA Supervisor default (172.30.32.2/32).
+        trusted_proxy_cidr: "172.30.32.2/32"
         # Loom role granted to a trusted Ingress request: admin | operator | viewer.
         # [default: admin]
         role: admin
@@ -636,10 +636,10 @@ callback:
   # 0 = default (64).  [default: 64]
   max_connections: 64
 
-  # Source-IP allowlist. false accepts callbacks from any address.
-  # true accepts them only from the configured CCU hosts (plus loopback) —
-  # a hardening measure on shared/untrusted networks.  [default: false]
-  restrict_source_ips: false
+  # Accept callbacks only from the configured CCU hosts (plus loopback).
+  # false accepts them from any address on the network; needed only where a
+  # NAT or container network rewrites the CCU's address.  [default: true]
+  restrict_source_ips: true
 
 
 # =============================================================================

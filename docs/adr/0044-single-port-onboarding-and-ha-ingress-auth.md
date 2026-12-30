@@ -76,7 +76,9 @@ following hold:
    that happens to have the config key set.
 3. **RemoteAddr ∈ `trusted_proxy_cidr`** — the TCP peer address (never
    `X-Forwarded-For`) must fall within the configured CIDR block. Default is
-   `172.30.32.0/23`, the well-known HA Supervisor subnet. The `X-Forwarded-For`
+   `172.30.32.2/32`, the address of the HA Supervisor on its Docker network;
+   the rest of that network belongs to the other add-ons. (Until 0.129.0 the
+   default was the whole network, `172.30.32.0/23`.) The `X-Forwarded-For`
    header is deliberately not consulted — spoofing it is trivial; the TCP peer
    address is not.
 4. **`X-Ingress-Path` header present** — the HA Supervisor injects this header
@@ -124,7 +126,7 @@ north:
       # HA Ingress auth passthrough (supervised add-on only; ADR 0044).
       # ha_ingress:
       #   enabled: false          # opt-in; default false
-      #   trusted_proxy_cidr: "172.30.32.0/23"  # HA Supervisor subnet
+      #   trusted_proxy_cidr: "172.30.32.2/32"  # HA Supervisor
       #   role: admin             # granted role: admin | operator | viewer
 
   # DEPRECATED since 0.14.0 — the bootstrap surface (login, /setup,

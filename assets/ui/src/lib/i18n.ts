@@ -777,6 +777,7 @@ const EN: Catalog = {
   "audit.action.un_ignore_update": "List of un-ignored parameters changed",
   "audit.action.user_create": "User created",
   "audit.action.user_delete": "User deleted",
+  "audit.action.sessions_end": "Sessions ended",
   "audit.action.user_update": "User changed",
   "audit.action.backup_create": "Backup created",
   "audit.action.backup_restore": "Backup restored",
@@ -1851,7 +1852,7 @@ const EN: Catalog = {
   "config.help.callback.max_connections":
     "Cap on simultaneous connections per callback listener (XML-RPC and BIN-RPC). Bounds memory/goroutine use if an untrusted LAN host floods the socket. 0 uses the default (64).",
   "config.help.callback.restrict_source_ips":
-    "Only accept callbacks from the configured CCU IPs plus loopback. Adds a source-IP allowlist on top of the connection cap. Off by default; enable when no legitimate host other than your CCUs reaches the callback ports.",
+    "Only accept callbacks from the configured CCUs and from this host. On by default. Turn it off only when a NAT or a container network rewrites the CCU's address and no values arrive; then every host on the network can send callbacks.",
   "config.help.ccu_data.translations_path":
     "Filesystem path to the OCCU translations ZIP. Defaults to the embedded archive bundled with the binary; override only when testing a custom extract.",
   "config.help.ccu_data.easymode_path":
@@ -1877,7 +1878,7 @@ const EN: Catalog = {
   "config.help.north.rest.auth.ha_ingress.enabled":
     "Trust Home Assistant Ingress: a request proxied by the Supervisor counts as an authenticated admin — no login. Default (unset) = on in the HA add-on, off in a plain build; set On/Off to override. Safe only with the add-on's panel_admin: true (admins-only Ingress); real tokens/sessions still win. Restart required.",
   "config.help.north.rest.auth.ha_ingress.trusted_proxy_cidr":
-    "Network the Ingress request's real peer must come from. Empty uses the HA Supervisor default 172.30.32.0/23. X-Forwarded-For is never trusted.",
+    "Network the Ingress request's real peer must come from. Empty uses the HA Supervisor default 172.30.32.2/32. X-Forwarded-For is never trusted.",
   "config.help.north.rest.auth.ha_ingress.role":
     'Loom role granted to a trusted Ingress request: "admin" (default), "operator" or "viewer".',
   "config.help.north.rest.auth.occulite_sso":
@@ -2539,6 +2540,18 @@ const EN: Catalog = {
   "role.operator": "Operator",
   "role.admin": "Admin",
   // --- Users admin ---
+  "sessions.title": "Signed in",
+  "sessions.note": "Changes to a user on the CCU or at the single sign-on provider do not reach sessions that already exist. End them here.",
+  "sessions.empty": "Nobody is signed in with a session.",
+  "sessions.end": "End sessions",
+  "sessions.ended": "Sessions ended.",
+  "sessions.confirm_title": "End all sessions?",
+  "sessions.confirm_body": "{subject} is signed out everywhere and can sign in again.",
+  "sessions.col.login": "Login",
+  "sessions.col.sessions": "Sessions",
+  "sessions.col.since": "Since",
+  "sessions.scheme.session": "Password",
+  "sessions.scheme.oidc": "Single sign-on",
   "users.empty": "No users configured.",
   "users.add": "Add user",
   "users.add_title": "Add user",
@@ -3786,7 +3799,7 @@ const EN: Catalog = {
   "cdp.panel.loading": "Loading {addr}/cdps · {n}s…",
   "cdp.panel.no_controls": "No controls for this device.",
   "cdp.panel.server_unresponsive":
-    "Server not responding. Check if the daemon is running (browser Network tab: <code>/api/v1/devices/{addr}/cdps</code>).",
+    "Server not responding. Check if the daemon is running (browser Network tab: /api/v1/devices/{addr}/cdps).",
   "cdp.retry": "Retry",
   "cdp.siren.acoustic": "Acoustic",
   "cdp.siren.duration": "Duration",
@@ -5232,6 +5245,7 @@ const DE: Catalog = {
   "audit.action.un_ignore_update": "Liste freigegebener Parameter geändert",
   "audit.action.user_create": "Benutzer angelegt",
   "audit.action.user_delete": "Benutzer gelöscht",
+  "audit.action.sessions_end": "Sitzungen beendet",
   "audit.action.user_update": "Benutzer geändert",
   "audit.action.backup_create": "Sicherung erstellt",
   "audit.action.backup_restore": "Sicherung zurückgespielt",
@@ -6329,7 +6343,7 @@ const DE: Catalog = {
   "config.help.callback.max_connections":
     "Obergrenze gleichzeitiger Verbindungen pro Callback-Listener (XML-RPC und BIN-RPC). Begrenzt Speicher-/Goroutine-Verbrauch, falls ein nicht vertrauenswürdiger LAN-Host den Socket flutet. 0 = Standard (64).",
   "config.help.callback.restrict_source_ips":
-    "Nur Callbacks von den konfigurierten CCU-IPs plus Loopback annehmen. Ergänzt eine Quell-IP-Allowlist zusätzlich zum Verbindungslimit. Standardmäßig aus; aktivieren, wenn außer den CCUs kein legitimer Host die Callback-Ports erreicht.",
+    "Nur Callbacks von den konfigurierten CCUs und von diesem Rechner annehmen. Standardmäßig an. Nur ausschalten, wenn ein NAT oder ein Container-Netz die Adresse der CCU ändert und keine Werte ankommen; dann kann jeder Rechner im Netz Callbacks senden.",
   "config.help.ccu_data.translations_path":
     "Dateisystempfad zum OCCU-Übersetzungs-ZIP. Standard ist das im Binary eingebettete Archiv; nur überschreiben, um ein eigenes Extrakt zu testen.",
   "config.help.ccu_data.easymode_path":
@@ -6355,7 +6369,7 @@ const DE: Catalog = {
   "config.help.north.rest.auth.ha_ingress.enabled":
     "Home Assistant Ingress vertrauen: eine vom Supervisor geproxyte Anfrage gilt als authentifizierter Admin — ohne Login. Standard (nicht gesetzt) = an im HA-Add-on, aus im normalen Build; An/Aus überschreibt. Nur sicher mit panel_admin: true des Add-ons (nur HA-Admins erreichen Ingress); echte Tokens/Sessions gewinnen weiterhin. Neustart erforderlich.",
   "config.help.north.rest.auth.ha_ingress.trusted_proxy_cidr":
-    "Netz, aus dem der echte Peer der Ingress-Anfrage stammen muss. Leer nutzt den HA-Supervisor-Standard 172.30.32.0/23. X-Forwarded-For wird nie vertraut.",
+    "Netz, aus dem der echte Peer der Ingress-Anfrage stammen muss. Leer nutzt den HA-Supervisor-Standard 172.30.32.2/32. X-Forwarded-For wird nie vertraut.",
   "config.help.north.rest.auth.ha_ingress.role":
     'Loom-Rolle für eine vertrauenswürdige Ingress-Anfrage: "admin" (Standard), "operator" oder "viewer".',
   "config.help.north.rest.auth.occulite_sso":
@@ -7026,6 +7040,18 @@ const DE: Catalog = {
   "role.operator": "Bediener",
   "role.admin": "Administrator",
   // --- Benutzer-Verwaltung ---
+  "sessions.title": "Angemeldet",
+  "sessions.note": "Änderungen an einem Benutzer auf der CCU oder beim Single-Sign-on-Anbieter wirken nicht auf bestehende Sitzungen. Beende sie hier.",
+  "sessions.empty": "Niemand ist mit einer Sitzung angemeldet.",
+  "sessions.end": "Sitzungen beenden",
+  "sessions.ended": "Sitzungen beendet.",
+  "sessions.confirm_title": "Alle Sitzungen beenden?",
+  "sessions.confirm_body": "{subject} wird überall abgemeldet und kann sich wieder anmelden.",
+  "sessions.col.login": "Anmeldung",
+  "sessions.col.sessions": "Sitzungen",
+  "sessions.col.since": "Seit",
+  "sessions.scheme.session": "Passwort",
+  "sessions.scheme.oidc": "Single Sign-on",
   "users.empty": "Keine Benutzer konfiguriert.",
   "users.add": "Benutzer hinzufügen",
   "users.add_title": "Benutzer hinzufügen",
@@ -8248,7 +8274,7 @@ const DE: Catalog = {
   "cdp.panel.loading": "Lädt {addr}/cdps · seit {n}s…",
   "cdp.panel.no_controls": "Keine Bedienelemente für dieses Gerät.",
   "cdp.panel.server_unresponsive":
-    "Server antwortet nicht. Prüfe ob der Daemon läuft (Browser-Network-Tab: <code>/api/v1/devices/{addr}/cdps</code>).",
+    "Server antwortet nicht. Prüfe ob der Daemon läuft (Browser-Network-Tab: /api/v1/devices/{addr}/cdps).",
   "cdp.retry": "Erneut versuchen",
   "cdp.siren.acoustic": "Akustik",
   "cdp.siren.duration": "Dauer",

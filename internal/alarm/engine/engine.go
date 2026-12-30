@@ -509,7 +509,8 @@ type ArmResult struct {
 // Arm starts arming zoneID into req.Mode. It fails with
 // *NotReadyError when blockers remain and Force is not set; pending
 // and triggered zones must be disarmed first. Another mode than the one the
-// zone is armed in, or is arming to, needs the code of a disarm too.
+// zone is armed in, or is arming to, needs the code of a disarm too; the same
+// mode again changes nothing, unless the source disarms without a code.
 func (e *Engine) Arm(ctx context.Context, zoneID string, req ArmRequest) (ArmResult, error) {
 	// The preconditions are checked first so their errors keep precedence
 	// over a code refusal, then the code is resolved without the lock,
@@ -578,8 +579,27 @@ func (e *Engine) armResolved(
 	if duress {
 		e.fireDuress(ctx, a, CodeVerbArm, req.By, req.Source)
 	}
+	if !mayChangeMode && a.state != hmenum.AlarmZoneStateDisarmed {
+		// The zone runs in this mode already. Arming it again would start
+		// the exit delay over and drop what is bypassed and open, which
+		// takes protection away as a disarm does.
+		return e.currentArm(a), CodePolicy{}, false, nil
+	}
 	res, err = e.beginArm(ctx, a, req, mcfg)
 	return res, CodePolicy{}, false, err
+}
+
+// currentArm reports the arm a zone is in as the result of an arm that
+// changed nothing. The caller holds the lock.
+func (e *Engine) currentArm(a *zone) ArmResult {
+	res := ArmResult{State: a.state}
+	for id, on := range a.bypassed {
+		if on {
+			res.Bypassed = append(res.Bypassed, id)
+		}
+	}
+	sort.Strings(res.Bypassed)
+	return res
 }
 
 // armPreflight runs the arm preconditions and returns the zone's code

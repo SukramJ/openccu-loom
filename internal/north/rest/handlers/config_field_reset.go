@@ -57,6 +57,9 @@ func ResetConfigField(svc ConfigAdminService, rec audit.Recorder) http.HandlerFu
 		// path == section → whole-section reset (same as DELETE section).
 		if rel == "" {
 			if derr := svc.DeleteSection(r.Context(), section); derr != nil && !errors.Is(derr, sqlite.ErrSectionNotFound) {
+				if writeLastLoginRefusal(w, r, derr) {
+					return
+				}
 				writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Section delete failed", derr)
 				return
 			}
@@ -80,6 +83,9 @@ func ResetConfigField(svc ConfigAdminService, rec audit.Recorder) http.HandlerFu
 
 		if len(obj) == 0 {
 			if derr := svc.DeleteSection(r.Context(), section); derr != nil && !errors.Is(derr, sqlite.ErrSectionNotFound) {
+				if writeLastLoginRefusal(w, r, derr) {
+					return
+				}
 				writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Section delete failed", derr)
 				return
 			}
@@ -90,6 +96,9 @@ func ResetConfigField(svc ConfigAdminService, rec audit.Recorder) http.HandlerFu
 				return
 			}
 			if _, perr := svc.PutSection(r.Context(), section, next, actor); perr != nil {
+				if writeLastLoginRefusal(w, r, perr) {
+					return
+				}
 				writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Section write failed", perr)
 				return
 			}

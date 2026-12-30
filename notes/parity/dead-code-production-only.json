@@ -1,15 +1,15 @@
 {
-  "generated": "35e4fd521",
-  "head": "35e4fd521",
+  "generated": "c81fb094b",
+  "head": "c81fb094b",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6228,
-    "reachable": 4160,
-    "whitelisted": 1951,
+    "total_exported": 6301,
+    "reachable": 4209,
+    "whitelisted": 1975,
     "unreachable": 117
   },
   "by_package": [
@@ -600,14 +600,14 @@
       "package": "internal/north/discovery/mdns",
       "identifier": "NewNoop",
       "file": "internal/north/discovery/mdns/advertiser.go",
-      "line": 113,
+      "line": 111,
       "kind": "func"
     },
     {
       "package": "internal/north/discovery/mdns",
       "identifier": "Noop",
       "file": "internal/north/discovery/mdns/advertiser.go",
-      "line": 106,
+      "line": 104,
       "kind": "type"
     },
     {
@@ -628,7 +628,7 @@
       "package": "internal/north/mqtt",
       "identifier": "IgnoreMultipleChannelsForNameInspector",
       "file": "internal/north/mqtt/bridge.go",
-      "line": 491,
+      "line": 488,
       "kind": "type"
     },
     {
@@ -1070,16 +1070,23 @@
     {
       "package": "internal/auth",
       "identifier": "ContextWithIdentity",
-      "reason": "used by WS upgrade handler and integration tests to inject pre-resolved identity",
+      "reason": "called by the ingress and occulited resolvers and by the WebSocket client's command dispatch",
       "file": "internal/auth/middleware.go",
-      "line": 187
+      "line": 211
     },
     {
       "package": "internal/auth",
       "identifier": "DummyBcryptHash",
       "reason": "auto-whitelist:pattern=mock-fake-stub-dummy",
       "file": "internal/auth/auth.go",
-      "line": 430
+      "line": 431
+    },
+    {
+      "package": "internal/auth",
+      "identifier": "PasswordGate",
+      "reason": "the field type of sqlite.UserStore.gate and MemoryUserStore.gate, both filled by NewPasswordGate",
+      "file": "internal/auth/password_gate.go",
+      "line": 21
     },
     {
       "package": "internal/auth",
@@ -1098,7 +1105,7 @@
     {
       "package": "internal/auth/oidc",
       "identifier": "NewJWKSCache",
-      "reason": "used by Client.resolve to verify JWT signatures against the provider's keyset",
+      "reason": "constructed by Client.resolve; Client.VerifyIDToken checks signatures against its keys",
       "file": "internal/auth/oidc/jwks.go",
       "line": 59
     },
@@ -1189,14 +1196,14 @@
     {
       "package": "internal/central/adapter",
       "identifier": "ValuesCacheEvictor",
-      "reason": "returned by WireValuesCacheEviction to the daemon's southbound bring-up, which calls Stop as a teardown and StartCentral for every central it adopts; the analyzer resolves a type's methods per loaded package variant, so the reachable instance is not the one it classifies",
+      "reason": "returned by WireValuesCacheEviction to the daemon's southbound bring-up, which calls Stop as a teardown; the registry observer calls StartCentral for every central; the analyzer resolves a type's methods per loaded package variant, so the reachable instance is not the one it classifies",
       "file": "internal/central/adapter/values_cache_evict.go",
       "line": 27
     },
     {
       "package": "internal/central/adapter",
       "identifier": "ValuesCacheFlusher",
-      "reason": "returned by WireValuesCacheFlusher to the daemon's southbound bring-up, which calls Stop as a teardown and StartCentral for every central it adopts; the analyzer resolves a type's methods per loaded package variant, so the reachable instance is not the one it classifies",
+      "reason": "returned by WireValuesCacheFlusher to the daemon's southbound bring-up, which calls Stop as a teardown; the registry observer calls StartCentral for every central; the analyzer resolves a type's methods per loaded package variant, so the reachable instance is not the one it classifies",
       "file": "internal/central/adapter/values_cache_flush.go",
       "line": 223
     },
@@ -1345,7 +1352,7 @@
       "identifier": "NewCcuBackend",
       "reason": "test convenience constructor without interface-type dispatch; production wiring always uses NewCcuBackendForInterface",
       "file": "internal/client/backends/ccu.go",
-      "line": 70
+      "line": 71
     },
     {
       "package": "internal/client/rega",
@@ -1360,6 +1367,13 @@
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
       "line": 382
+    },
+    {
+      "package": "internal/client/rega",
+      "identifier": "CheckMethodText",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/client/rega/runner.go",
+      "line": 689
     },
     {
       "package": "internal/client/rega",
@@ -1415,7 +1429,7 @@
       "identifier": "SanitizeJSONControls",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 737
+      "line": 756
     },
     {
       "package": "internal/client/rega",
@@ -1499,28 +1513,28 @@
       "identifier": "AddonUpdateConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 251
+      "line": 263
     },
     {
       "package": "internal/config",
       "identifier": "AlarmConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 310
+      "line": 322
     },
     {
       "package": "internal/config",
       "identifier": "AuthConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1841
+      "line": 1864
     },
     {
       "package": "internal/config",
       "identifier": "BackupConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 282
+      "line": 294
     },
     {
       "package": "internal/config",
@@ -1548,56 +1562,56 @@
       "identifier": "BrokerURLParseError",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3116
+      "line": 3142
     },
     {
       "package": "internal/config",
       "identifier": "CCUAuthConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1957
+      "line": 1980
     },
     {
       "package": "internal/config",
       "identifier": "CCUDataConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 428
+      "line": 440
     },
     {
       "package": "internal/config",
       "identifier": "CallbackConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 507
+      "line": 519
     },
     {
       "package": "internal/config",
       "identifier": "CentralBehavior",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2088
+      "line": 2111
     },
     {
       "package": "internal/config",
       "identifier": "CentralConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2005
+      "line": 2028
     },
     {
       "package": "internal/config",
       "identifier": "CentralFieldGroups",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2651
+      "line": 2677
     },
     {
       "package": "internal/config",
       "identifier": "CentralFieldsOf",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2668
+      "line": 2694
     },
     {
       "package": "internal/config",
@@ -1625,7 +1639,7 @@
       "identifier": "Clone",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2341
+      "line": 2364
     },
     {
       "package": "internal/config",
@@ -1646,7 +1660,7 @@
       "identifier": "Default",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2321
+      "line": 2344
     },
     {
       "package": "internal/config",
@@ -1667,14 +1681,14 @@
       "identifier": "DefaultMQTTBirthTopic",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3075
+      "line": 3101
     },
     {
       "package": "internal/config",
       "identifier": "DefaultMaintenanceStatsIntervalSeconds",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1794
+      "line": 1817
     },
     {
       "package": "internal/config",
@@ -1692,6 +1706,13 @@
     },
     {
       "package": "internal/config",
+      "identifier": "DeviceFirmwareConfig",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/config/config.go",
+      "line": 251
+    },
+    {
+      "package": "internal/config",
       "identifier": "DiscoverConfigPath",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/discovery.go",
@@ -1702,21 +1723,21 @@
       "identifier": "EmbeddedScope",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1523
+      "line": 1546
     },
     {
       "package": "internal/config",
       "identifier": "EmbeddedScopeAlways",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1533
+      "line": 1556
     },
     {
       "package": "internal/config",
       "identifier": "EmbeddedScopeInsideHA",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1530
+      "line": 1553
     },
     {
       "package": "internal/config",
@@ -1737,21 +1758,21 @@
       "identifier": "ErrMQTTBrokerURLCredentials",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3263
+      "line": 3313
     },
     {
       "package": "internal/config",
       "identifier": "ErrNoConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2259
+      "line": 2282
     },
     {
       "package": "internal/config",
       "identifier": "ErrRemovedKey",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2292
+      "line": 2315
     },
     {
       "package": "internal/config",
@@ -1800,7 +1821,7 @@
       "identifier": "HAIngressConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1907
+      "line": 1930
     },
     {
       "package": "internal/config",
@@ -1814,7 +1835,7 @@
       "identifier": "Load",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2263
+      "line": 2286
     },
     {
       "package": "internal/config",
@@ -1842,70 +1863,70 @@
       "identifier": "LoggingConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 442
+      "line": 454
     },
     {
       "package": "internal/config",
       "identifier": "LoginURLPaths",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3150
+      "line": 3176
     },
     {
       "package": "internal/config",
       "identifier": "MQTTTLSScheme",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3032
+      "line": 3058
     },
     {
       "package": "internal/config",
       "identifier": "MatterTCPBoth",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 828
+      "line": 851
     },
     {
       "package": "internal/config",
       "identifier": "MatterTCPIncoming",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 826
+      "line": 849
     },
     {
       "package": "internal/config",
       "identifier": "MatterTCPModes",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 833
+      "line": 856
     },
     {
       "package": "internal/config",
       "identifier": "MatterTCPOff",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 825
+      "line": 848
     },
     {
       "package": "internal/config",
       "identifier": "MatterTCPOutgoing",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 827
+      "line": 850
     },
     {
       "package": "internal/config",
       "identifier": "MeasurementsKindInfluxDB",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 586
+      "line": 609
     },
     {
       "package": "internal/config",
       "identifier": "MinHubScanInterval",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2515
+      "line": 2541
     },
     {
       "package": "internal/config",
@@ -1919,154 +1940,154 @@
       "identifier": "NorthConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 521
+      "line": 544
     },
     {
       "package": "internal/config",
       "identifier": "NorthDiscovery",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 750
+      "line": 773
     },
     {
       "package": "internal/config",
       "identifier": "NorthDiscoveryMDNS",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 793
+      "line": 816
     },
     {
       "package": "internal/config",
       "identifier": "NorthDiscoverySSDP",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 763
+      "line": 786
     },
     {
       "package": "internal/config",
       "identifier": "NorthMCP",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 694
+      "line": 717
     },
     {
       "package": "internal/config",
       "identifier": "NorthMQTT",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1651
+      "line": 1674
     },
     {
       "package": "internal/config",
       "identifier": "NorthMQTTMaintenance",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1784
+      "line": 1807
     },
     {
       "package": "internal/config",
       "identifier": "NorthMatter",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 839
+      "line": 862
     },
     {
       "package": "internal/config",
       "identifier": "NorthMatterAttestation",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1103
+      "line": 1126
     },
     {
       "package": "internal/config",
       "identifier": "NorthMatterCASE",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1285
+      "line": 1308
     },
     {
       "package": "internal/config",
       "identifier": "NorthMatterCommissioning",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1125
+      "line": 1148
     },
     {
       "package": "internal/config",
       "identifier": "NorthMeasurements",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 543
+      "line": 566
     },
     {
       "package": "internal/config",
       "identifier": "NorthREST",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1305
+      "line": 1328
     },
     {
       "package": "internal/config",
       "identifier": "NorthRESTRateLimit",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1397
+      "line": 1420
     },
     {
       "package": "internal/config",
       "identifier": "NorthRESTWS",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1381
+      "line": 1404
     },
     {
       "package": "internal/config",
       "identifier": "NorthUI",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1438
+      "line": 1461
     },
     {
       "package": "internal/config",
       "identifier": "NorthWebhook",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 622
+      "line": 645
     },
     {
       "package": "internal/config",
       "identifier": "NorthWebhookInbound",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 678
+      "line": 701
     },
     {
       "package": "internal/config",
       "identifier": "OIDCConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1985
+      "line": 2008
     },
     {
       "package": "internal/config",
       "identifier": "OcculiteSSOConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1942
+      "line": 1965
     },
     {
       "package": "internal/config",
       "identifier": "PairingAuthConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1868
+      "line": 1891
     },
     {
       "package": "internal/config",
       "identifier": "Parse",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2275
+      "line": 2298
     },
     {
       "package": "internal/config",
@@ -2087,49 +2108,49 @@
       "identifier": "PersistenceConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 364
+      "line": 376
     },
     {
       "package": "internal/config",
       "identifier": "ProfileEmbedded",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1547
+      "line": 1570
     },
     {
       "package": "internal/config",
       "identifier": "ProfileLite",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1550
+      "line": 1573
     },
     {
       "package": "internal/config",
       "identifier": "ProfileStandalone",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1544
+      "line": 1567
     },
     {
       "package": "internal/config",
       "identifier": "RedactBrokerURL",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3155
+      "line": 3205
     },
     {
       "package": "internal/config",
       "identifier": "RedactURL",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3167
+      "line": 3217
     },
     {
       "package": "internal/config",
       "identifier": "ReliabilityConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 410
+      "line": 422
     },
     {
       "package": "internal/config",
@@ -2175,80 +2196,87 @@
     },
     {
       "package": "internal/config",
+      "identifier": "SecretAddressPaths",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/config/config.go",
+      "line": 3185
+    },
+    {
+      "package": "internal/config",
       "identifier": "SurfaceHidden",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1517
+      "line": 1540
     },
     {
       "package": "internal/config",
       "identifier": "SurfaceProfiles",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1556
+      "line": 1579
     },
     {
       "package": "internal/config",
       "identifier": "SurfaceState",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1511
+      "line": 1534
     },
     {
       "package": "internal/config",
       "identifier": "SurfaceVisible",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1515
+      "line": 1538
     },
     {
       "package": "internal/config",
       "identifier": "TracingConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1297
+      "line": 1320
     },
     {
       "package": "internal/config",
       "identifier": "UIOrigin",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1564
+      "line": 1587
     },
     {
       "package": "internal/config",
       "identifier": "UIOriginDirect",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1568
+      "line": 1591
     },
     {
       "package": "internal/config",
       "identifier": "UIOriginHomeAssistant",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1571
+      "line": 1594
     },
     {
       "package": "internal/config",
       "identifier": "UIOriginLiteShell",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1574
+      "line": 1597
     },
     {
       "package": "internal/config",
       "identifier": "URLIsRedacted",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3189
+      "line": 3239
     },
     {
       "package": "internal/config",
       "identifier": "URLOrigin",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3211
+      "line": 3261
     },
     {
       "package": "internal/config",
@@ -2262,42 +2290,42 @@
       "identifier": "ValidateCentralHost",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2911
+      "line": 2937
     },
     {
       "package": "internal/config",
       "identifier": "ValidateCentralKeySerials",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2842
+      "line": 2868
     },
     {
       "package": "internal/config",
       "identifier": "ValidateCentralSystem",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2615
+      "line": 2641
     },
     {
       "package": "internal/config",
       "identifier": "ValidateCentralSystemToken",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2623
+      "line": 2649
     },
     {
       "package": "internal/config",
       "identifier": "ValuesCacheConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 376
+      "line": 388
     },
     {
       "package": "internal/config",
       "identifier": "VisibilityConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2239
+      "line": 2262
     },
     {
       "package": "internal/config",
@@ -2808,7 +2836,7 @@
       "identifier": "NewBlind",
       "reason": "auto-whitelist:pattern=custom-mixin-factory",
       "file": "internal/model/custom/cover/blind.go",
-      "line": 119
+      "line": 122
     },
     {
       "package": "internal/model/custom/cover",
@@ -3081,7 +3109,7 @@
       "identifier": "AllowedInternalParameters",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 2279
+      "line": 2278
     },
     {
       "package": "internal/model/generic",
@@ -3179,7 +3207,7 @@
       "identifier": "DetectStatusParameter",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 2099
+      "line": 2098
     },
     {
       "package": "internal/model/generic",
@@ -3270,7 +3298,7 @@
       "identifier": "EventData",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 2227
+      "line": 2226
     },
     {
       "package": "internal/model/generic",
@@ -3298,7 +3326,7 @@
       "identifier": "Integer",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/number.go",
-      "line": 69
+      "line": 68
     },
     {
       "package": "internal/model/generic",
@@ -3571,7 +3599,7 @@
       "identifier": "NewInteger",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/number.go",
-      "line": 74
+      "line": 73
     },
     {
       "package": "internal/model/generic",
@@ -3739,7 +3767,7 @@
       "identifier": "StateChangeOpt",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 2148
+      "line": 2147
     },
     {
       "package": "internal/model/generic",
@@ -3788,7 +3816,7 @@
       "identifier": "WithValue",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 2184
+      "line": 2183
     },
     {
       "package": "internal/model/generic",
@@ -5132,21 +5160,21 @@
       "identifier": "DeviceSnapshot",
       "reason": "constructed per registered central by matterSnapshotter in cmd/openccu-loom/daemon_matter.go",
       "file": "internal/north/matteradapter/assembler.go",
-      "line": 195
+      "line": 194
     },
     {
       "package": "internal/north/matteradapter",
       "identifier": "ExposureChecker",
       "reason": "taken by Assembler.SetExposureChecker and satisfied host-side by the matter store (cmd/openccu-loom/daemon_matter.go, wireMatterRuntime); interface satisfaction is invisible to the analyzer",
       "file": "internal/north/matteradapter/assembler.go",
-      "line": 120
+      "line": 119
     },
     {
       "package": "internal/north/matteradapter",
       "identifier": "NameResolver",
       "reason": "satisfied by modelNameResolver and injected through Config; interface satisfaction is invisible to the analyzer",
       "file": "internal/north/matteradapter/assembler.go",
-      "line": 100
+      "line": 99
     },
     {
       "package": "internal/north/mcp",
@@ -5286,7 +5314,7 @@
       "identifier": "CustomDPDisplayNamer",
       "reason": "satisfied by *device.Channel and reached only through a type assertion in displayChannelName; RTA cannot follow an interface reached by assertion",
       "file": "internal/north/mqtt/bridge.go",
-      "line": 481
+      "line": 478
     },
     {
       "package": "internal/north/mqtt",
@@ -5629,7 +5657,7 @@
       "identifier": "ValueListLabeler",
       "reason": "the event bridge asserts its labeler against this interface (b.labels.(mqtt.ValueListLabeler)) before stamping localised enum options, and the labeler the daemon wires in satisfies it; a type reached only through an interface assertion, which the analyzer's callgraph does not resolve",
       "file": "internal/north/mqtt/bridge.go",
-      "line": 528
+      "line": 525
     },
     {
       "package": "internal/north/mqtt",
@@ -5832,7 +5860,7 @@
       "identifier": "AuthDeps",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 25
+      "line": 26
     },
     {
       "package": "internal/north/rest/handlers",
@@ -5902,28 +5930,35 @@
       "identifier": "CalculatedDPAvailable",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 113
+      "line": 114
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "CalculatedDPDetail",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 63
+      "line": 64
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "CalculatedDPInternal",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/calculated_data_points.go",
+      "line": 131
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "CalculatedDPSummary",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 22
+      "line": 23
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "CalculatedDPTranslatedName",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 134
+      "line": 151
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6224,7 +6259,7 @@
       "identifier": "ChangeOwnPassword",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth_me_password.go",
-      "line": 48
+      "line": 52
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6266,14 +6301,14 @@
       "identifier": "ChannelTypedLabeler",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 571
+      "line": 570
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "ChannelTypedValueLabeler",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 581
+      "line": 580
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6420,7 +6455,7 @@
       "identifier": "ContentDispositionAttachment",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/write.go",
-      "line": 101
+      "line": 105
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6518,28 +6553,28 @@
       "identifier": "CreateToken",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 131
+      "line": 132
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "CreateTokenAdmin",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_tokens.go",
-      "line": 90
+      "line": 106
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "CreateTokenRequest",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 110
+      "line": 111
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "CreateTokenResponse",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 119
+      "line": 120
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6609,7 +6644,7 @@
       "identifier": "DataPointSummaryOps",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 432
+      "line": 431
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6623,7 +6658,7 @@
       "identifier": "DecodeJSON",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/write.go",
-      "line": 119
+      "line": 123
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6665,7 +6700,7 @@
       "identifier": "DeleteCentral",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_centrals.go",
-      "line": 592
+      "line": 595
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6679,7 +6714,7 @@
       "identifier": "DeleteConfigSection",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_config.go",
-      "line": 870
+      "line": 873
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6687,6 +6722,13 @@
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/device_admin.go",
       "line": 34
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "DeleteDeviceFirmwareFile",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 195
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6756,14 +6798,14 @@
       "identifier": "DeleteToken",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 191
+      "line": 192
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "DeleteTokenAdmin",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_tokens.go",
-      "line": 157
+      "line": 173
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6834,6 +6876,55 @@
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
       "line": 194
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "DeviceFirmwareChangelog",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 55
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "DeviceFirmwareFileChange",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 47
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "DeviceFirmwareFileEntry",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 33
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "DeviceFirmwareFileList",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 42
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "DeviceFirmwareFiles",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 23
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "DeviceFirmwareOffer",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 62
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "DeviceFirmwareOfferList",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 73
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6931,35 +7022,35 @@
       "identifier": "Diagnostics",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 136
+      "line": 135
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "DiagnosticsBuild",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 25
+      "line": 24
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "DiagnosticsClient",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 50
+      "line": 49
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "DiagnosticsDeps",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 90
+      "line": 89
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "DiagnosticsEnvelope",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 64
+      "line": 63
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6980,7 +7071,7 @@
       "identifier": "DiagnosticsHealth",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 34
+      "line": 33
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7068,6 +7159,20 @@
     },
     {
       "package": "internal/north/rest/handlers",
+      "identifier": "DownloadDeviceFirmwareFile",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 174
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "DownloadDeviceFirmwareFileRequest",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 78
+    },
+    {
+      "package": "internal/north/rest/handlers",
       "identifier": "DownloadRPCRecording",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics_rpc_recorder.go",
@@ -7131,6 +7236,20 @@
     },
     {
       "package": "internal/north/rest/handlers",
+      "identifier": "EndSessions",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/auth_sessions.go",
+      "line": 57
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "EndSessionsResponse",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/auth_sessions.go",
+      "line": 30
+    },
+    {
+      "package": "internal/north/rest/handlers",
       "identifier": "EntityNameCatalogue",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/i18n.go",
@@ -7170,6 +7289,13 @@
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/alarm_codes.go",
       "line": 34
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "ErrLastLogin",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/admin_tokens.go",
+      "line": 37
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7274,7 +7400,7 @@
       "identifier": "FunctionEntry",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 522
+      "line": 521
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7323,7 +7449,7 @@
       "identifier": "GetCalculatedDataPoint",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 232
+      "line": 252
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7351,7 +7477,7 @@
       "identifier": "GetChannel",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 797
+      "line": 796
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7393,7 +7519,7 @@
       "identifier": "GetDataPoint",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 886
+      "line": 885
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7407,7 +7533,14 @@
       "identifier": "GetDevice",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 756
+      "line": 755
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "GetDeviceFirmwareChangelog",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 115
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7680,7 +7813,7 @@
       "identifier": "HealthExtras",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 120
+      "line": 119
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7883,7 +8016,7 @@
       "identifier": "JSON",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/write.go",
-      "line": 106
+      "line": 110
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8030,7 +8163,7 @@
       "identifier": "ListCalculatedDataPoints",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 194
+      "line": 211
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8051,7 +8184,7 @@
       "identifier": "ListChannels",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 778
+      "line": 777
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8065,7 +8198,7 @@
       "identifier": "ListDataPoints",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 864
+      "line": 863
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8076,10 +8209,24 @@
     },
     {
       "package": "internal/north/rest/handlers",
+      "identifier": "ListDeviceFirmwareFiles",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 95
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "ListDeviceFirmwareOffers",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 151
+    },
+    {
+      "package": "internal/north/rest/handlers",
       "identifier": "ListDevices",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 667
+      "line": 666
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8114,7 +8261,7 @@
       "identifier": "ListFunctions",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 532
+      "line": 531
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8205,7 +8352,7 @@
       "identifier": "ListRooms",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 548
+      "line": 547
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8244,6 +8391,13 @@
     },
     {
       "package": "internal/north/rest/handlers",
+      "identifier": "ListSessions",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/auth_sessions.go",
+      "line": 36
+    },
+    {
+      "package": "internal/north/rest/handlers",
       "identifier": "ListSuitableMembers",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/groups_write.go",
@@ -8275,21 +8429,21 @@
       "identifier": "ListTokens",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 89
+      "line": 90
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "ListTokensV2",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_tokens.go",
-      "line": 192
+      "line": 211
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "ListUsers",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 62
+      "line": 63
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8422,7 +8576,7 @@
       "identifier": "Login",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 282
+      "line": 284
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8436,7 +8590,7 @@
       "identifier": "Logout",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 387
+      "line": 412
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8471,7 +8625,7 @@
       "identifier": "Me",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 425
+      "line": 450
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8534,7 +8688,7 @@
       "identifier": "NodeRef",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 449
+      "line": 448
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8583,7 +8737,7 @@
       "identifier": "ParameterLabeler",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 561
+      "line": 560
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8856,7 +9010,7 @@
       "identifier": "PutDataPointValue",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 915
+      "line": 914
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9003,14 +9157,14 @@
       "identifier": "RefreshDevices",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 506
+      "line": 505
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "RefreshDevicesService",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 500
+      "line": 499
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9178,7 +9332,7 @@
       "identifier": "RoomEntry",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 439
+      "line": 438
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9276,7 +9430,7 @@
       "identifier": "SelfPasswordService",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth_me_password.go",
-      "line": 19
+      "line": 20
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9284,6 +9438,13 @@
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/hub.go",
       "line": 332
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "SessionPrincipalEntry",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/auth_sessions.go",
+      "line": 17
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9318,14 +9479,14 @@
       "identifier": "SetValueRequest",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 659
+      "line": 658
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "Setup",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/setup.go",
-      "line": 168
+      "line": 173
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9367,7 +9528,7 @@
       "identifier": "SetupStatus",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/setup.go",
-      "line": 151
+      "line": 156
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9675,7 +9836,7 @@
       "identifier": "TaxonomyAssignment",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/devices.go",
-      "line": 1042
+      "line": 1041
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9787,7 +9948,7 @@
       "identifier": "TokenListEntry",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 79
+      "line": 80
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9801,7 +9962,7 @@
       "identifier": "TokenSocketRevoker",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_tokens.go",
-      "line": 41
+      "line": 57
     },
     {
       "package": "internal/north/rest/handlers",
@@ -10106,6 +10267,13 @@
     },
     {
       "package": "internal/north/rest/handlers",
+      "identifier": "UploadDeviceFirmwareFile",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/device_firmware_files.go",
+      "line": 131
+    },
+    {
+      "package": "internal/north/rest/handlers",
       "identifier": "UploadTLSCertificate",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/tls_admin.go",
@@ -10123,7 +10291,7 @@
       "identifier": "UserListEntry",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 52
+      "line": 53
     },
     {
       "package": "internal/north/rest/handlers",
@@ -10382,21 +10550,21 @@
       "identifier": "LoginRateLimiter",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/login_bruteforce.go",
-      "line": 38
+      "line": 41
     },
     {
       "package": "internal/north/rest/middleware",
       "identifier": "NewLoginRateLimiter",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/login_bruteforce.go",
-      "line": 44
+      "line": 51
     },
     {
       "package": "internal/north/rest/middleware",
       "identifier": "NewOpenAPIValidator",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/openapi.go",
-      "line": 85
+      "line": 86
     },
     {
       "package": "internal/north/rest/middleware",
@@ -10431,7 +10599,7 @@
       "identifier": "OpenAPIValidatorConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/openapi.go",
-      "line": 68
+      "line": 69
     },
     {
       "package": "internal/north/rest/middleware",
@@ -10746,91 +10914,91 @@
       "identifier": "CommandError",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 238
+      "line": 243
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorBadRequest",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 295
+      "line": 311
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorFeatureUnavailable",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 330
+      "line": 346
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorForbidden",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 300
+      "line": 316
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorInternal",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 296
+      "line": 312
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorLocked",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 319
+      "line": 335
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorNotFound",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 325
+      "line": 341
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorNotImplemented",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 311
+      "line": 327
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorRateLimited",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 314
+      "line": 330
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnauthorized",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 297
+      "line": 313
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnencodableString",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 305
+      "line": 321
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnknownCommand",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 294
+      "line": 310
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandHandler",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 232
+      "line": 237
     },
     {
       "package": "internal/north/rest/ws",
@@ -11124,7 +11292,7 @@
       "identifier": "FeatureDetails",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 248
+      "line": 253
     },
     {
       "package": "internal/north/rest/ws",
@@ -11320,7 +11488,7 @@
       "identifier": "NewCommandError",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 288
+      "line": 304
     },
     {
       "package": "internal/north/rest/ws",
@@ -11376,7 +11544,7 @@
       "identifier": "NewRouter",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 391
+      "line": 407
     },
     {
       "package": "internal/north/rest/ws",
@@ -11509,7 +11677,7 @@
       "identifier": "Result",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 612
+      "line": 628
     },
     {
       "package": "internal/north/rest/ws",
@@ -11523,7 +11691,7 @@
       "identifier": "Router",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 371
+      "line": 387
     },
     {
       "package": "internal/north/rest/ws",
@@ -11712,7 +11880,7 @@
       "identifier": "WriteCommands",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 452
+      "line": 468
     },
     {
       "package": "internal/north/ui/surface",

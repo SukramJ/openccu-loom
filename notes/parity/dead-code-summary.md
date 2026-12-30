@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: 35e4fd521
-HEAD: 35e4fd521
+Generated: c81fb094b
+HEAD: c81fb094b
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6228 |
-| Reachable | 4224 |
-| Whitelisted | 1951 |
+| Total Exported | 6301 |
+| Reachable | 4273 |
+| Whitelisted | 1975 |
 | **Unreachable** | **53** |
 
 ## What these numbers cannot see

@@ -126,7 +126,7 @@ func TestLoginReportsSessionExpiry(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login",
 		strings.NewReader(`{"username":"markus","password":"correct-horse-battery"}`))
 	w := httptest.NewRecorder()
-	Login(d).ServeHTTP(w, req)
+	Login(d, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())

@@ -34,8 +34,7 @@ func auditedHub(err error) (*Hub, *audit.Buffer) {
 	h.PutInstallMode(NewInstallMode("BidCos-RF", &errInstallWriter{err: err}))
 	h.SysvarMutator = &stubSysvarMutator{createErr: err, updateErr: err, deleteErr: err}
 	h.BackupTrigger = &stubBackupTrigger{triggerErr: err}
-	h.FirmwareUpdater = &stubFirmwareUpdater{err: err}
-	h.Update.SetFirmwareUpdater(h.FirmwareUpdater)
+	h.Update.SetFirmwareUpdater(&stubFirmwareUpdater{err: err})
 	bulk := &stubBulkAck{alarmCount: 3, serviceCount: 2, alarmErr: err, serviceErr: err}
 	h.Messages.SetAcknowledgers(&errAck{err: err}, bulk)
 	h.ServiceMessages.SetAcknowledgers(&errAck{err: err}, bulk)
@@ -88,10 +87,6 @@ func TestHubChangesAreRecordedOnce(t *testing.T) {
 		{
 			"backup on the system", func(ctx context.Context, h *Hub) error { return h.TriggerBackupRemote(ctx) },
 			audit.Entry{Action: audit.ActionBackupCreate, Note: "kept on the system"},
-		},
-		{
-			"firmware update", func(ctx context.Context, h *Hub) error { return h.TriggerFirmwareUpdateRemote(ctx) },
-			audit.Entry{Action: audit.ActionSystemFirmwareUpdate},
 		},
 		{
 			"firmware install", func(ctx context.Context, h *Hub) error { return h.Update.Install(ctx) },

@@ -2036,6 +2036,13 @@ export const api = {
       method: "DELETE",
     });
   },
+  listSessions() {
+    return request<SessionPrincipal[]>(`/auth/sessions`);
+  },
+  endSessions(scheme: string, subject: string) {
+    const q = new URLSearchParams({ scheme, subject });
+    return request<{ ended: number }>(`/auth/sessions?${q}`, { method: "DELETE" });
+  },
   // Token CRUD ---------------------------------------------------
   listTokensV2() {
     return request<TokenSummaryV2[]>(`/auth/tokens/v2`);
@@ -2573,6 +2580,15 @@ export type UserSummaryV2 = {
   role: string;
   created_at?: string;
   last_seen_at?: string | null;
+};
+
+export type SessionPrincipal = {
+  scheme: "session" | "oidc";
+  subject: string;
+  role: string;
+  sessions: number;
+  since: string;
+  until: string;
 };
 
 export type TokenSummaryV2 = {

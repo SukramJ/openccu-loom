@@ -3,9 +3,9 @@
 
 // Package ssdp implements active SSDP (UPnP) discovery of Homematic /
 // OpenCCU central units on the local network. It periodically multicasts an
-// M-SEARCH, follows each responder's device-description URL
-// (`/upnp/basic_dev.cgi`), and surfaces the matching CCUs so the operator can
-// adopt or ignore them.
+// M-SEARCH, fetches the device description each responder serves on its own
+// address (`/upnp/basic_dev.cgi`), and surfaces the matching CCUs so the
+// operator can adopt or ignore them.
 //
 // The field-extraction rules (manufacturer filter, friendlyName → name,
 // modelDescription → serial) follow the discovery of the Home Assistant
@@ -18,15 +18,17 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SukramJ/openccu-loom/internal/routingkey"
 )
 
 // DiscoveredCCU is one central unit found on the network. Serial is the stable
-// dedup / ignore key; Host is the address an operator would configure.
+// ignore key; Host is the address an operator would configure. The two together
+// identify an entry: two hosts may report the same serial.
 type DiscoveredCCU struct {
 	// Serial is the stable unique id, derived from the UDN (preferred) or the
-	// modelDescription tail. Used to dedupe responses and to key the ignore list.
+	// modelDescription tail. Keys the ignore list.
 	Serial string `json:"serial"`
 	// Name is the human-friendly central name (friendlyName with the
 	// manufacturer prefix stripped, e.g. "OpenCCU - Hausanlage" → "Hausanlage").
@@ -96,21 +98,34 @@ func parseDeviceDescription(body []byte, locationURL string) (DiscoveredCCU, boo
 	// and a configured central identify by an identical string. CanonicalSerial
 	// is empty-in/empty-out, so the host fallback below still triggers when no
 	// serial could be derived (a host must NOT be truncated).
-	serial := routingkey.CanonicalSerial(serialFrom(d.UDN, d.ModelDescription))
+	serial := strings.Clone(routingkey.CanonicalSerial(serialFrom(d.UDN, d.ModelDescription)))
 	if serial == "" {
-		// Without a stable id we cannot dedupe or persist an ignore decision;
+		// Without a stable id we cannot persist an ignore decision;
 		// fall back to the host so the entry is at least usable.
 		serial = host
 	}
 	return DiscoveredCCU{
 		Serial:       serial,
-		Name:         centralName(d.FriendlyName, d.Manufacturer),
+		Name:         truncateText(centralName(d.FriendlyName, d.Manufacturer)),
 		Host:         host,
-		Manufacturer: strings.TrimSpace(d.Manufacturer),
-		Model:        strings.TrimSpace(d.ModelName),
+		Manufacturer: truncateText(strings.TrimSpace(d.Manufacturer)),
+		Model:        truncateText(strings.TrimSpace(d.ModelName)),
 		SystemType:   discoveredSystemType(d.Manufacturer, d.ModelName),
 		Location:     locationURL,
 	}, true
+}
+
+// maxTextBytes is far above any real name or model and keeps an entry small.
+const maxTextBytes = 256
+
+// truncateText cuts s to at most [maxTextBytes] bytes without splitting a rune.
+// The result is a copy, so an entry does not keep the uncut text in memory.
+func truncateText(s string) string {
+	end := min(len(s), maxTextBytes)
+	for end > 0 && end < len(s) && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return strings.Clone(s[:end])
 }
 
 // discoveredSystemType classifies a discovered central: an openccu-lite

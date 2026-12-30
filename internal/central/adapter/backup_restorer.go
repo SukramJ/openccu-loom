@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/backup/sbk"
+	"github.com/SukramJ/openccu-loom/internal/httpx"
 )
 
 // SessionProvider returns the currently-cached CCU session ID. The
@@ -206,7 +207,8 @@ func (r *HTTPBackupRestorer) storeURL(sid string) (string, error) {
 func doRestoreRequest(client *http.Client, req *http.Request) (string, error) {
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("backup_restorer: post: %w", err)
+		// The URL in the error carries the session id.
+		return "", fmt.Errorf("backup_restorer: post: %w", httpx.WithoutURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	page, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))

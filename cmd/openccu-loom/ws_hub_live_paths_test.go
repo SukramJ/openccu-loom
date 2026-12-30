@@ -9,7 +9,7 @@ package main
 //   - ws_adapters.go wsHubQuery.AcknowledgeServiceMessage (h.ServiceMessages.Acknowledge)
 //   - ws_adapters.go wsHubQuery.TriggerBackup             (h.TriggerBackupRemote)
 //   - ws_adapters.go wsHubQuery.BackupStatus              (h.BackupStatusRemote)
-//   - ws_adapters.go wsHubQuery.TriggerFirmwareUpdate     (h.TriggerFirmwareUpdateRemote)
+//   - ws_adapters.go wsHubQuery.TriggerFirmwareUpdate     (h.Update.Install)
 //   - ws_adapters.go wsHubQuery.AcceptInboxDevice         (h.AcceptInboxDeviceRemote)
 //   - ws_adapters.go wsHubQuery.ExecuteProgram            (p.Execute with nil Writer)
 //   - ws_adapters.go wsDeviceQuery.GetParamsetDescription (registered backend, psKey default)
@@ -330,8 +330,29 @@ func TestWSHubQuery_BackupStatus_LiveHub_ErrorPath(t *testing.T) {
 
 // ── TriggerFirmwareUpdate with live hub ───────────────────────────────────────
 
+// firmwareTrigger is a [hub.FirmwareUpdater] that accepts the update.
+type firmwareTrigger struct{ calls int }
+
+func (f *firmwareTrigger) TriggerFirmwareUpdate(context.Context) error { f.calls++; return nil }
+
+// TestWSHubQuery_TriggerFirmwareUpdate_MarksTheUpdateAsRunning pins that the
+// WebSocket command takes the path of the REST route, which marks the update
+// as running and watches for its end.
+func TestWSHubQuery_TriggerFirmwareUpdate_MarksTheUpdateAsRunning(t *testing.T) {
+	t.Parallel()
+	q, h := buildHubQueryWithLiveHub(t)
+	fw := &firmwareTrigger{}
+	h.Update.SetFirmwareUpdater(fw)
+	if err := q.TriggerFirmwareUpdate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if fw.calls != 1 || !h.Update.InProgress() {
+		t.Errorf("calls=%d in progress=%v, want one call and an update in progress", fw.calls, h.Update.InProgress())
+	}
+}
+
 // TestWSHubQuery_TriggerFirmwareUpdate_LiveHub_ReturnsError exercises the
-// h.TriggerFirmwareUpdateRemote call with nil FirmwareUpdater.
+// call with nil FirmwareUpdater.
 func TestWSHubQuery_TriggerFirmwareUpdate_LiveHub_ReturnsError(t *testing.T) {
 	t.Parallel()
 	q, _ := buildHubQueryWithLiveHub(t)

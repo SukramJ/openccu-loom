@@ -251,3 +251,21 @@ func TestJsEscapeMirrorsJavaScriptEscape(t *testing.T) {
 		})
 	}
 }
+
+// TestJpagesFailureNamesNoSession verifies that a request the CCU does not
+// answer is reported by its reason, without the address and the session id in
+// it.
+func TestJpagesFailureNamesNoSession(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.NotFoundHandler())
+	b := NewCcuBackend(nil, nil)
+	b.SetHTTPTransport(srv.URL, srv.Client(), func() string { return "SESSION-ID" })
+	srv.Close()
+	_, _, err := b.CreateHeatingGroupDraft(t.Context())
+	if err == nil {
+		t.Fatal("no error from a closed server")
+	}
+	if strings.Contains(err.Error(), "SESSION-ID") {
+		t.Errorf("the error carries the session id: %v", err)
+	}
+}

@@ -40,11 +40,12 @@ func mSearchPayload(st string) []byte {
 }
 
 // searchFrom sends an M-SEARCH bound to the given source IP and returns the
-// distinct LOCATION URLs of every responder seen before the deadline. A bound
-// source IP makes the OS route the multicast out of that interface, so on a
-// multi-homed host (e.g. the HA add-on with host networking) the probe leaves
-// via the real LAN link rather than a container bridge.
-func searchFrom(ctx context.Context, srcIP net.IP) ([]string, error) {
+// answers seen before the deadline that name a device description, within the
+// limits of [answerSet]. A bound source IP makes the OS route the multicast out
+// of that interface, so on a multi-homed host (e.g. the HA add-on with host
+// networking) the probe leaves via the real LAN link rather than a container
+// bridge.
+func searchFrom(ctx context.Context, srcIP net.IP) ([]answer, error) {
 	raddr, err := net.ResolveUDPAddr("udp4", ssdpMulticastAddr)
 	if err != nil {
 		return nil, err
@@ -75,22 +76,18 @@ func searchFrom(ctx context.Context, srcIP net.IP) ([]string, error) {
 	stopWake := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Now()) })
 	defer stopWake()
 
-	seen := make(map[string]struct{})
-	var locations []string
+	var set answerSet
 	buf := make([]byte, 2048)
 	for ctx.Err() == nil {
-		n, _, err := conn.ReadFromUDP(buf)
+		n, from, err := conn.ReadFromUDPAddrPort(buf)
 		if err != nil {
 			break // deadline reached or socket closed
 		}
 		if loc := locationHeader(buf[:n]); loc != "" {
-			if _, dup := seen[loc]; !dup {
-				seen[loc] = struct{}{}
-				locations = append(locations, loc)
-			}
+			set.add(answer{responder: from.Addr(), location: loc})
 		}
 	}
-	return locations, nil
+	return set.answers, nil
 }
 
 // locationHeader extracts the LOCATION header value from an SSDP response. The

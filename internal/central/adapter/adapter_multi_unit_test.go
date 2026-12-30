@@ -15424,3 +15424,21 @@ func TestHealthAdapterClientDetailRoutesScopedNames(t *testing.T) {
 		t.Errorf("ClientScore routing broken: b=%v should be below a=%v", got, ad.ClientScore("ccu-a/HmIP-RF"))
 	}
 }
+
+// TestSysvarTextTheCCUMethodsCannotTakeIsRefusedUnsent verifies that a name or
+// value label with a backslash is refused before any call to the CCU: the
+// writer has neither client here, so reaching one would panic.
+func TestSysvarTextTheCCUMethodsCannotTakeIsRefusedUnsent(t *testing.T) {
+	t.Parallel()
+	w := &hubJSONRPCWriter{}
+	for name, err := range map[string]error{
+		"set":         w.SetSysvar(t.Context(), `a\b`, true),
+		"delete":      w.DeleteSysvar(t.Context(), `a\b`),
+		"create bool": w.CreateSysvar(t.Context(), hub.SysvarCreateSpec{Name: `a\b`, ValueType: "BOOL"}),
+		"create enum": w.CreateSysvar(t.Context(), hub.SysvarCreateSpec{Name: "ok", ValueType: "ENUM", ValueList: []string{"on", `a\b`}}),
+	} {
+		if !errors.Is(err, hmerr.ErrUnencodableString) {
+			t.Errorf("%s = %v, want ErrUnencodableString", name, err)
+		}
+	}
+}

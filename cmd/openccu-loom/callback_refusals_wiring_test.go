@@ -22,7 +22,7 @@ import (
 func TestARefusedCallbackPeerReachesTheReport(t *testing.T) {
 	t.Parallel()
 	cfg := loopbackCallbackConfig()
-	cfg.Callback.RestrictSourceIPs = true
+	cfg.Callback.RestrictSourceIPs = new(true)
 	// An allow-list that admits only a documentation prefix refuses the
 	// loopback peer this test dials from.
 	allow := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")} }

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
@@ -233,17 +234,34 @@ func TestNewFullLoggerStack_NoOverrides_NoError(t *testing.T) {
 
 // ── newCallbackAllowlist ─────────────────────────────────────────────────────
 
-// TestCallbackAllowlistRestrictDisabledReturnsNil verifies the
-// default open-LAN behaviour: with RestrictSourceIPs unset (false), the
+// TestCallbackAllowlistIsOnByDefault verifies that a config which says
+// nothing about the callback sources accepts only the configured CCUs.
+func TestCallbackAllowlistIsOnByDefault(t *testing.T) {
+	t.Parallel()
+	for name, cfg := range map[string]*config.Config{"defaults applied": config.Default(), "bare struct": {}} {
+		cfg.Centrals = []config.CentralConfig{{Name: "ccu-01", Host: "192.0.2.50"}}
+		allow := newCallbackAllowlist(t.Context(), cfg, nil, nil, slog.New(slog.DiscardHandler))
+		if allow == nil {
+			t.Errorf("%s: every callback source is accepted, want the configured CCUs only", name)
+			continue
+		}
+		if !slices.Contains(allow(), netip.MustParsePrefix("192.0.2.50/32")) {
+			t.Errorf("%s: allowlist %v misses the configured CCU", name, allow())
+		}
+	}
+}
+
+// TestCallbackAllowlistRestrictDisabledReturnsNil verifies that the operator
+// can open the listeners: with RestrictSourceIPs set to false, the
 // allowlist is nil (accept-all) regardless of configured centrals.
 func TestCallbackAllowlistRestrictDisabledReturnsNil(t *testing.T) {
 	t.Parallel()
 	cfg := config.Default()
-	cfg.Callback.RestrictSourceIPs = false
+	cfg.Callback.RestrictSourceIPs = new(false)
 	cfg.Centrals = []config.CentralConfig{{Name: "ccu-01", Host: "192.168.1.50"}}
 	logger := slog.New(slog.DiscardHandler)
 
-	got := newCallbackAllowlist(context.Background(), cfg, nil, logger)
+	got := newCallbackAllowlist(context.Background(), cfg, nil, nil, logger)
 	if got != nil {
 		t.Error("expected nil allowlist when RestrictSourceIPs=false")
 	}
@@ -257,7 +275,7 @@ func TestCallbackAllowlistRestrictDisabledReturnsNil(t *testing.T) {
 func TestCallbackAllowlistIncludesLoopbackAndCentralIPLiteral(t *testing.T) {
 	t.Parallel()
 	cfg := config.Default()
-	cfg.Callback.RestrictSourceIPs = true
+	cfg.Callback.RestrictSourceIPs = new(true)
 	cfg.Centrals = []config.CentralConfig{{Name: "ccu-01", Host: "192.168.1.50"}}
 	logger := slog.New(slog.DiscardHandler)
 
@@ -285,7 +303,7 @@ func TestCallbackAllowlistIncludesLoopbackAndCentralIPLiteral(t *testing.T) {
 func TestCallbackAllowlistWithoutCentralsStillIncludesLoopback(t *testing.T) {
 	t.Parallel()
 	cfg := config.Default()
-	cfg.Callback.RestrictSourceIPs = true
+	cfg.Callback.RestrictSourceIPs = new(true)
 	cfg.Centrals = nil
 	logger := slog.New(slog.DiscardHandler)
 
@@ -327,13 +345,10 @@ func TestCallbackAllowlistPicksUpACentralAddedAtRuntime(t *testing.T) {
 	centrals := sqlitestore.NewCentralsStore(db)
 
 	cfg := config.Default()
-	cfg.Callback.RestrictSourceIPs = true
+	cfg.Callback.RestrictSourceIPs = new(true)
 	cfg.Centrals = nil
 
-	allowlist := newLiveCallbackAllowlist(ctx, cfg, centrals, slog.New(slog.DiscardHandler), 5*time.Millisecond)
-	if allowlist == nil {
-		t.Fatal("newLiveCallbackAllowlist returned nil with RestrictSourceIPs enabled")
-	}
+	allowlist := newLiveCallbackAllowlist(ctx, cfg, centrals, slog.New(slog.DiscardHandler), 5*time.Millisecond).prefixes
 	adopted := netip.MustParsePrefix("192.0.2.77/32")
 	if slices.Contains(allowlist(), adopted) {
 		t.Fatal("precondition: the adopted CCU must not be allowed before its row exists")
@@ -370,7 +385,7 @@ func TestCallbackAllowlistSkipsDisabledCentralRows(t *testing.T) {
 	}
 
 	cfg := config.Default()
-	cfg.Callback.RestrictSourceIPs = true
+	cfg.Callback.RestrictSourceIPs = new(true)
 	got := resolveTestAllowlist(ctx, cfg, centrals, slog.New(slog.DiscardHandler))
 	if slices.Contains(got, netip.MustParsePrefix("192.0.2.9/32")) {
 		t.Errorf("allowlist %v includes a disabled central's host", got)
@@ -678,4 +693,55 @@ func openTestValuesCacheStore(t *testing.T) *sqlitestore.ValuesCacheStore {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	return store
+}
+
+// A central that registers at runtime is on the list before Register returns:
+// its CCU calls back while it is being told where to.
+func TestCallbackAllowlistKnowsACentralWhenItRegisters(t *testing.T) {
+	t.Parallel()
+	centrals := sqlitestore.NewCentralsStore(openMigratedTestDB(t, "allowlist.db"))
+	reg := central.NewRegistry()
+	cfg := config.Default()
+	allow := newCallbackAllowlist(t.Context(), cfg, centrals, reg, slog.New(slog.DiscardHandler))
+	want := netip.MustParsePrefix("192.0.2.60/32")
+	if slices.Contains(allow(), want) {
+		t.Fatal("precondition: the central is not known yet")
+	}
+	if err := centrals.Put(t.Context(), sqlitestore.CentralRow{Name: "new", Host: "192.0.2.60", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	unit, err := central.New(central.Config{Name: "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Register(unit); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(allow(), want) {
+		t.Errorf("allowlist %v misses the central that has just registered", allow())
+	}
+}
+
+// A name server or store that fails for a moment takes no CCU off the list.
+func TestCallbackAllowlistKeepsWhatItKnewOnAFailure(t *testing.T) {
+	t.Parallel()
+	db := openMigratedTestDB(t, "allowlist.db")
+	centrals := sqlitestore.NewCentralsStore(db)
+	if err := centrals.Put(t.Context(), sqlitestore.CentralRow{Name: "runtime", Host: "192.0.2.61", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.Centrals = []config.CentralConfig{{Name: "named", Host: "ccu.invalid"}}
+	live := newLiveCallbackAllowlist(t.Context(), cfg, centrals, slog.New(slog.DiscardHandler), time.Hour)
+	named, runtime := netip.MustParsePrefix("192.0.2.62/32"), netip.MustParsePrefix("192.0.2.61/32")
+	live.known["ccu.invalid"] = []netip.Prefix{named}
+	if _, err := db.ExecContext(t.Context(), "DROP TABLE centrals"); err != nil {
+		t.Fatal(err)
+	}
+	live.refresh(t.Context())
+	for _, want := range []netip.Prefix{named, runtime} {
+		if !slices.Contains(live.prefixes(), want) {
+			t.Errorf("allowlist %v lost %s", live.prefixes(), want)
+		}
+	}
 }

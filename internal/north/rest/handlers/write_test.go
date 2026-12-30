@@ -182,6 +182,7 @@ func TestLinkWritesAnswerAnUnencodableTextWithBadRequest(t *testing.T) {
 			title  string
 		}{
 			{refused, http.StatusBadRequest, "Unencodable string"},
+			{fmt.Errorf("ccu.example: %w", hmerr.ErrScriptText), http.StatusBadRequest, "must not contain a backslash"},
 			{errors.New("CCU refused"), http.StatusBadGateway, "link failed"},
 		} {
 			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(

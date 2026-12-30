@@ -83,6 +83,8 @@ Alarm system zones, arming, sensors, outputs, journal, walk-test
 | PATCH | `/auth/me/password` | Change the logged-in user's own password | authenticated |
 | GET | `/auth/oidc/callback` | OIDC authorization code callback — exchanges code for session | public |
 | GET | `/auth/oidc/start` | Initiate OIDC authorization code flow (redirect to IdP) | public |
+| GET | `/auth/sessions` | List who is signed in (admin) | admin |
+| DELETE | `/auth/sessions` | End all sessions of one principal (admin) | admin |
 | GET | `/auth/tokens` | List API tokens with elided fingerprints (admin) | admin |
 | POST | `/auth/tokens` | Issue a new bearer token (admin) | admin |
 | DELETE | `/auth/tokens/{id}` | Revoke an API token (admin) | admin |

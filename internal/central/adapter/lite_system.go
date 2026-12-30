@@ -17,6 +17,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
+	"github.com/SukramJ/openccu-loom/internal/httpx"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/model/taxonomy"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -37,10 +38,12 @@ type liteSystem struct {
 	client *occulited.Client
 	unit   *central.Unit
 	name   string
+	// maxBackup bounds the archive createBackup holds in memory.
+	maxBackup int64
 }
 
 func newLiteSystem(p *liteProfile, unit *central.Unit) *liteSystem {
-	return &liteSystem{client: p.client, unit: unit, name: p.cc.Name}
+	return &liteSystem{client: p.client, unit: unit, name: p.cc.Name, maxBackup: backends.MaxBackupArchiveSize}
 }
 
 func (s *liteSystem) require(k hmenum.Feature, legacy error) error {
@@ -144,7 +147,7 @@ func (s *liteSystem) createBackup(ctx context.Context) (central.BackupArchive, e
 		return central.BackupArchive{}, err
 	}
 	defer func() { _ = b.Body.Close() }()
-	data, err := io.ReadAll(b.Body)
+	data, err := httpx.ReadLimited(b.Body, s.maxBackup)
 	if err != nil {
 		return central.BackupArchive{}, fmt.Errorf("openccu-lite backup: read archive: %w", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
+	"github.com/SukramJ/openccu-loom/internal/httpx"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
@@ -62,6 +64,10 @@ var writeCommandRoles = map[string]auth.Role{
 	"groups.update": auth.RoleAdmin,
 	"groups.delete": auth.RoleAdmin,
 
+	// Installs firmware on the CCU and reboots it, like the admin-gated
+	// POST /system/update/install.
+	"firmware.update": auth.RoleAdmin,
+
 	// Operator-tier: every real device / config / schedule / link mutation.
 	// Taxonomy node edits mirror the operator-gated REST node routes.
 	"taxonomy.node_create":    auth.RoleOperator,
@@ -103,7 +109,6 @@ var writeCommandRoles = map[string]auth.Role{
 	"device.set_channel_functions":        auth.RoleOperator,
 	"device.set_channel_rooms":            auth.RoleOperator,
 	"firmware.refresh":                    auth.RoleOperator,
-	"firmware.update":                     auth.RoleOperator,
 	"inbox.accept":                        auth.RoleOperator,
 	"addon_update.check":                  auth.RoleOperator,
 	"addon_update.install":                auth.RoleOperator,
@@ -278,7 +283,18 @@ func commandErr(code, prefix string, err error) *CommandError {
 	if errors.Is(err, hmerr.ErrUnencodableString) {
 		code = CommandErrorUnencodableString
 	}
-	return NewCommandError(code, prefix+err.Error())
+	return NewCommandError(code, prefix+clientText(err))
+}
+
+// clientText is the text of err for the client. The address of a failed HTTP
+// request stays out of it: it names the CCU and can carry a session id, which
+// is not for every role a command is open to.
+func clientText(err error) string {
+	uerr, ok := errors.AsType[*url.Error](err)
+	if !ok {
+		return err.Error()
+	}
+	return strings.ReplaceAll(err.Error(), uerr.Error(), httpx.WithoutURL(uerr).Error())
 }
 
 // Error implements error.
@@ -542,7 +558,7 @@ func (r *Router) Dispatch(ctx context.Context, command string, args json.RawMess
 		// the cdp.*/calc_dp.* lookups do — still deserves the not-found vs.
 		// internal-error distinction; classify it the same way
 		// wrapDomainError does for handlers that pre-wrap their own errors.
-		res := Result{Error: NewCommandError(classifyDomainErrorCode(err), err.Error())}
+		res := Result{Error: NewCommandError(classifyDomainErrorCode(err), clientText(err))}
 		r.logOutcome(ctx, command, res, time.Since(start))
 		return res
 	}

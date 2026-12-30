@@ -78,8 +78,12 @@ func writeServerError(w http.ResponseWriter, r *http.Request, status int, pType 
 	// the sentinel text alone, because the wrapped error names the backend
 	// host.
 	if errors.Is(err, hmerr.ErrUnencodableString) {
+		detail := hmerr.ErrUnencodableString
+		if errors.Is(err, hmerr.ErrScriptText) {
+			detail = hmerr.ErrScriptText
+		}
 		problem.Write(w, http.StatusBadRequest,
-			problem.New(problem.TypeValidation, r, "Unencodable string", hmerr.ErrUnencodableString.Error()))
+			problem.New(problem.TypeValidation, r, "Unencodable string", detail.Error()))
 		return
 	}
 	// The raw error stays out of the response body by design (see

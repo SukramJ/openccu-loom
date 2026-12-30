@@ -12,8 +12,10 @@ if {$downloadCmd} {
 } else {
   set infoUrl https://api.github.com/repos/SukramJ/openccu-loom/releases/latest
   set infoError [catch {
-    set info [exec wget -q -O- --no-check-certificate $infoUrl]
-    set found [regexp {\"tag_name\"\s*:\s*\"v?([^\"]*)\"} $info -> version]
+    set info [exec wget -q -O- $infoUrl]
+    # The add-on page inserts the answer into its markup, so only a version
+    # number is passed on.
+    set found [regexp {"tag_name"\s*:\s*"v?([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)"} $info -> version]
     if {!$found} error
   }]
   puts -nonewline "Content-Type: text/plain; charset=utf-8\r\n\r\n"

@@ -86,7 +86,7 @@ func gatedAuthMiddleware(cfg *config.Config, users auth.UserStore, tokens auth.T
 // save-through): it hydrates active sessions on boot and mirrors
 // Issue/Revoke. Without it, or when hydration fails, sessions live in memory
 // only.
-func buildAuthStores(cfg *config.Config, wsHub *ws.Hub, sessionPersist auth.SessionPersistence, logger *slog.Logger) authStores {
+func buildAuthStores(cfg *config.Config, wsHub *ws.Hub, sessionPersist auth.SessionPersistence, accounts *sqlitestore.UserStore, logger *slog.Logger) authStores {
 	users := auth.NewMemoryUserStore()
 	for name, pass := range cfg.North.REST.Auth.Users {
 		hashed, err := auth.HashPassword(pass)
@@ -100,6 +100,7 @@ func buildAuthStores(cfg *config.Config, wsHub *ws.Hub, sessionPersist auth.Sess
 	tokens := auth.NewMemoryTokenStore(buildTokenMap(cfg))
 	sessions := buildSessionStore(sessionPersist, logger, auth.SessionStoreOptions{
 		IdleTTL: cfg.North.REST.Auth.SessionIdleTimeout,
+		Keep:    sessionStillAllowed(cfg, accountLookup(accounts, users, logger)),
 	})
 
 	if cfg.North.REST.Auth.BearerAuthEnabled() {
@@ -120,6 +121,23 @@ func buildAuthStores(cfg *config.Config, wsHub *ws.Hub, sessionPersist auth.Sess
 		authMw:         authMw,
 		sessionResolve: sessionResolve,
 		restResolve:    restResolve,
+	}
+}
+
+// sessionStillAllowed tells which stored sessions go on after a start: those
+// whose principal could still sign in. A session of the identity provider
+// ends when that was switched off. One of a name without an account here can
+// only come from the CCU, and ends when the CCU's users no longer sign in.
+func sessionStillAllowed(cfg *config.Config, known func(ctx context.Context, name string) (string, bool)) func(auth.Identity) bool {
+	return func(id auth.Identity) bool {
+		if id.Scheme == auth.SchemeOIDC {
+			return cfg.North.REST.Auth.OIDC.Enabled
+		}
+		if ccuAuthEnabled(cfg.North.REST.Auth.CCU) {
+			return true
+		}
+		_, ok := known(context.Background(), id.Subject)
+		return ok
 	}
 }
 
@@ -181,14 +199,19 @@ func buildBootstrapRouter(cfg *config.Config, logger *slog.Logger, d uiMountDeps
 // is: both back an authentication source an operator can add after boot (an
 // API token minted through the SPA, a CCU adopted at runtime), and the probe
 // gates an endpoint that creates an admin account without any credential.
+//
+// overlayErr is why the database settings are not in effect, or nil. cfg then
+// lacks the logins configured there, OIDC above all, so "nobody can log in"
+// cannot be concluded from it and the probe reports false.
 func firstRunProbe(
 	cfg *config.Config,
 	sqUsers *sqlitestore.UserStore,
 	sqTokens *sqlitestore.TokenStore,
 	sqCentrals *sqlitestore.CentralsStore,
+	overlayErr error,
 ) func(context.Context) bool {
 	return func(ctx context.Context) bool {
-		if sqUsers == nil {
+		if sqUsers == nil || overlayErr != nil {
 			return false
 		}
 		n, err := sqUsers.Count(ctx)
@@ -258,6 +281,13 @@ func warnOnDormantOnboarding(ctx context.Context, cfg *config.Config, sqUsers *s
 			slog.String("remedy", "add a user under north.rest.auth.users in the config file and restart, or remove north.rest.auth.tokens to open onboarding"))
 		return
 	}
+	if len(sources) == 1 && sources[0] == authSourceIngress && ingressRole(cfg.North.REST.Auth.HAIngress.Role) != auth.RoleAdmin {
+		logger.Warn("auth.ingress.no_admin",
+			slog.String("reason", "the login through Home Assistant is the only one, and its role is not admin"),
+			slog.String("effect", "nobody can administer Loom, and onboarding stays closed because Home Assistant logs its users in"),
+			slog.String("remedy", "set north.rest.auth.ha_ingress.role: admin and restart"))
+		return
+	}
 	if cfg.Bootstrap.FirstRunSetupAllowed() || len(sources) > 0 {
 		return
 	}
@@ -271,7 +301,9 @@ func warnOnDormantOnboarding(ctx context.Context, cfg *config.Config, sqUsers *s
 // tier: the boot-time cfg.Centrals snapshot (the YAML tier, plus the DB rows
 // layered in at boot) or an enabled row added to the SQLite centrals table
 // since — the table is consulted live so a runtime adopt counts immediately.
-// A store error falls back to the snapshot alone.
+//
+// A store error reports true, as in [hasPersistedToken]: the answer opens
+// anonymous admin creation, and an unreadable table is not an empty one.
 func hasConfiguredCentral(ctx context.Context, cfg *config.Config, sqCentrals *sqlitestore.CentralsStore) bool {
 	if len(cfg.Centrals) > 0 {
 		return true
@@ -281,10 +313,16 @@ func hasConfiguredCentral(ctx context.Context, cfg *config.Config, sqCentrals *s
 	}
 	rows, err := sqCentrals.List(ctx)
 	if err != nil {
-		return false
+		return true
 	}
+	return anyEnabledCentral(rows, "")
+}
+
+// anyEnabledCentral reports whether rows hold an enabled central other than
+// the one named except.
+func anyEnabledCentral(rows []sqlitestore.CentralRow, except string) bool {
 	for i := range rows {
-		if rows[i].Enabled {
+		if rows[i].Enabled && rows[i].Name != except {
 			return true
 		}
 	}
@@ -363,6 +401,8 @@ const (
 	authSourceAPIToken  = "api-token"
 	authSourceCCU       = "ccu"
 	authSourceOIDC      = "oidc"
+	authSourceIngress   = "ha-ingress"
+	authSourceBoxSSO    = "occulite-sso"
 )
 
 // configuredAuthSources lists every credential source the operator has
@@ -372,7 +412,7 @@ const (
 // two questions across two lists is how one of them would start missing a
 // credential again.
 func configuredAuthSources(cfg *config.Config, src authSources) []string {
-	sources := make([]string, 0, 4)
+	sources := make([]string, 0, 6)
 	// A persisted local admin, or a YAML-pinned local user.
 	if src.localUsers > 0 || len(cfg.North.REST.Auth.Users) > 0 {
 		sources = append(sources, authSourceLocalUser)
@@ -389,6 +429,16 @@ func configuredAuthSources(cfg *config.Config, src authSources) []string {
 	}
 	if cfg.North.REST.Auth.OIDC.Enabled {
 		sources = append(sources, authSourceOIDC)
+	}
+	// Home Assistant and the openccu-lite box log their operator in through
+	// a proxy in front of the daemon. That operator never sees the wizard
+	// ([handlers.SetupStatus] reports it as not required), so no user would
+	// ever close the setup for the rest of the network.
+	if ingressLoginActive(cfg) {
+		sources = append(sources, authSourceIngress)
+	}
+	if enabled, onBox := occuliteSSOEnabled(cfg); enabled && onBox {
+		sources = append(sources, authSourceBoxSSO)
 	}
 	return sources
 }

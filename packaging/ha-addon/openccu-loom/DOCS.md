@@ -59,6 +59,12 @@ sure the callback ports are reachable from your CCU's network.
 > panel stops working — reach the UI directly at `http://<ha-host>:<rest_port>/app/`.
 > Keep `rest_port` at 8119 to use the panel.
 
+**A CCU that runs as an add-on itself:** Loom accepts callbacks only from the
+address you entered for the CCU. If the CCU runs on the same machine as an
+add-on, it calls from its container address. When no values arrive and the log
+shows `callback.peer.refused`, switch **Restrict callbacks to CCU IPs** off in
+the settings and restart the add-on.
+
 ## Configuration options
 
 | Option | Default | Values | Description |

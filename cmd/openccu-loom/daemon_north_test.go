@@ -195,7 +195,7 @@ func TestFirstRunProbeClosesSetupOnceATokenExists(t *testing.T) {
 	cfg := config.Default()
 	cfg.North.REST.Auth.CCU.Enabled = new(false)
 
-	probe := firstRunProbe(cfg, sqUsers, sqTokens, nil)
+	probe := firstRunProbe(cfg, sqUsers, sqTokens, nil, nil)
 	if !probe(ctx) {
 		t.Fatal("probe on an empty database = false, want true (genuine first run)")
 	}
@@ -295,7 +295,7 @@ func TestBuildAuthStores_SchemeGates(t *testing.T) {
 
 	t.Run("defaults resolve basic and bearer", func(t *testing.T) {
 		t.Parallel()
-		st := buildAuthStores(base(), ws.NewHub(), nil, logger)
+		st := buildAuthStores(base(), ws.NewHub(), nil, nil, logger)
 		if !resolveWithHeaders(t, st, func(r *http.Request) { r.SetBasicAuth("admin", "secret") }) {
 			t.Fatal("basic auth must resolve when the gate is default-on")
 		}
@@ -308,7 +308,7 @@ func TestBuildAuthStores_SchemeGates(t *testing.T) {
 		t.Parallel()
 		cfg := base()
 		cfg.North.REST.Auth.BasicEnabled = &off
-		st := buildAuthStores(cfg, ws.NewHub(), nil, logger)
+		st := buildAuthStores(cfg, ws.NewHub(), nil, nil, logger)
 		if resolveWithHeaders(t, st, func(r *http.Request) { r.SetBasicAuth("admin", "secret") }) {
 			t.Fatal("basic auth must NOT resolve when disabled")
 		}
@@ -330,7 +330,7 @@ func TestBuildAuthStores_SchemeGates(t *testing.T) {
 		t.Parallel()
 		cfg := base()
 		cfg.North.REST.Auth.BearerEnabled = &off
-		st := buildAuthStores(cfg, ws.NewHub(), nil, logger)
+		st := buildAuthStores(cfg, ws.NewHub(), nil, nil, logger)
 		if resolveWithHeaders(t, st, func(r *http.Request) { r.Header.Set("Authorization", "Bearer tok-1") }) {
 			t.Fatal("bearer must NOT resolve when disabled")
 		}

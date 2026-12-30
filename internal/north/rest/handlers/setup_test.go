@@ -505,6 +505,10 @@ func TestSetup_InvalidPayload_422(t *testing.T) {
 		body string
 	}{
 		{
+			name: "password_longer_than_bcrypt_takes",
+			body: `{"admin":{"username":"admin","password":"` + strings.Repeat("a", 73) + `"},"locale":{"locale":"de","theme":"light"},"mqtt":{"broker_url":"tcp://broker.local:1883"}}`,
+		},
+		{
 			name: "password_too_short",
 			body: `{"admin":{"username":"admin","password":"short"},"locale":{"locale":"de","theme":"light"}}`,
 		},

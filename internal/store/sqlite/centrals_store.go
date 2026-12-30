@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -132,6 +133,35 @@ type CentralRow struct {
 	Enabled               bool                    `json:"enabled"`
 	CreatedAt             time.Time               `json:"created_at,omitzero"`
 	UpdatedAt             time.Time               `json:"updated_at,omitzero"`
+}
+
+// SealedCentralColumns names the columns of the centrals table that hold a
+// value sealed under the master key. Whatever moves the table to another key
+// re-seals each of them: one left behind makes every read of the table fail.
+func SealedCentralColumns() []string { return []string{"password_plain", "api_token_plain"} }
+
+// Credentials returns the fields behind [SealedCentralColumns], in its order.
+func (r *CentralRow) Credentials() []*string {
+	return []*string{&r.PasswordPlain, &r.APITokenPlain}
+}
+
+// SameEndpoint reports whether r and o send their credentials to the same
+// place: same host and ports, same TLS settings.
+func (r *CentralRow) SameEndpoint(o *CentralRow) bool {
+	return r.Host == o.Host && r.Port == o.Port && r.JSONRPCPort == o.JSONRPCPort &&
+		maps.Equal(r.Ports, o.Ports) && maps.Equal(interfacePorts(r.Interfaces), interfacePorts(o.Interfaces)) &&
+		r.TLS == o.TLS && r.TLSInsecureSkipVerify == o.TLSInsecureSkipVerify && r.TLSFingerprint == o.TLSFingerprint
+}
+
+// interfacePorts maps each interface with a port of its own to that port.
+func interfacePorts(specs []config.InterfaceSpec) map[string]int {
+	out := map[string]int{}
+	for _, s := range specs {
+		if s.Port != 0 {
+			out[s.Name] = s.Port
+		}
+	}
+	return out
 }
 
 // ErrCentralNotFound is returned for missing rows.

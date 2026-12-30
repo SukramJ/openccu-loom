@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -156,7 +157,9 @@ func configExport(args []string, stdout, stderr io.Writer) error {
 	}
 	if !*includeSecrets {
 		for i := range centrals {
-			centrals[i].PasswordPlain = ""
+			for _, secret := range centrals[i].Credentials() {
+				*secret = ""
+			}
 		}
 	}
 
@@ -254,7 +257,8 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 	if doc.Redacted {
 		_, _ = fmt.Fprintln(stderr,
 			"config import: this file was exported without --include-secrets — every secret in it is "+
-				"withheld; the values already stored in the database are kept for those fields")
+				"withheld; the values already stored in the database are kept for those fields while the "+
+				"address they belong to stays the same")
 	}
 
 	// Warn that user/token entries are always skipped.
@@ -268,6 +272,7 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 	if *dryRun {
 		_, _ = fmt.Fprintf(stdout, "config import (dry-run): would import %d section(s) and %d central(s)\n",
 			len(doc.Sections), len(doc.Centrals))
+		printImportedAddresses(stdout, doc)
 		if *replaceMode {
 			_, _ = fmt.Fprintln(stdout, "config import (dry-run): existing sections and centrals would be deleted first")
 		}
@@ -292,21 +297,30 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 	wireConfigStoreCrypto(sectionStore, centralsStore, bc.DataDir)
 
 	// A redacted document carries JSON null for every secret leaf and an empty
-	// password_plain; the stored values are the only place those credentials
+	// credential per central; the stored values are the only place those credentials
 	// still exist. Read them before --replace deletes anything, so both modes
 	// fall back to them and an import that is refused changes nothing.
 	var (
 		storedSections map[string][]byte
 		storedCentrals map[string]sqlite.CentralRow
 	)
+	storedSections, storedCentrals, err = snapshotStoredSecrets(ctx, sectionStore, centralsStore)
+	// A full document needs nothing from the database, so it still imports
+	// into one whose key is lost; without the stored addresses every secret it
+	// leaves out counts as one for another address.
+	if err != nil && doc.Redacted {
+		return err
+	}
+	for _, section := range slices.Sorted(maps.Keys(doc.Sections)) {
+		value, cleared := configstore.ImportSection(
+			configstore.Section(section), doc.Sections[section], storedSections[section], doc.Redacted)
+		doc.Sections[section] = value
+		for _, path := range cleared {
+			_, _ = fmt.Fprintf(stderr, "config import: %s is left empty: %s differs from the stored one; enter it again if it is needed\n",
+				path, config.SecretAddressPaths()[path])
+		}
+	}
 	if doc.Redacted {
-		storedSections, storedCentrals, err = snapshotStoredSecrets(ctx, sectionStore, centralsStore)
-		if err != nil {
-			return err
-		}
-		for section, value := range doc.Sections {
-			doc.Sections[section] = configstore.RestoreRedactedSecrets(configstore.Section(section), value, storedSections[section])
-		}
 		if err := validateImportedURLs(doc); err != nil {
 			return err
 		}
@@ -321,7 +335,7 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 	if err := upsertImportedSections(ctx, sectionStore, doc); err != nil {
 		return err
 	}
-	if err := upsertImportedCentrals(ctx, centralsStore, doc, storedCentrals); err != nil {
+	if err := upsertImportedCentrals(ctx, centralsStore, doc, storedCentrals, stderr); err != nil {
 		return err
 	}
 
@@ -414,21 +428,55 @@ func upsertImportedSections(
 	return nil
 }
 
-// upsertImportedCentrals writes the document's centrals. An empty
-// password_plain in a redacted document is a withheld credential, not a
-// cleared one, so the stored CCU login survives the round-trip; an operator
-// who wants it gone clears it on the stored row.
+// printImportedAddresses lists the addresses a document sets, so an operator
+// sees where the daemon would log in before importing a file.
+func printImportedAddresses(w io.Writer, doc configExportDoc) {
+	for i := range doc.Centrals {
+		_, _ = fmt.Fprintf(w, "config import (dry-run): central %q at %q\n", doc.Centrals[i].Name, doc.Centrals[i].Host)
+	}
+	paths := append(config.LoginURLPaths(), slices.Collect(maps.Values(config.SecretAddressPaths()))...)
+	slices.Sort(paths)
+	for _, path := range slices.Compact(paths) {
+		for section, raw := range doc.Sections {
+			var cfg config.Config
+			if !strings.HasPrefix(path, section+".") || configstore.ApplySectionToConfig(configstore.Section(section), raw, &cfg) != nil {
+				continue
+			}
+			if v := cfg.StringAt(path); v != "" {
+				_, _ = fmt.Fprintf(w, "config import (dry-run): %s = %q\n", path, config.RedactURL(path, v))
+			}
+		}
+	}
+}
+
+// upsertImportedCentrals writes the document's centrals. An empty credential
+// in a redacted document is a withheld one, not a cleared one, so the stored
+// login survives the round-trip; an operator who wants it gone clears it on
+// the stored row. It stays with its endpoint: a central the document moves to
+// another host, port or TLS setting is stored without it.
 func upsertImportedCentrals(
 	ctx context.Context,
 	centralsStore *sqlite.CentralsStore,
 	doc configExportDoc,
 	stored map[string]sqlite.CentralRow,
+	stderr io.Writer,
 ) error {
 	for i := range doc.Centrals {
 		row := doc.Centrals[i]
-		if doc.Redacted && row.PasswordPlain == "" {
-			if prev, ok := stored[row.Name]; ok {
-				row.PasswordPlain = prev.PasswordPlain
+		if prev, ok := stored[row.Name]; ok && doc.Redacted {
+			keep, dropped := row.SameEndpoint(&prev), false
+			from := prev.Credentials()
+			for j, secret := range row.Credentials() {
+				switch {
+				case *secret != "" || *from[j] == "":
+				case keep:
+					*secret = *from[j]
+				default:
+					dropped = true
+				}
+			}
+			if dropped {
+				_, _ = fmt.Fprintf(stderr, "config import: central %q is stored without its login: host, port or TLS settings differ from the stored ones; enter it again\n", row.Name)
 			}
 		}
 		if err := centralsStore.Put(ctx, row); err != nil {

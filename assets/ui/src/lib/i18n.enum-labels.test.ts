@@ -225,6 +225,7 @@ const AUDIT_ACTIONS = [
   "parameter_determine",
   "program_active",
   "schedule_enabled",
+  "sessions_end",
   "setup_complete",
   "system_firmware_update",
   "sysvar_create",

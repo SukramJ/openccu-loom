@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/client/rega"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -539,6 +540,9 @@ func (b *CcuBackend) SetSystemVariable(ctx context.Context, name string, value a
 	if b.json == nil {
 		return ErrUnsupported
 	}
+	if err := rega.CheckMethodText(name); err != nil {
+		return err
+	}
 	switch v := value.(type) {
 	case bool:
 		iv := 0
@@ -587,6 +591,9 @@ func (b *CcuBackend) CreateSystemVariableBool(ctx context.Context, name string, 
 	if b.json == nil {
 		return nil, ErrUnsupported
 	}
+	if err := rega.CheckMethodText(name); err != nil {
+		return nil, err
+	}
 	iv := 0
 	if initVal {
 		iv = 1
@@ -618,6 +625,9 @@ func (b *CcuBackend) CreateSystemVariableEnum(ctx context.Context, name string, 
 	if b.json == nil {
 		return nil, ErrUnsupported
 	}
+	if err := rega.CheckMethodText(append([]string{name}, valueList...)...); err != nil {
+		return nil, err
+	}
 	var joined strings.Builder
 	for i, v := range valueList {
 		if i > 0 {
@@ -642,6 +652,9 @@ func (b *CcuBackend) CreateSystemVariableEnum(ctx context.Context, name string, 
 func (b *CcuBackend) CreateSystemVariableFloat(ctx context.Context, name string, minValue, maxValue float64) (map[string]any, error) {
 	if b.json == nil {
 		return nil, ErrUnsupported
+	}
+	if err := rega.CheckMethodText(name); err != nil {
+		return nil, err
 	}
 	raw, err := b.json.Call(ctx, "SysVar.createFloat", map[string]any{
 		"name":     name,

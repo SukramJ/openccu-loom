@@ -443,17 +443,6 @@ func TestHubBackupStatusRemote(t *testing.T) {
 	}
 }
 
-func TestHubTriggerFirmwareUpdateRemote(t *testing.T) {
-	h := NewHub("ccu")
-	if !errors.Is(h.TriggerFirmwareUpdateRemote(context.Background()), ErrNoFirmwareUpdater) {
-		t.Fatal("want ErrNoFirmwareUpdater")
-	}
-	h.FirmwareUpdater = &stubFirmwareUpdater{}
-	if err := h.TriggerFirmwareUpdateRemote(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestHubAcceptInboxDeviceRemote(t *testing.T) {
 	h := NewHub("ccu")
 	if !errors.Is(h.AcceptInboxDeviceRemote(context.Background(), "0001"), ErrNoInboxAccepter) {

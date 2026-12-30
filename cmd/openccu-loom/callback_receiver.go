@@ -93,10 +93,12 @@ func xmlrpcListen(cfg *config.Config) (*receiver.Listen, error) {
 func bindCallbackReceiver(cfg *config.Config, allowlist func() []netip.Prefix, logger *slog.Logger) *callbackReceiver {
 	health := &callbackHealthHandler{}
 	refusals := diagnosis.NewRefusalLog()
+	warn := newRefusalWarning(logger)
 	base := receiver.Config{
 		PeerAllowlist: allowlist,
 		OnPeerRefused: func(p receiver.RefusedPeer) {
 			refusals.Record(p.Listener.String(), p.Remote.Addr(), p.Time)
+			warn.refused(p.Listener.String(), p.Remote.Addr(), p.Time)
 		},
 		MaxConnections: cfg.Callback.MaxConnections,
 		Fallback:       health,

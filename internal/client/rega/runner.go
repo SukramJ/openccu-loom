@@ -679,6 +679,25 @@ func EscapeString(v string) string {
 	return v
 }
 
+// CheckMethodText refuses a text the CCU's own JSON-RPC methods cannot take
+// over unchanged. Those methods (Device.setName, SysVar.create*, …) put their
+// arguments into a ReGa script themselves, so [EscapeString] does not apply,
+// and the firmware before OpenCCU-Base 3.89.11 leaves a backslash in them as it
+// is: the name then ends elsewhere than the caller wrote. The firmware in use
+// is not known at the call, so a backslash is refused on every CCU, and a
+// control character as in a script of our own ([firstControlChar]).
+func CheckMethodText(values ...string) error {
+	for _, v := range values {
+		if strings.Contains(v, `\`) {
+			return fmt.Errorf("rega: text contains a backslash: %w", hmerr.ErrScriptText)
+		}
+		if c, found := firstControlChar(v); found {
+			return fmt.Errorf("rega: text contains the control character %U: %w", c, hmerr.ErrScriptText)
+		}
+	}
+	return nil
+}
+
 // firstControlChar reports the first C0 control character (rune < 0x20)
 // or DEL (0x7F) in v, and whether one was found.
 //
