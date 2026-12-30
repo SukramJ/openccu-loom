@@ -28,7 +28,9 @@
 //   - openccu-loom's source (this package) is Apache-2.0.
 //   - The extracted archives and the device images are derived from
 //     OpenCCU-Base and keep eQ-3's Homematic Software License 2.0
-//     (licenses/HMSL-2.0.txt).
+//     (licenses/HMSL-2.0.txt), except the images of homebrew devices:
+//     two are Apache-2.0, the others are the data module authors' own
+//     drawings, under MIT.
 //   - The curated `translation_custom/*.json` and the feature catalog
 //     are the data module authors' own work, under MIT.
 //

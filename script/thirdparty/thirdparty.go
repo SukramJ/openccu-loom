@@ -249,6 +249,7 @@ var partLicences = []struct{ component, id, file, quote string }{
 	{"modernc.org/sqlite", "LicenseRef-SQLite-Public-Domain", "LICENSE-SQLITE", "sqlite is public domain"},
 	{"sukramj.dev/go-ha-catalog", "Apache-2.0", "NOTICE.md", "extracted vocabulary (apache license 2.0)"},
 	{"sukramj.dev/go-openccu-data", "LicenseRef-HMSL-2.0", "NOTICE.md", "extracted data artifacts (eq-3 homematic software license)"},
+	{"sukramj.dev/go-openccu-data", "Apache-2.0", "NOTICE.md", "puts them under the apache license 2.0"},
 	{"thingfabric.dev/go-fabric", "BSD-3-Clause", "NOTICE", "licensed under the bsd-3-clause licence, reproduced in licenses/"},
 	{"thingfabric.dev/go-fabric", "MIT", "NOTICE", "licensed under the mit license, reproduced in licenses/"},
 	{"thingfabric.dev/go-fabric-ui", "ISC", "licenses/npm/lucide-svelte.txt", "isc license"},

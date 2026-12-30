@@ -474,7 +474,7 @@ func buildValueIndices(parameterValues map[string]map[string]string) map[string]
 // `<channel_type>|<parameter>=<value>` contributes its parameter.
 //
 // The set is the table telling us which parameters it considers
-// channel-type-dependent. In the embedded archive (data release 2026.12.7)
+// channel-type-dependent. In the embedded archive (data release 2026.12.12)
 // it holds 7 parameters that also carry unqualified index keys:
 // channel_operation_mode, data_transmission_condition, level_status,
 // msg_for_pos_a / _b / _c and voltage_status.

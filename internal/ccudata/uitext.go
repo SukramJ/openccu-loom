@@ -17,7 +17,7 @@ import (
 // The extracts come from the CCU WebUI, whose texts are HTML fragments: a
 // profile called "Bewässerungsaktor" can be spelled
 // "Bew&auml;sserungsaktor", and "on/off & louder" "on/off &amp; louder".
-// The archives of data release 2026.12.7 hold no such reference; another
+// The archives of data release 2026.12.12 hold no such reference; another
 // release's can. Rendering them verbatim shows the entity source to the
 // operator, because every north-bound surface (SPA, MQTT, REST) treats
 // these as plain text — correctly so, since escaping them again is what

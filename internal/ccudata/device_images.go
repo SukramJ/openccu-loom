@@ -11,8 +11,9 @@ import (
 )
 
 // deviceImageDir is the snapshot directory holding the 250px device
-// artwork, a byte-identical copy of the CCU WebUI's
-// config/img/devices/250/ tree.
+// artwork: byte-identical copies from the CCU WebUI's
+// config/img/devices/250/ tree, and the data module's own drawings for
+// homebrew devices (hb-*.png).
 const deviceImageDir = "device_images/250/"
 
 // safeDeviceImageName admits the filename shapes the device_icons table
