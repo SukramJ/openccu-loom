@@ -36,6 +36,7 @@ func TestSouthboundCallbackFeedsHealthActivity(t *testing.T) {
 
 	reg, dev := registryWithDevice(t)
 	c := reg.List()[0]
+	dev.InterfaceID = wireID
 	ch := dev.AddChannel("0001ABCD:1", 1, "TEST", hmenum.ParamsetKeyValues)
 	ch.Put(generic.NewDataPoint[bool](generic.Spec{
 		Key: hmtypes.DataPointKey{

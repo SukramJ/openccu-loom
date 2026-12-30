@@ -190,6 +190,8 @@ func TestCallbackHandlersDeleteDevicesRemovesFromRegistry(t *testing.T) {
 	reg, dev := registryWithDevice(t)
 	c := reg.List()[0]
 	h := NewCallbackHandlers(c, nil)
+	serveListing(t, h, "HmIP-RF")
+	dev.InterfaceID = h.canonicalInterfaceID("HmIP-RF")
 
 	// The device must exist before deletion.
 	if _, ok := c.ModelRegistry.Get(dev.Address); !ok {
@@ -198,6 +200,7 @@ func TestCallbackHandlersDeleteDevicesRemovesFromRegistry(t *testing.T) {
 	if err := h.DeleteDevices(context.Background(), "HmIP-RF", []string{dev.Address}); err != nil {
 		t.Fatalf("DeleteDevices: %v", err)
 	}
+	waitInventorySettled(t, h)
 	if _, ok := c.ModelRegistry.Get(dev.Address); ok {
 		t.Fatal("device must be removed after DeleteDevices")
 	}
@@ -243,11 +246,13 @@ func TestCallbackHandlersDeleteDevicesDropsDescriptionsAndParamsets(t *testing.T
 	}
 
 	h := NewCallbackHandlers(c, nil)
+	serveListing(t, h, wireID)
 	// The CCU echoes the init id it was announced with, not the canonical
 	// wire id the registries are keyed by.
 	if err := h.DeleteDevices(context.Background(), "loom-ccu-01-HmIP-RF", []string{devAddr}); err != nil {
 		t.Fatalf("DeleteDevices: %v", err)
 	}
+	waitInventorySettled(t, h)
 
 	if _, ok := c.ModelRegistry.Get(devAddr); ok {
 		t.Error("device still in ModelRegistry after deleteDevices")

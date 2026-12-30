@@ -41,9 +41,11 @@ func TestDeleteDevicesClearsTheDeferredCreationQueue(t *testing.T) {
 	}
 
 	h := NewCallbackHandlers(c, nil)
+	serveListing(t, h, iface)
 	if err := h.DeleteDevices(t.Context(), iface, []string{addr}); err != nil {
 		t.Fatalf("DeleteDevices: %v", err)
 	}
+	waitInventorySettled(t, h)
 
 	if c.Devices.IsParked(wire, addr) {
 		t.Errorf("%s is still parked after the CCU deleted it", addr)

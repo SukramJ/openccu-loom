@@ -48,7 +48,7 @@ in [`docs/SECURITY.md`](../../docs/SECURITY.md) and is not repeated here.
 | Matter pages `/api/v1/node` | on, answers "disabled" while the bridge is off | login, admin check, allowed hosts | `nodeUIHandler` in `internal/north/rest/router.go`, go-fabric-ui |
 | Home Assistant ingress | on in the add-on | peer address in the Supervisor's network and an ingress header | `internal/auth/ingress.go` |
 | openccu-lite shell session and box token | off in the daemon, on in the openccu-lite add-on (ADR 0079, 0080) | checked against the box | `internal/auth/occulite.go`, `internal/auth/occulitebox/` |
-| XML-RPC callback `:8120` | on, all interfaces | none in the protocol; optional `restrict_source_ips`, connection limit | `cmd/openccu-loom/callback_receiver.go`, go-hmrpc |
+| XML-RPC callback `:8120` | on, all interfaces | none in the protocol; `restrict_source_ips` (on by default), connection limit; device reports are checked against listDevices (`callback_inventory.go`) | `cmd/openccu-loom/callback_receiver.go`, go-hmrpc |
 | BIN-RPC callback `:8129` | on, all interfaces | the same | the same |
 | MQTT commands | with MQTT | the broker's authentication and ACLs only | `internal/north/mqtt/command_subscriber.go` |
 | Matter | off | the Matter protocol | go-fabric; `cmd/openccu-loom/daemon_matter.go` |
@@ -106,7 +106,7 @@ Not findings. An audit may question a decision, and then says so.
 |---|---|
 | Who may publish on the broker may control devices, arm the alarm and restart the daemon | [`mqtt-topic-schema.md`](../../docs/mqtt-topic-schema.md), ADR 0052 |
 | Plain HTTP by default; REST rate limit off by default | `docs/SECURITY.md` |
-| Callback listeners accept every source unless `restrict_source_ips` is set, because the CCU protocol has no authentication | `newCallbackAllowlist` in `cmd/openccu-loom/daemon_helpers.go` |
+| With `restrict_source_ips` off (NAT, container network) the callback listeners accept every source, because the CCU protocol has no authentication; a peer can then forge values | `newCallbackAllowlist` in `cmd/openccu-loom/daemon_helpers.go` |
 | Without a master key, configuration secrets other than CCU passwords are stored in the clear | `docs/SECURITY.md`, ADR 0027 |
 | Three roles, no rights per device; every viewer reads everything the read routes serve | ADR 0051 |
 | The add-on update trusts the project's GitHub releases; checksum, no signature | ADR 0057 |

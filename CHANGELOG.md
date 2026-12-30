@@ -55,6 +55,11 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   broker, webhook address or OIDC issuer, the password is left empty and the
   command says which one to enter again. `--dry-run` lists the addresses in the
   file.
+- **A device is removed only when the CCU no longer lists it.** Loom compares
+  every report about a deleted, replaced or new device with the CCU's own device
+  list. A deleted device disappears one to two seconds later than before. If the
+  CCU still lists it after a minute, it stays, and the log shows
+  `callback.inventory.unconfirmed`.
 
 ### Added
 
@@ -80,6 +85,14 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - OpenCCU-Loom Remote no longer passes Home Assistant's cookies, user name and
   user id on to the remote instances. Cookies of a login server in front of a
   remote instance are not passed on either; use an API token there.
+- **Webhook: many value changes no longer push out an alarm report.** Reports of
+  the alarm system and of Security & Safety have a queue of their own and are
+  sent first when the receiver was slow or down.
+- Values and device reports that name an interface the CCU does not have are
+  ignored.
+- Many device reports at once, as after a firmware update of several devices,
+  cause one read of the CCU's device list per interface instead of one each. If
+  that read fails, the device's descriptions are kept.
 - CCU add-on: the check for a new version verifies GitHub's certificate and
   shows only a version number.
 - **Roller shutters on a HmIP blind actuator are no longer shown with slats in

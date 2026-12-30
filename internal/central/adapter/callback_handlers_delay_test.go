@@ -63,6 +63,9 @@ func TestNewDevicesBuildsTheFleetBeforeTheInventoryIsBaselined(t *testing.T) {
 			{Name: "TYPE", Value: value.String("HmIP-PS")},
 		}},
 	}
+	serveListing(t, h, "HmIP-RF",
+		hmproto.DeviceDescription{Address: "FLEET001", Type: "HmIP-STH"},
+		hmproto.DeviceDescription{Address: "HELD0001", Type: "HmIP-PS"})
 	if err := h.NewDevices(context.Background(), "HmIP-RF", fleet); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}
@@ -84,6 +87,7 @@ func TestNewDevicesBuildsTheFleetBeforeTheInventoryIsBaselined(t *testing.T) {
 	h2 := NewCallbackHandlers(c, nil)
 	defer h2.Stop()
 	h2.SetDelayNewDeviceCreation(true)
+	serveListing(t, h2, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h2.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}
@@ -141,6 +145,7 @@ func TestCallbackHandlersDelayNewDeviceCreation(t *testing.T) {
 			h := NewCallbackHandlers(c, nil)
 			h.SetDelayNewDeviceCreation(tc.delay)
 			takeStock(h, "HmIP-RF")
+			serveListing(t, h, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 			if err := h.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 				t.Fatalf("NewDevices: %v", err)
 			}
@@ -172,6 +177,7 @@ func TestNewDevicesLeavesTheInboxEmptyWithoutDeferredCreation(t *testing.T) {
 
 	h := NewCallbackHandlers(c, nil)
 	h.SetDelayNewDeviceCreation(false)
+	serveListing(t, h, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}
@@ -211,6 +217,7 @@ func TestDeferredDeviceIsAnnouncedOnTheInboxAndMaterialisedOnAccept(t *testing.T
 	defer h.Stop()
 	h.SetDelayNewDeviceCreation(true)
 	takeStock(h, "HmIP-RF")
+	serveListing(t, h, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}
@@ -269,6 +276,7 @@ func TestAcceptPendingDeviceKeepsTheEntryWhenMaterialisationFails(t *testing.T) 
 	defer h.Stop()
 	h.SetDelayNewDeviceCreation(true)
 	takeStock(h, "HmIP-RF")
+	serveListing(t, h, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}

@@ -37,8 +37,8 @@ import (
 // schemaVersion tags every payload so receivers can branch on shape.
 const schemaVersion = "openccu-loom.webhook/v1"
 
-// queueCapacity bounds the in-flight delivery queue. A full queue drops the
-// oldest pending delivery so a slow/unreachable endpoint never blocks the
+// queueCapacity bounds each of the two delivery queues. A full queue drops
+// its oldest pending delivery so a slow/unreachable endpoint never blocks the
 // event bus (handlers must return fast — see internal/central/events).
 const queueCapacity = 256
 
@@ -82,10 +82,15 @@ type Outbound struct {
 	// it every per-central subscription — including the centrals adopted
 	// while the bridge was running.
 	removeObserver func()
-	queue          chan delivery
-	baseCtx        context.Context
-	cancel         context.CancelFunc
-	wg             sync.WaitGroup
+	// queue holds the ordinary deliveries, urgent the reports of the alarm
+	// and security planes. The worker empties urgent first, and neither can
+	// push the other's deliveries out: values arrive in any number, and an
+	// alarm must not be the oldest entry they displace.
+	queue   chan delivery
+	urgent  chan delivery
+	baseCtx context.Context
+	cancel  context.CancelFunc
+	wg      sync.WaitGroup
 
 	dropped atomic.Int64 // deliveries discarded because the queue was full
 	failed  atomic.Int64 // deliveries the endpoint refused or that exhausted all retries
@@ -173,11 +178,11 @@ func (o *Outbound) Start(_ context.Context) error {
 	}
 	o.baseCtx, o.cancel = context.WithCancel(context.Background())
 	o.queue = make(chan delivery, queueCapacity)
+	o.urgent = make(chan delivery, queueCapacity)
 	o.wg.Add(1)
-	// Pass the channel explicitly so the worker never reads the o.queue
-	// field — Stop nils that field under the mutex, which would otherwise
-	// race the worker's range.
-	go o.worker(o.queue)
+	// Pass the channels explicitly so the worker never reads the fields —
+	// Stop nils them under the mutex, which would otherwise race it.
+	go o.worker(o.queue, o.urgent)
 
 	if o.securityBus != nil {
 		o.subscribeSecurity(o.securityBus)
@@ -371,8 +376,8 @@ func (o *Outbound) Stop(_ context.Context) error {
 	o.removeObserver = nil
 	o.started = false
 	cancel := o.cancel
-	queue := o.queue
-	o.queue = nil
+	queue, urgent := o.queue, o.urgent
+	o.queue, o.urgent = nil, nil
 	o.mu.Unlock()
 
 	// Outside the mutex: the observer's unwires are plain unsubscribes, but
@@ -384,13 +389,14 @@ func (o *Outbound) Stop(_ context.Context) error {
 	for _, u := range unsubs {
 		u()
 	}
-	// Cancel in-flight HTTP, then close the queue so the worker drains and
+	// Cancel in-flight HTTP, then close the queues so the worker drains and
 	// exits. Order matters: cancel unblocks a slow POST; close ends the loop.
 	if cancel != nil {
 		cancel()
 	}
 	if queue != nil {
 		close(queue)
+		close(urgent)
 	}
 	o.wg.Wait()
 	return nil
@@ -576,25 +582,29 @@ func (o *Outbound) enqueueAlarm(eventType string, pay alarmPayload) {
 		o.logger.Warn("webhook.outbound.alarm_marshal", slog.String("err", err.Error()))
 		return
 	}
-	o.enqueue(envelope{
+	o.enqueueOn(envelope{
 		Schema: schemaVersion,
 		Event:  eventType,
 		Alarm:  detail,
 		TS:     time.Now().UTC().Format(time.RFC3339),
-	})
+	}, true)
 }
 
-// enqueue marshals env and pushes it onto the queue without blocking. On a
-// full queue it drops the oldest pending delivery (best-effort) and counts
-// the drop, so the event bus is never stalled by a slow endpoint.
-func (o *Outbound) enqueue(env envelope) {
+// enqueue puts an ordinary delivery on its queue.
+func (o *Outbound) enqueue(env envelope) { o.enqueueOn(env, false) }
+
+// enqueueOn marshals env and pushes it onto the ordinary or the urgent queue
+// without blocking. On a full queue it drops that queue's oldest pending
+// delivery (best-effort) and counts the drop, so the event bus is never
+// stalled by a slow endpoint.
+func (o *Outbound) enqueueOn(env envelope, urgent bool) {
 	body, err := json.Marshal(env)
 	if err != nil {
 		o.logger.Warn("webhook.outbound.marshal", slog.String("err", err.Error()))
 		return
 	}
-	// Every channel operation happens under o.mu, and Stop clears o.queue
-	// under the same mutex before it closes the channel. Reading the field
+	// Every channel operation happens under o.mu, and Stop clears the fields
+	// under the same mutex before it closes the channels. Reading the field
 	// under the lock and sending after releasing it would leave exactly the
 	// window Stop needs to close the channel underneath the send, which panics
 	// the publishing goroutine. All operations here are non-blocking, so
@@ -602,6 +612,9 @@ func (o *Outbound) enqueue(env envelope) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	q := o.queue
+	if urgent {
+		q = o.urgent
+	}
 	if q == nil {
 		return
 	}
@@ -613,8 +626,8 @@ func (o *Outbound) enqueue(env envelope) {
 	}
 	// Queue full: drop the oldest, then enqueue the newest.
 	select {
-	case <-q:
-		o.countDrop(env.Event)
+	case oldest := <-q:
+		o.countDrop(oldest.event)
 	default:
 	}
 	select {
@@ -632,18 +645,42 @@ func (o *Outbound) enqueue(env envelope) {
 func (o *Outbound) countDrop(event string) {
 	if o.dropped.Add(1) == 1 {
 		o.logger.Warn("webhook.outbound.queue_overflow",
-			slog.Int("capacity", cap(o.queue)))
+			slog.Int("capacity", queueCapacity))
 	}
 	o.logger.Debug("webhook.outbound.dropped", slog.String("event", event))
 }
 
-// worker drains queue and delivers each payload with retry. It exits when
-// the channel is closed (Stop). The channel is passed in rather than read
-// from the o.queue field so it never races Stop's o.queue = nil.
-func (o *Outbound) worker(queue chan delivery) {
+// worker delivers what both queues hold, an urgent delivery before any
+// ordinary one. It exits when both channels are closed (Stop) and empty. The
+// channels are passed in rather than read from the fields so it never races
+// Stop clearing them.
+func (o *Outbound) worker(queue, urgent <-chan delivery) {
 	defer o.wg.Done()
-	for d := range queue {
-		o.deliver(d)
+	for queue != nil || urgent != nil {
+		select {
+		case d, ok := <-urgent:
+			if !ok {
+				urgent = nil
+				continue
+			}
+			o.deliver(d)
+			continue
+		default:
+		}
+		select {
+		case d, ok := <-urgent:
+			if !ok {
+				urgent = nil
+				continue
+			}
+			o.deliver(d)
+		case d, ok := <-queue:
+			if !ok {
+				queue = nil
+				continue
+			}
+			o.deliver(d)
+		}
 	}
 }
 
