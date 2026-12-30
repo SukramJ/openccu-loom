@@ -37,9 +37,22 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **Alarm:** arming a zone again in the mode it is already in, from a source that
   needs a code to disarm (MQTT for example), leaves it armed instead of starting
   the exit delay over.
+- **`config import` keeps a stored password only for the address it belongs to.**
+  If the file names another host, port or TLS setting for a CCU, or another MQTT
+  broker, webhook address or OIDC issuer, the password is left empty and the
+  command says which one to enter again. `--dry-run` lists the addresses in the
+  file.
 
 ### Fixed
 
+- `config export` without `--include-secrets` leaves out the API token of an
+  openccu-lite box as well. If you have passed such a file on, create a new token
+  on the box.
+- `secret rotate` moves the API token of an openccu-lite box to the new key; the
+  stored settings could not be read after a rotation before.
+- The public variant of a diagnostic report replaces the serial numbers of
+  BidCos devices in error texts too.
+- The backup of an openccu-lite box is limited to 512 MiB, like that of a CCU.
 - The first setup refuses an administrator password longer than 72 bytes before
   it stores anything; it failed at the last step before.
 - Error messages about failed requests to the CCU no longer contain the address

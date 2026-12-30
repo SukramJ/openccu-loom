@@ -125,7 +125,7 @@ func resetMatterStore(ctx context.Context, db *gosql.DB) error {
 
 // rotateMasterKey moves every value sealed under the master key to a new
 // one (ADR 0092): the configuration secrets (config_sections leaves,
-// centrals.password_plain) re-sealed in one transaction, then the Matter
+// the sealed columns of centrals) re-sealed in one transaction, then the Matter
 // credential store with go-fabric's Reseal, then the key installed.
 //
 // It is re-runnable. With a key file the next key is written to
@@ -166,7 +166,7 @@ func rotateMasterKey(ctx context.Context, db *gosql.DB, dataDir string, getenv f
 		return fmt.Errorf("secret rotate: Matter store: %w", err)
 	}
 
-	_, _ = fmt.Fprintf(out, "secret rotate: %d config section(s), %d central password(s) re-sealed; Matter store: %s\n", sections, centrals, matter)
+	_, _ = fmt.Fprintf(out, "secret rotate: %d config section(s), %d central credential(s) re-sealed; Matter store: %s\n", sections, centrals, matter)
 	if envMode {
 		_, _ = fmt.Fprintf(out, "secret rotate: set %s to the new key before the next start\n", secret.EnvKeyVar)
 	} else if err := os.Rename(pending, filepath.Join(dataDir, secret.KeyFileName)); err != nil {
@@ -260,25 +260,27 @@ func resealConfigSecrets(ctx context.Context, db *gosql.DB, old, next *secret.Ci
 		sections++
 	}
 
-	cents, err := read(`SELECT name, password_plain FROM centrals WHERE password_plain <> ''`)
-	if err != nil {
-		return 0, 0, err
-	}
-	for _, r := range cents {
-		plain, err := old.Open(r.value)
+	for _, col := range sqlite.SealedCentralColumns() {
+		cents, err := read(`SELECT name, ` + col + ` FROM centrals WHERE ` + col + ` <> ''`)
 		if err != nil {
-			if plain, err = next.Open(r.value); err != nil {
-				return 0, 0, fmt.Errorf("central %s password opens under neither key: %w", r.key, err)
+			return 0, 0, err
+		}
+		for _, r := range cents {
+			plain, err := old.Open(r.value)
+			if err != nil {
+				if plain, err = next.Open(r.value); err != nil {
+					return 0, 0, fmt.Errorf("central %s: %s opens under neither key: %w", r.key, col, err)
+				}
 			}
+			sealed, err := next.Seal(plain)
+			if err != nil {
+				return 0, 0, err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE centrals SET `+col+` = ? WHERE name = ?`, sealed, r.key); err != nil { //nolint:gosec // col is one of the store's own column names
+				return 0, 0, err
+			}
+			centrals++
 		}
-		sealed, err := next.Seal(plain)
-		if err != nil {
-			return 0, 0, err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE centrals SET password_plain = ? WHERE name = ?`, sealed, r.key); err != nil {
-			return 0, 0, err
-		}
-		centrals++
 	}
 	return sections, centrals, tx.Commit()
 }

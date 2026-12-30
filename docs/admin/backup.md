@@ -239,8 +239,8 @@ openccu-loom config import --config /etc/openccu-loom/config.yaml config-dump.js
 
 By default the export is **redacted**: every secret-classed leaf (CCU
 password, MQTT password, OIDC client secret, Matter passcode, …) is
-withheld — written as JSON `null`, with an empty `password_plain` on
-each central — and the document is stamped `"redacted": true`. Pass
+withheld — written as JSON `null`, and a central's password and API token
+are left out — and the document is stamped `"redacted": true`. Pass
 `--include-secrets` to export the cleartext instead; that file then
 carries live credentials and belongs in a secrets store, not in a chat
 window.
@@ -254,9 +254,14 @@ enter the login again, or remove `***@` from the URL.
 Importing a redacted document **keeps the credentials already stored in
 the target database**. The import reads the stored values first and
 merges them into every withheld leaf, so re-importing your own export
-cannot silently null out the daemon's own credentials. Two consequences
+cannot silently null out the daemon's own credentials. Three consequences
 worth knowing:
 
+- A stored credential stays with the address it was entered for. When the
+  document changes a central's host, ports or TLS settings, or
+  `north.mqtt.broker_url`, `north.webhook.url` or
+  `north.rest.auth.oidc.issuer`, the credential that belongs to it is left
+  empty and the import names it. Enter it again afterwards.
 - A redacted export cannot *transfer* secrets to a fresh instance.
   Importing one into an empty database leaves those fields empty — set
   them in the SPA afterwards, or export with `--include-secrets`.
@@ -268,7 +273,7 @@ worth knowing:
 the merge still applies: the stored secrets are snapshotted before the
 delete, so a redacted `--replace` import does not lose them either. Use
 `--dry-run` to see how many sections and centrals a document would
-touch before it writes anything. `import` prints a reminder to stderr
+touch, and the addresses it sets, before it writes anything. `import` prints a reminder to stderr
 whenever it is fed a redacted document.
 
 ## CCU-side backups (REST)

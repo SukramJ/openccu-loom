@@ -6,6 +6,9 @@ package sqlite_test
 import (
 	"context"
 	"errors"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -217,5 +220,71 @@ func TestCentralRowSystemTypeDefaultsToCCU(t *testing.T) {
 	}
 	if hmenum.SystemType(got.SystemType).Normalize() != hmenum.SystemTypeCCU {
 		t.Error("a legacy row's system type does not normalise to ccu")
+	}
+}
+
+// TestSealedCentralColumnsNamesEveryOne: with every text field of a row set,
+// the columns the store seals are exactly the ones [sqlite.SealedCentralColumns]
+// names, and Credentials points at their fields in the same order. A key
+// rotation and a redacted export both go by that list.
+func TestSealedCentralColumnsNamesEveryOne(t *testing.T) {
+	db := openTestDBExternal(t, "centrals_sealed_columns.db")
+	store := sqlite.NewCentralsStore(db)
+	store.SetCipher(loadCipher(t))
+	ctx := context.Background()
+
+	row := sqlite.CentralRow{}
+	v := reflect.ValueOf(&row).Elem()
+	for i := range v.NumField() {
+		if v.Field(i).Kind() == reflect.String {
+			v.Field(i).SetString("field-" + strconv.Itoa(i))
+		}
+	}
+	row.Name = "ccu"
+	if err := store.Put(ctx, row); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+
+	rows, err := db.QueryContext(ctx, `SELECT * FROM centrals`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	cols, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := make([]any, len(cols))
+	for i := range raw {
+		raw[i] = new(any)
+	}
+	if !rows.Next() {
+		t.Fatal("no row")
+	}
+	if err := rows.Scan(raw...); err != nil {
+		t.Fatal(err)
+	}
+	var sealed []string
+	for i, c := range cols {
+		if s, ok := (*raw[i].(*any)).(string); ok && strings.HasPrefix(s, "enc:v1:") {
+			sealed = append(sealed, c)
+		}
+	}
+	want := slices.Sorted(slices.Values(sqlite.SealedCentralColumns()))
+	if got := slices.Sorted(slices.Values(sealed)); !slices.Equal(got, want) {
+		t.Errorf("sealed columns = %v, SealedCentralColumns = %v", got, want)
+	}
+
+	var tags []string
+	for _, p := range row.Credentials() {
+		for i := range v.NumField() {
+			if v.Field(i).Kind() == reflect.String && v.Field(i).Addr().Interface() == any(p) {
+				tag, _, _ := strings.Cut(v.Type().Field(i).Tag.Get("json"), ",")
+				tags = append(tags, tag)
+			}
+		}
+	}
+	if !slices.Equal(tags, sqlite.SealedCentralColumns()) {
+		t.Errorf("Credentials point at %v, SealedCentralColumns = %v", tags, sqlite.SealedCentralColumns())
 	}
 }

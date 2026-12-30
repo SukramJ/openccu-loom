@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -1009,7 +1011,85 @@ func setPath(tree map[string]any, parts []string, value any) {
 	tree[parts[len(parts)-1]] = value
 }
 
-// RestoreRedactedSecrets returns incoming with every cfg:"secret" leaf of
+// ImportSection returns the payload an import stores for section sec: incoming,
+// with what a redacted export withheld taken from the stored row (see
+// [restoreRedactedSecrets]) when redacted is set.
+//
+// A secret of [config.SecretAddressPaths] stays with the address it was
+// entered for. When the import names another address and no secret of its own,
+// the secret is stored as "" and its path is returned in cleared. It is not
+// left out: a key a row does not carry takes its value from the config file,
+// which can hold the same secret.
+func ImportSection(sec Section, incoming, stored []byte, redacted bool) (out []byte, cleared []string) {
+	out = incoming
+	if redacted {
+		out = restoreRedactedSecrets(sec, incoming, stored)
+	}
+	var given, tree map[string]any
+	if json.Unmarshal(incoming, &given) != nil || json.Unmarshal(out, &tree) != nil || tree == nil {
+		return out, nil
+	}
+	bound := config.SecretAddressPaths()
+	for _, path := range slices.Sorted(maps.Keys(bound)) {
+		rel, ok := strings.CutPrefix(path, string(sec)+".")
+		if !ok {
+			continue
+		}
+		parts := strings.Split(rel, ".")
+		if v, _ := lookupPath(given, parts); v != nil {
+			continue // the import brings its own
+		}
+		address := sectionString(sec, out, bound[path])
+		if address == "" || address == sectionString(sec, stored, bound[path]) {
+			continue
+		}
+		if setLeaf(tree, parts, "") {
+			cleared = append(cleared, path)
+		}
+	}
+	if len(cleared) == 0 {
+		return out, nil
+	}
+	b, err := json.Marshal(tree)
+	if err != nil {
+		return out, nil
+	}
+	return b, cleared
+}
+
+// sectionString returns the string field at path as the daemon reads it from
+// raw stored as sec: the decoder matches a key in any case, so a look at the
+// JSON tree alone can miss it.
+func sectionString(sec Section, raw []byte, path string) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var cfg config.Config
+	if err := applySection(sec, raw, &cfg); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(cfg.StringAt(path))
+}
+
+// setLeaf sets the leaf at parts inside tree, creating the objects on the
+// way; false when something else is in the way.
+func setLeaf(tree map[string]any, parts []string, value any) bool {
+	for _, part := range parts[:len(parts)-1] {
+		next, ok := tree[part].(map[string]any)
+		if !ok {
+			if tree[part] != nil {
+				return false
+			}
+			next = map[string]any{}
+			tree[part] = next
+		}
+		tree = next
+	}
+	tree[parts[len(parts)-1]] = value
+	return true
+}
+
+// restoreRedactedSecrets returns incoming with every cfg:"secret" leaf of
 // section sec that arrives as JSON null replaced by the value the same leaf
 // carries in stored — or dropped entirely when stored has none.
 //
@@ -1024,7 +1104,7 @@ func setPath(tree map[string]any, parts []string, value any) {
 //
 // A payload that is not a JSON object is returned unchanged; there is nothing
 // to walk.
-func RestoreRedactedSecrets(sec Section, incoming, stored []byte) []byte {
+func restoreRedactedSecrets(sec Section, incoming, stored []byte) []byte {
 	var tree map[string]any
 	if err := json.Unmarshal(incoming, &tree); err != nil || tree == nil {
 		return incoming

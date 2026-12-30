@@ -944,17 +944,17 @@ func TestWebhookURLLoginExportRoundTrip(t *testing.T) {
 	if want := `{"url":"https://***@hook.example/in?to=me@home"}`; string(exported) != want {
 		t.Errorf("exported section = %s, want %s", exported, want)
 	}
-	if got := RestoreRedactedSecrets(SectionWebhook, exported, stored); !bytes.Equal(got, stored) {
+	if got := restoreRedactedSecrets(SectionWebhook, exported, stored); !bytes.Equal(got, stored) {
 		t.Errorf("imported section = %s, want the stored login", got)
 	}
 	other := []byte(`{"url":"https://***@other.example/in"}`)
-	if got := RestoreRedactedSecrets(SectionWebhook, other, stored); !bytes.Equal(got, other) {
+	if got := restoreRedactedSecrets(SectionWebhook, other, stored); !bytes.Equal(got, other) {
 		t.Errorf("another URL took the stored login over: %s", got)
 	}
 }
 
 // TestRestoreRedactedSecretsRoundTrip pins the export → import round-trip:
-// [RedactSectionSecrets] nulls the secret leaf, and RestoreRedactedSecrets puts
+// [RedactSectionSecrets] nulls the secret leaf, and restoreRedactedSecrets puts
 // the stored value back so importing a redacted document cannot destroy the
 // operator's credentials, while every non-secret edit in the document wins.
 func TestRestoreRedactedSecretsRoundTrip(t *testing.T) {
@@ -969,7 +969,7 @@ func TestRestoreRedactedSecretsRoundTrip(t *testing.T) {
 	// The operator edits the broker URL in the exported file.
 	edited := bytes.ReplaceAll(redacted, []byte(`mqtt://old`), []byte(`mqtt://new`))
 
-	merged := RestoreRedactedSecrets(SectionMQTT, edited, stored)
+	merged := restoreRedactedSecrets(SectionMQTT, edited, stored)
 	var tree map[string]any
 	if err := json.Unmarshal(merged, &tree); err != nil {
 		t.Fatalf("unmarshal merged: %v", err)
@@ -996,7 +996,7 @@ func TestRestoreRedactedSecretsKeepsExplicitValues(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			merged := RestoreRedactedSecrets(SectionMQTT, []byte(incoming), stored)
+			merged := restoreRedactedSecrets(SectionMQTT, []byte(incoming), stored)
 			if string(merged) != incoming {
 				t.Errorf("merged = %s, want the document unchanged (%s)", merged, incoming)
 			}
@@ -1009,7 +1009,7 @@ func TestRestoreRedactedSecretsKeepsExplicitValues(t *testing.T) {
 // a typed string field is not a value the config layer can carry.
 func TestRestoreRedactedSecretsDropsUnbackedNull(t *testing.T) {
 	t.Parallel()
-	merged := RestoreRedactedSecrets(SectionMQTT,
+	merged := restoreRedactedSecrets(SectionMQTT,
 		[]byte(`{"broker_url":"mqtt://new","password":null}`), nil)
 	var tree map[string]any
 	if err := json.Unmarshal(merged, &tree); err != nil {

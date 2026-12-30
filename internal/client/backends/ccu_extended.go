@@ -27,28 +27,15 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// maxDownloadResponseSize bounds how much of a backup archive response body
-// downloadBackup will buffer. Without a limit, a misbehaving proxy or
-// compromised CCU could stream an unbounded response and exhaust process
-// memory. 512 MiB is generous for a full CCU backup while still bounding
-// worst-case memory use. Declared
-// as a var rather than a const so tests can lower it to exercise the
-// overflow path without generating a multi-hundred-MB fixture.
-var maxDownloadResponseSize int64 = 512 * 1024 * 1024
+// MaxBackupArchiveSize bounds how much of a backup archive a download holds in
+// memory, from a CCU or from an openccu-lite box: a misbehaving proxy or a
+// compromised system could stream without end. 512 MiB is generous for a full
+// system backup.
+const MaxBackupArchiveSize = 512 << 20
 
-// readLimitedResponse reads r up to limit+1 bytes and returns an error if
-// the body exceeds limit, instead of buffering an unbounded amount of
-// memory for a response of unknown size.
-func readLimitedResponse(r io.Reader, limit int64) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(r, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("response exceeds %d byte limit", limit)
-	}
-	return data, nil
-}
+// maxDownloadResponseSize is [MaxBackupArchiveSize] as downloadBackup applies
+// it; a var so a test can lower it.
+var maxDownloadResponseSize int64 = MaxBackupArchiveSize
 
 // --- install mode -------------------------------------------------------
 
@@ -721,7 +708,7 @@ func (b *CcuBackend) downloadBackup(ctx context.Context) ([]byte, error) {
 		return nil, fmt.Errorf("ccu.CreateBackupAndDownload: CCU returned HTTP %d", resp.StatusCode)
 	}
 
-	content, err := readLimitedResponse(resp.Body, maxDownloadResponseSize)
+	content, err := httpx.ReadLimited(resp.Body, maxDownloadResponseSize)
 	if err != nil {
 		return nil, fmt.Errorf("ccu.CreateBackupAndDownload: read archive: %w", err)
 	}

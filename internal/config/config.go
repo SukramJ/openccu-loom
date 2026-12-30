@@ -3177,6 +3177,30 @@ func LoginURLPaths() []string {
 	return []string{brokerURLPath, webhookURLPath, measurementsURLPath, tracingURLPath}
 }
 
+// SecretAddressPaths maps each secret that belongs to a configured address to
+// the field that holds the address. Such a secret is only good for that
+// address: whoever changes the address without knowing the secret must not get
+// it sent there. The other secrets of a section are checked by the daemon
+// itself and go nowhere.
+func SecretAddressPaths() map[string]string {
+	return map[string]string{ //nolint:gosec // field paths, no credentials
+		"north.mqtt.password":                brokerURLPath,
+		"north.webhook.secret":               webhookURLPath,
+		"north.rest.auth.oidc.client_secret": "north.rest.auth.oidc.issuer",
+	}
+}
+
+// StringAt returns the string value of the field at path, "" when there is
+// none.
+func (c *Config) StringAt(path string) string {
+	tree, err := configTree(c)
+	if err != nil {
+		return ""
+	}
+	s, _ := valueAtPath(tree, path).(string)
+	return s
+}
+
 // RedactBrokerURL is [RedactURL] for the broker URL.
 func RedactBrokerURL(rawURL string) string { return RedactURL(brokerURLPath, rawURL) }
 
