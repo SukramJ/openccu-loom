@@ -463,11 +463,10 @@
   }
 
   // Stored interfaces the form has no row for: an operator's own name in
-  // the configuration, or the Logic add-on of an openccu-lite box. They
-  // belong to the system the central was stored for, so they stay only
-  // while the edit keeps that system type.
+  // the configuration of a CCU. An openccu-lite central has none: the daemon
+  // attaches an add-on's interface by itself and refuses it in the list.
   function storedExtras(): InterfaceSpec[] {
-    if (!editOriginal || (editOriginal.system_type === "openccu-lite") !== fIsLite) return [];
+    if (!editOriginal || editOriginal.system_type === "openccu-lite" || fIsLite) return [];
     const known = new Set(INTERFACE_CATALOGUE.map((s) => s.name));
     return editOriginal.interfaces.filter((i) => !known.has(i.name));
   }

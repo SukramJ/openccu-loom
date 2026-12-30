@@ -266,13 +266,15 @@ var registry = []Surface{
 	{ID: "settings.rest", Group: GroupSettings, Defaults: everywhere()},
 	{ID: "settings.discovery", Group: GroupSettings, Defaults: everywhere()},
 	{
-		// On the box the daemon creates the central for it by itself. A
-		// central it could not move to openccu-lite is moved from its
-		// warning in Diagnostics instead, which opens the move dialog
-		// itself; the dialog is not a surface of its own.
-		ID: "settings.ccus", Group: GroupSettings, Defaults: hostOwned(),
+		// Visible on the box although the daemon creates the central for it
+		// by itself: the key anchor is entered here after a move to other
+		// hardware, and the box has no editor for it. A central the daemon
+		// could not move to openccu-lite is moved from its warning in
+		// Diagnostics, which opens the move dialog itself; the dialog is
+		// not a surface of its own.
+		ID: "settings.ccus", Group: GroupSettings, Defaults: haOwned(),
 		Warn: WarnLastCCUEditor, WarnProfile: config.ProfileStandalone,
-		HAOwns: true, BoxOwns: true, MultiCentralVisible: true,
+		HAOwns: true, MultiCentralVisible: true,
 	},
 	{ID: "settings.callback", Group: GroupSettings, Defaults: everywhere()},
 	// Accounts and sign-in are the box's in the lite profile: the request

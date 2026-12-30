@@ -2626,6 +2626,25 @@ var liteInterfaces = map[string]bool{
 	string(hmenum.InterfaceVirtualDevices): true,
 }
 
+// StoredInterfaces returns the interfaces of a stored central of the given
+// system type. An openccu-lite central names radio interfaces only: the
+// connection attaches each add-on interface the box reports by itself (ADR
+// 0097). Earlier versions stored those as well, and the rules below refuse
+// them on every save and reload, so a stored one is left out here. Every other
+// system type keeps its list.
+func StoredInterfaces(systemType string, specs []InterfaceSpec) []InterfaceSpec {
+	if hmenum.SystemType(systemType).Normalize() != hmenum.SystemTypeOpenCCULite {
+		return specs
+	}
+	out := make([]InterfaceSpec, 0, len(specs))
+	for _, spec := range specs {
+		if liteInterfaces[strings.TrimSpace(spec.Name)] {
+			out = append(out, spec)
+		}
+	}
+	return out
+}
+
 // ValidateCentralSystem checks the fields whose meaning depends on the
 // central's system type. idx names the central in the error.
 //

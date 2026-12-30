@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,18 +23,19 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/warnings"
 )
 
-// putRecorder notes the enabled flag of every Put, in order: a disabled save
+// putRecorder notes the row of every Put, in order, as the caller passed it. The
+// enabled flags matter to [putRecorder.sequence]: a disabled save
 // is a removal to the live admin service, which deletes what is stored under
 // the central's name, so the sequence shows whether a move keeps it.
 type putRecorder struct {
 	handlers.CentralAdminService
 	mu   sync.Mutex
-	puts []bool
+	puts []sqlitestore.CentralRow
 }
 
 func (p *putRecorder) Put(ctx context.Context, row sqlitestore.CentralRow) error {
 	p.mu.Lock()
-	p.puts = append(p.puts, row.Enabled)
+	p.puts = append(p.puts, row)
 	p.mu.Unlock()
 	return p.CentralAdminService.Put(ctx, row)
 }
@@ -41,7 +43,17 @@ func (p *putRecorder) Put(ctx context.Context, row sqlitestore.CentralRow) error
 func (p *putRecorder) sequence() []bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return append([]bool(nil), p.puts...)
+	seq := make([]bool, 0, len(p.puts))
+	for i := range p.puts {
+		seq = append(seq, p.puts[i].Enabled)
+	}
+	return seq
+}
+
+func (p *putRecorder) stored() []sqlitestore.CentralRow {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.puts)
 }
 
 // migratedCCURow is the central a box brings along from OpenCCU: the CCU

@@ -169,7 +169,7 @@ and not an operating UI.
    |---|---|---|
    | `settings.users` | hidden | `GET/POST /users`, shell page `/system/users` |
    | `settings.oidc`, `settings.ccu_auth` | hidden | the box's own login, passkeys and `/oidc` provider behind the session that selects the profile |
-   | `settings.ccus` | hidden, visible on a multi-CCU daemon | the daemon onboards the box it runs on by itself ([ADR 0077](./0077-lite-addon-token-onboarding.md)) |
+   | `settings.ccus` | visible (amended 2026-12-30, before: hidden, visible on a multi-CCU daemon) | the daemon onboards the box it runs on by itself ([ADR 0077](./0077-lite-addon-token-onboarding.md)), but the key anchor ([ADR 0096](./0096-key-anchor-serial.md)) is entered here and the box has no editor for it |
    | `nav.firmware` | hidden | `/firmware` routes, shell page `/system/updates` |
    | `nav.matter`, `settings.matter` | visible | no Matter in the box; hidden only in the Home Assistant column |
    | `settings.tokens` | visible | daemon tokens stay valid for clients on the direct port |

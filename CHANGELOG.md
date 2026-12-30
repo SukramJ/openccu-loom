@@ -93,6 +93,20 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   Home Assistant for every blind. Loom leaves out both deprecated options;
   opening and closing the slats works as before.
 
+- **openccu-lite: the central can be saved again when the Logic add-on is
+  installed**
+  ([#1378](https://github.com/SukramJ/openccu-loom/issues/1378)). Loom stored
+  the add-on's interface `Logic` with the central it sets up for the box, and
+  then refused it with `"Logic" is not an openccu-lite interface` on every save,
+  the key anchor included. Centrals that are already set up are corrected on
+  their own; the data of the Logic add-on stays available.
+
+### Changed
+
+- **openccu-lite: Settings → CCUs is visible by default.** The key anchor is
+  entered there after a move to hardware with another serial. To hide the tab,
+  use Settings → Navigation & views.
+
 ## [0.128.0] - 2026-12-30
 
 ### Added
