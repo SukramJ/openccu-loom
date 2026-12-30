@@ -16,6 +16,19 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   eQ-3 learns the firmware version of the CCU; nothing is downloaded by itself.
   API 21.22.0.
 
+### Fixed
+
+- **MQTT: entities in Home Assistant are named after their channel, without the
+  device name in it** (#1371), as in Homematic(IP) Local. Existing entities get
+  the new name and keep their entity id; automations are not affected.
+  - Switches and contacts without a custom profile on devices with several
+    channels, such as HM-MOD-Re-8 or HM-LC-Sw4-DR, all showed the device name.
+    They now show the channel's name, or `ch1`, `ch2` … if it has none.
+  - Button, impulse and device error events no longer repeat the device name:
+    `AufTaster` instead of `HGTerrasse_MarkiseAufTaster`.
+  - Press buttons no longer contain the channel twice:
+    `Kurzer Tastendruck ch2` instead of `ch2 Kurzer Tastendruck ch2`.
+
 ## [0.127.0] - 2026-12-30
 
 ### Added

@@ -277,6 +277,9 @@ func (d *DefaultDiscoveryBuilder) renderChannelEvent(s channelEventSpec) ([]byte
 	if err != nil {
 		return nil, false
 	}
+	// Without the null, Home Assistant derives a name from the platform
+	// instead of showing the device name alone.
+	comp.NameNull = comp.Name == ""
 	// EntityJSON, not json.Marshal: the component keeps its platform so the
 	// caller can name the topic segment, and Home Assistant declares the key
 	// on no platform -- its extra=REMOVE_EXTRA schemas would drop it with no
@@ -310,30 +313,10 @@ func (d *DefaultDiscoveryBuilder) BuildChannelEvent(ev Event) (component, nodeID
 	}
 	nodeID = discoveryNodeID(d.centralFor(ev), ev.DeviceAddress)
 	stateTopic := d.TopicBuilder.ChannelEvent(d.centralFor(ev), ev.Interface, ev.DeviceAddress, ev.ChannelNo)
-	// Press-event entity name prefers the CCU-operator-assigned
-	// channel name ("Taster Wohnzimmer oben links") when present,
-	// falling back to `ch<N>` when the channel has no operator name.
-	// The device card then surfaces the human label the operator
-	// already maintains in the CCU instead of an opaque channel
-	// number.
-	var name string
-	if namer, ok := ev.Channel.(ChannelNamer); ok {
-		if cn := namer.ChannelName(); cn != "" {
-			name = cn
-		}
-	}
-	// Reference parity (get_event_name): when the operator channel name
-	// is the bare `<base>:<channel_no>` form (no human-assigned label),
-	// HA slugifies it down to the base and two channels of the same VR
-	// collapse onto one entity_id (the `_2` / `_3` dedup suffixes). Drop
-	// it to `ch<N>` so each channel stays distinct.
-	if name == "" || channelNameIsBareAddressNo(name) {
-		name = fmt.Sprintf("ch%d", ev.ChannelNo)
-	}
 	out, rendered := d.renderChannelEvent(channelEventSpec{
 		ev:          ev,
 		key:         eventGroupLeaf(kindSlug),
-		name:        name,
+		name:        channelEntityName(ev),
 		stateTopic:  stateTopic,
 		deviceClass: EventDeviceClassForModel(ev.Model),
 		types:       MapDoorbellEventTypes(ev.Model, types),
@@ -385,12 +368,7 @@ func (d *DefaultDiscoveryBuilder) BuildChannelKindEvent(ev Event, kind event.Kin
 		stateTopic = d.TopicBuilder.ChannelDeviceError(d.centralFor(ev), ev.Interface, ev.DeviceAddress, ev.ChannelNo)
 	}
 
-	name := fmt.Sprintf("ch%d %s", ev.ChannelNo, leaf)
-	if namer, nok := ev.Channel.(ChannelNamer); nok {
-		if cn := namer.ChannelName(); cn != "" && !channelNameIsBareAddressNo(cn) {
-			name = fmt.Sprintf("%s %s", cn, leaf)
-		}
-	}
+	name := strings.TrimSpace(channelEntityName(ev) + " " + leaf)
 
 	// No device_class for any of the three kinds. Home Assistant's event
 	// platform accepts only doorbell, button and motion
@@ -415,6 +393,21 @@ func (d *DefaultDiscoveryBuilder) BuildChannelKindEvent(ev Event, kind event.Kin
 		return "", "", "", nil, false
 	}
 	return string(HAComponentEvent), nodeID, objectID, out, true
+}
+
+// channelEntityName names a channel-level entity after its channel: the
+// CCU channel name without the device name, which Home Assistant puts in front
+// itself, or `ch<N>` when the channel has no name of its own. It is empty when
+// the channel is called exactly like the device.
+//
+// This is the channel_name part of the reference stack's get_event_name.
+func channelEntityName(ev Event) string {
+	if namer, ok := ev.Channel.(ChannelNamer); ok {
+		if cn := namer.ChannelName(); cn != "" && !channelNameIsBareAddressNo(cn) {
+			return naming.NameData{DeviceName: ev.DeviceName, ChannelName: cn}.Name()
+		}
+	}
+	return fmt.Sprintf("ch%d", ev.ChannelNo)
 }
 
 // channelNameIsBareAddressNo reports whether name is the unlabelled

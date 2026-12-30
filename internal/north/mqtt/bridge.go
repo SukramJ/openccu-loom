@@ -391,11 +391,8 @@ func (e Event) descLabel() string {
 
 // descLabelOmitted reports whether the parameter is marked as
 // "primary" in the embedded translation_custom catalogue
-// (translation key present, value is the empty string). HA discovery
-// emits `name: null` in the payload so the entity id collapses to
-// the device name alone — the same effect HA-native integrations
-// achieve through `_attr_translation_key` plus an HA-translation
-// entry `"name": ""`.
+// (translation key present, value is the empty string). The entity
+// name then has no parameter part — see [entityName].
 func (e Event) descLabelOmitted() bool {
 	if d := e.genericDesc(); d != nil {
 		return d.LabelOmitted
