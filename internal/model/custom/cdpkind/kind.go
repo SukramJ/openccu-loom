@@ -230,7 +230,9 @@ func Capabilities(dp device.AttachableDataPoint) map[string]bool {
 	case *cover.Garage:
 		return coverCaps(v.Capabilities)
 	case *cover.Blind:
-		return coverCaps(v.Capabilities)
+		caps := coverCaps(v.Capabilities)
+		caps["tilt"] = caps["tilt"] && v.HasSlats()
+		return caps
 	case *cover.Cover:
 		return coverCaps(v.Capabilities)
 

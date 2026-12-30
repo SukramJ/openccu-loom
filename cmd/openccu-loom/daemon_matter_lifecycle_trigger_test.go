@@ -8,6 +8,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
+	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
 // TestSubscribeMatterDeviceLifecycleTrigger_ReadyUnitFiresOnCreateAndRemove
@@ -86,8 +87,8 @@ func TestSubscribeMatterDeviceLifecycleTrigger_UnsubscribeStopsFiring(t *testing
 
 	fired := 0
 	unsubs := subscribeMatterDeviceLifecycleTrigger(unit, func() { fired++ }, nil)
-	if len(unsubs) != 5 {
-		t.Fatalf("unsubs = %d, want 5 (DeviceCreated + DeviceRemoved + DeviceMetadataChanged + DeviceReleased + DeviceFirmwareChanged)", len(unsubs))
+	if len(unsubs) != 6 {
+		t.Fatalf("unsubs = %d, want 6 (DeviceCreated + DeviceRemoved + DeviceMetadataChanged + DeviceReleased + DeviceFirmwareChanged + DataPointValueChanged)", len(unsubs))
 	}
 
 	for _, unsub := range unsubs {
@@ -202,5 +203,37 @@ func TestSubscribeMatterDeviceLifecycleTrigger_FiresOnFirmwareChange(t *testing.
 	})
 	if fired != 1 {
 		t.Errorf("fired = %d after an update-state change alone, want still 1", fired)
+	}
+}
+
+// TestSubscribeMatterDeviceLifecycleTrigger_FiresOnOperationMode pins the
+// operation-mode arm: a blind actuator switched to roller shutter on the CCU
+// serves no tilt axis any more, which only a rebuilt device says. Every other
+// value change costs no reassembly.
+func TestSubscribeMatterDeviceLifecycleTrigger_FiresOnOperationMode(t *testing.T) {
+	t.Parallel()
+	reg := buildTestRegistry(t, "ccu-a")
+	unit, _ := reg.Get("ccu-a")
+	unit.MarkSouthboundReady()
+
+	fired := 0
+	unsubs := subscribeMatterDeviceLifecycleTrigger(unit, func() { fired++ }, nil)
+	t.Cleanup(func() {
+		for _, unsub := range unsubs {
+			unsub()
+		}
+	})
+
+	for _, parameter := range []hmenum.Parameter{hmenum.ParameterLevel, hmenum.ParameterChannelOperationMode} {
+		unit.EventBus.Publish(hmevent.DataPointValueChangedEvent{
+			Base: hmevent.NewBase(),
+			Key: hmtypes.DataPointKey{
+				InterfaceID: "HmIP-RF", ChannelAddress: "0001ABCD:1",
+				ParamsetKey: hmenum.ParamsetKeyMaster, Parameter: string(parameter),
+			},
+		})
+	}
+	if fired != 1 {
+		t.Errorf("fired = %d after a LEVEL and a CHANNEL_OPERATION_MODE change, want 1", fired)
 	}
 }

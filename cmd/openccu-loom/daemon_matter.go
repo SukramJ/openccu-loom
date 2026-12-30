@@ -874,6 +874,14 @@ func subscribeMatterDeviceLifecycleTrigger(u *central.Unit, trigger func(), forg
 				fire()
 			}
 		}),
+		// A blind actuator set to drive a roller shutter serves no tilt
+		// axis, and go-fabric takes the features of a cluster only when the
+		// device is built.
+		u.EventBus.Subscribe(func(e hmevent.DataPointValueChangedEvent) {
+			if e.Key.Parameter == string(hmenum.ParameterChannelOperationMode) {
+				fire()
+			}
+		}),
 	}
 }
 

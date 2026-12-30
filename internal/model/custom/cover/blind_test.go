@@ -279,14 +279,10 @@ func TestBlindIPCombinedFormatInverted(t *testing.T) {
 	}
 }
 
-// TestBlindReportsOperationModeOfStateChannel pins where a HmIP blind reads
-// CHANNEL_OPERATION_MODE and how: the parameter is an ENUM in the MASTER
-// paramset of the transmitter channel in front of the blind's own channel (the
-// HmIPW-DRBL4 carries it on 1, 5, 9 and 13, its covers sit on 2, 6, 10 and 14),
-// and the CCU sends the index. A client shows a blind in SHUTTER mode without
-// slats, so the label has to reach the state.
-func TestBlindReportsOperationModeOfStateChannel(t *testing.T) {
-	t.Parallel()
+// newModeBlind returns a HmIP blind whose operation mode sits on the state
+// channel in front of it, and the data point that carries the mode.
+func newModeBlind(t *testing.T) (*Blind, *generic.Select) {
+	t.Helper()
 	d := device.New(device.Config{InterfaceID: "HmIP-RF", Address: "DRBL4", Model: "HmIPW-DRBL4"})
 	state := d.AddChannel("DRBL4:1", 1, "BLIND_TRANSMITTER", hmenum.ParamsetKeyValues)
 	own := d.AddChannel("DRBL4:2", 2, "BLIND_VIRTUAL_RECEIVER", hmenum.ParamsetKeyValues)
@@ -314,6 +310,18 @@ func TestBlindReportsOperationModeOfStateChannel(t *testing.T) {
 			1: {hmenum.FieldOperationMode: custom.Bare(hmenum.ParameterChannelOperationMode)},
 		}},
 	})
+	return b, mode
+}
+
+// TestBlindReportsOperationModeOfStateChannel pins where a HmIP blind reads
+// CHANNEL_OPERATION_MODE and how: the parameter is an ENUM in the MASTER
+// paramset of the transmitter channel in front of the blind's own channel (the
+// HmIPW-DRBL4 carries it on 1, 5, 9 and 13, its covers sit on 2, 6, 10 and 14),
+// and the CCU sends the index. A client shows a blind in SHUTTER mode without
+// slats, so the label has to reach the state.
+func TestBlindReportsOperationModeOfStateChannel(t *testing.T) {
+	t.Parallel()
+	b, mode := newModeBlind(t)
 
 	stateMode := func() string {
 		out, ok := b.State().(*payload.BlindState)

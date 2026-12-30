@@ -41,10 +41,6 @@ const commandLockTimeout = 5 * time.Second
 // the resolution limit while guarding against floating-point noise.
 const tiltEpsilon = 1e-9
 
-// operationModeShutter is the CHANNEL_OPERATION_MODE of a blind actuator that
-// drives a roller shutter.
-const operationModeShutter = "SHUTTER"
-
 // tiltChanged returns true when |a-b| > tiltEpsilon.
 func tiltChanged(a, b float64) bool {
 	return math.Abs(a-b) > tiltEpsilon
@@ -554,9 +550,9 @@ func (b *Blind) OperationMode() string {
 	return b.modeChannel.OperationMode()
 }
 
-// drivesShutter reports whether the actuator is set to drive a roller
-// shutter, which has no slats to tilt.
-func (b *Blind) drivesShutter() bool { return b.OperationMode() == operationModeShutter }
+// HasSlats reports whether there are slats to tilt. An actuator set to drive a
+// roller shutter has none; a mode the CCU has not reported counts as slats.
+func (b *Blind) HasSlats() bool { return b.OperationMode() != device.OperationModeShutter }
 
 // CurrentChannelTiltPosition returns the raw per-channel LEVEL_2 value
 // regardless of any group-channel override.

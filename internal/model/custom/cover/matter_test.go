@@ -495,6 +495,59 @@ func TestBlindFeatureMapIncludesTilt(t *testing.T) {
 	}
 }
 
+// TestBlindSetToRollerShutterServesNoTilt: an actuator set to drive a roller
+// shutter has no slats, so its device serves the lift axis only and names the
+// product a roller shutter. The setting can change while the daemon runs:
+// each change is another device, and a tilt confirmed afterwards reaches the
+// one that serves the axis.
+func TestBlindSetToRollerShutterServesNoTilt(t *testing.T) {
+	b, mode := newModeBlind(t)
+	featureMap := func(srv *fabriccover.WindowCoveringServer) uint32 {
+		t.Helper()
+		v, ok := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
+		if !ok {
+			t.Fatal("FeatureMap not readable")
+		}
+		return v.(uint32)
+	}
+	unreported := windowCoveringServer(t, b)
+	if got := featureMap(unreported); got != uint32(fabriccover.ServedLiftTiltFeatures) {
+		t.Fatalf("FeatureMap = 0x%08X before the CCU reported the mode, want lift and tilt 0x%08X", got, fabriccover.ServedLiftTiltFeatures)
+	}
+
+	mode.OnEvent(int32(0))
+	shutter := windowCoveringServer(t, b)
+	if got := featureMap(shutter); got != uint32(fabriccover.ServedFeatures) {
+		t.Fatalf("FeatureMap = 0x%08X in SHUTTER mode, want lift only 0x%08X", got, fabriccover.ServedFeatures)
+	}
+	if _, ok := shutter.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionTiltPercent100ths); ok {
+		t.Error("CurrentPositionTiltPercent100ths is served in SHUTTER mode")
+	}
+	if got, _ := shutter.MatterRead(context.Background(), windowcoveringspec.AttrType); got != uint8(windowcoveringspec.TypeShutter) {
+		t.Errorf("Type = %v in SHUTTER mode, want %v", got, windowcoveringspec.TypeShutter)
+	}
+	if got, _ := shutter.MatterRead(context.Background(), windowcoveringspec.AttrEndProductType); got != uint8(windowcoveringspec.EndProductTypeRollerShutter) {
+		t.Errorf("EndProductType = %v in SHUTTER mode, want %v", got, windowcoveringspec.EndProductTypeRollerShutter)
+	}
+	if again := windowCoveringServer(t, b.Cover); again != shutter {
+		t.Error("the embedded Cover replaced the device the Blind built")
+	}
+	if again := windowCoveringServer(t, b); again != shutter {
+		t.Error("an unchanged mode built another device")
+	}
+	b.level2.OnEvent(0.5)
+
+	mode.OnEvent(int32(1))
+	blind := windowCoveringServer(t, b)
+	if got := featureMap(blind); got != uint32(fabriccover.ServedLiftTiltFeatures) {
+		t.Fatalf("FeatureMap = 0x%08X back in BLIND mode, want 0x%08X", got, fabriccover.ServedLiftTiltFeatures)
+	}
+	b.level2.OnEvent(0.25)
+	if got := readU16(t, blind, windowcoveringspec.AttrCurrentPositionTiltPercent100ths); got != 7500 {
+		t.Errorf("CurrentPositionTilt after a confirmed LEVEL_2 of 0.25 = %d, want 7500", got)
+	}
+}
+
 // TestPositionUnobservedReportsUnknown: a cover whose CCU position is
 // not yet observed reports no position — CurrentPositionLiftPercent100ths
 // reads null, the attribute's default in matter.js's WindowCovering model

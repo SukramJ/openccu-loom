@@ -9,6 +9,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -735,6 +736,43 @@ func (c *Channel) OperationMode() string {
 		return v
 	}
 	return readChannelOperationModeFrom(c.MasterParameter(hmenum.ParameterChannelOperationMode))
+}
+
+// OperationModeShutter is the CHANNEL_OPERATION_MODE of a blind actuator that
+// drives a roller shutter.
+const OperationModeShutter = "SHUTTER"
+
+// The channel types of a blind actuator that can be set to drive a roller
+// shutter, and the prefixes the two readings of the type differ in.
+const (
+	channelTypeBlindTransmitter     = "BLIND_TRANSMITTER"
+	channelTypeBlindVirtualReceiver = "BLIND_VIRTUAL_RECEIVER"
+	blindTypePrefix                 = "BLIND"
+	shutterTypePrefix               = "SHUTTER"
+)
+
+// LabelType returns the channel type whose label names the channel. It is
+// [Channel.Type], except for a blind actuator set to drive a roller shutter:
+// the CCU keeps the BLIND type and shows the channel under the SHUTTER one.
+// The mode sits on the transmitter; a receiver's custom data point knows it.
+// A mode the CCU has not reported keeps the type.
+func (c *Channel) LabelType() string {
+	if c == nil {
+		return ""
+	}
+	mode := ""
+	switch c.Type {
+	case channelTypeBlindTransmitter:
+		mode = c.OperationMode()
+	case channelTypeBlindVirtualReceiver:
+		if source, ok := c.CustomDataPoint().(interface{ OperationMode() string }); ok {
+			mode = source.OperationMode()
+		}
+	}
+	if mode != OperationModeShutter {
+		return c.Type
+	}
+	return shutterTypePrefix + strings.TrimPrefix(c.Type, blindTypePrefix)
 }
 
 // readChannelOperationModeFrom unwraps a [ParameterDataPoint]'s raw
