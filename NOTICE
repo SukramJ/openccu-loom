@@ -26,7 +26,8 @@ portions of another project, are in THIRD-PARTY-NOTICES.md.
 The openccu-loom binary aggregates CCU metadata archives distributed
 under the eQ-3 HomeMatic Software License. They come from
 the sukramj.dev/go-openccu-data module, whose NOTICE.md names the files, and
-are not covered by the License above. Their licence is the Homematic Software
+are not covered by the License above. Except for the files that NOTICE.md
+names as MIT or Apache-2.0, their licence is the Homematic Software
 License 2.0 of eQ-3 AG; its text is in licenses/HMSL-2.0.txt. Whoever receives
 or uses a copy of the binary is bound by it for these archives, and whoever
 passes a copy on has to bind the recipient to it and to leave its text in

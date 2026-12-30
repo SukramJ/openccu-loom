@@ -11,6 +11,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Home Assistant add-ons are built on Alpine 3.24 (was 3.23).
 - The Config UI is built with Node 26 LTS (was 24) and uses `@lucide/svelte`
   1.96.0.
+- **The device data is on OpenCCU 3.89.16** (go-openccu-data v0.6.6). About 90
+  more models have a name and a picture, mostly homebrew (`HB-*`) devices; most of
+  their pictures are drawings that show what the device does. Many labels are new
+  or corrected.
+- **Profiles for direct links are known for many more pairs of devices**, among
+  them links from motion detectors, displays and rotary controls.
 
 ## [0.129.0] - 2026-12-30
 

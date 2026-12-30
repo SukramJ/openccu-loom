@@ -61,7 +61,7 @@ require (
 	sukramj.dev/go-hamqtt v0.46.0
 	sukramj.dev/go-hmrpc v0.3.0
 	sukramj.dev/go-mqtt v1.10.0
-	sukramj.dev/go-openccu-data v0.6.5
+	sukramj.dev/go-openccu-data v0.6.6
 	sukramj.dev/godevccu v0.18.0
 	thingfabric.dev/go-fabric v0.51.0
 	thingfabric.dev/go-fabric-ui v0.35.0

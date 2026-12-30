@@ -24,12 +24,13 @@ import (
 //   - translation_custom/*.json     — curated overrides (MIT)
 //   - device_semantics.json         — curated device classifications
 //   - feature_catalog.json          — curated feature catalog (MIT)
-//   - device_images/250/            — device artwork of the WebUI
+//   - device_images/250/            — device artwork of the WebUI, own
+//     drawings (MIT) for homebrew devices
 //
 // The module records its upstream snapshot as SnapshotVersion; go.sum
 // pins the exact data. The module's code is MIT; the extracted data and
-// the images stay under eQ-3's Homematic Software License 2.0
-// (licenses/HMSL-2.0.txt). The module's own notice says which file is under
+// the images of the WebUI stay under eQ-3's Homematic Software License 2.0
+// (licenses/HMSL-2.0.txt), except two homebrew images under Apache-2.0. The module's own notice says which file is under
 // which.
 
 // SnapshotVersion reports the upstream data release the embedded

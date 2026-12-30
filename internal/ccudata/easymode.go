@@ -57,7 +57,7 @@ type SenderTypeMetadata struct {
 	// [Easymode.CrossValidations]) that apply to this sender type. When
 	// empty, no cross-validation rules are emitted for the schema — only
 	// the IDs listed here are relevant for the channel/paramset combination.
-	// The archive of data release 2026.12.7 carries the list for no sender type.
+	// The archive of data release 2026.12.12 carries the list for no sender type.
 	CrossValidationRuleIDs []string `json:"cross_validation_rule_ids,omitempty"`
 }
 
@@ -89,7 +89,7 @@ type SubsetOption struct {
 // rendered. When Trigger equals TriggerValue, Show-listed parameters
 // become visible and Hide-listed parameters become invisible.
 // TriggerValue is passed on as decoded; the archive of data release
-// 2026.12.7 holds strings only.
+// 2026.12.12 holds strings only.
 type ConditionalVisibility struct {
 	Show         []string `json:"show"`
 	Hide         []string `json:"hide,omitempty"`
@@ -102,7 +102,7 @@ type ConditionalVisibility struct {
 //
 // Label is an optional inline locale→label map, the fallback for the
 // group title when LabelKey resolves to nothing via the UILabel
-// translation table. The archive of data release 2026.12.7 carries none.
+// translation table. The archive of data release 2026.12.12 carries none.
 type ParameterGroupDef struct {
 	ID         string            `json:"id"`
 	LabelKey   string            `json:"label_key"`
