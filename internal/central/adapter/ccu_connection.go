@@ -968,10 +968,7 @@ func (g *ccuGeneration) pruneUnlisted(ctx context.Context, ci *ccuInterface) err
 		slog.String("central", g.cc.Name),
 		slog.String("interface", ci.wireID),
 		slog.Int("devices", len(gone)))
-	initID := InitInterfaceID(g.unit.InstanceName(), g.cc.Name, ci.iface)
-	if err := g.handlers.DeleteDevices(ctx, initID, gone); err != nil {
-		return fmt.Errorf("delete unlisted devices: %w", err)
-	}
+	g.handlers.dropUnlisted(ctx, wire, gone)
 	return nil
 }
 

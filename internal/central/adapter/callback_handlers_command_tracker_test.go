@@ -31,6 +31,7 @@ func TestEventClearsCommandTrackerOnCoercedEcho(t *testing.T) {
 	t.Parallel()
 
 	reg, dev := registryWithDevice(t)
+	dev.InterfaceID = WireInterfaceID("ccu-01", hmenum.InterfaceHmIPRF)
 	ch := dev.AddChannel("0001ABCD:1", 1, "TEST", hmenum.ParamsetKeyValues)
 	dp := generic.NewDataPoint[bool](generic.Spec{
 		Key: hmtypes.DataPointKey{
