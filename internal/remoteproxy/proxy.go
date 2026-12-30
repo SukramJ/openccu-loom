@@ -554,11 +554,11 @@ func (p *instanceProxy) errorHandler(w http.ResponseWriter, r *http.Request, err
 		return
 	}
 	if errors.Is(err, errPlainHTTP) {
-		serveMessage(w, r, http.StatusBadGateway, func(loc locale) string { return fmt.Sprintf(loc.unencrypted, p.inst.Name) })
+		serveMessage(w, r, func(loc locale) string { return fmt.Sprintf(loc.unencrypted, p.inst.Name) })
 		return
 	}
 	p.log.Warn("upstream request failed", "path", r.URL.Path, "error", err)
-	serveMessage(w, r, http.StatusBadGateway, func(loc locale) string { return fmt.Sprintf(loc.unreachable, p.inst.Name) })
+	serveMessage(w, r, func(loc locale) string { return fmt.Sprintf(loc.unreachable, p.inst.Name) })
 }
 
 // isAuthWall reports whether an upstream answer is the openccu-lite box's

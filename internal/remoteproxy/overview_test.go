@@ -158,7 +158,7 @@ func TestServeUnreachableRendersLocalized502(t *testing.T) {
 	t.Run("english default locale", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/i/alpha/", http.NoBody)
 		rw := httptest.NewRecorder()
-		serveMessage(rw, req, http.StatusBadGateway, func(loc locale) string { return fmt.Sprintf(loc.unreachable, "alpha") })
+		serveMessage(rw, req, func(loc locale) string { return fmt.Sprintf(loc.unreachable, "alpha") })
 
 		if rw.Code != http.StatusBadGateway {
 			t.Fatalf("status = %d, want %d", rw.Code, http.StatusBadGateway)
@@ -179,7 +179,7 @@ func TestServeUnreachableRendersLocalized502(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/i/alpha/", http.NoBody)
 		req.Header.Set("Accept-Language", "de")
 		rw := httptest.NewRecorder()
-		serveMessage(rw, req, http.StatusBadGateway, func(loc locale) string { return fmt.Sprintf(loc.unreachable, "alpha") })
+		serveMessage(rw, req, func(loc locale) string { return fmt.Sprintf(loc.unreachable, "alpha") })
 
 		if rw.Code != http.StatusBadGateway {
 			t.Fatalf("status = %d, want %d", rw.Code, http.StatusBadGateway)

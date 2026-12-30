@@ -1,5 +1,5 @@
 {
-  "wsapi_version": "3.0",
+  "wsapi_version": "3.1",
   "commands": {
     "addon_update.check": "",
     "addon_update.install": "",
@@ -65,7 +65,7 @@
     "config.session.discard": "central_name:string?, channel_address:string, paramset_key:string",
     "config.session.open": "central_name:string?, channel_address:string, paramset_key:string",
     "config.session.redo": "central_name:string?, channel_address:string, paramset_key:string",
-    "config.session.save": "central_name:string?, channel_address:string, paramset_key:string",
+    "config.session.save": "central_name:string?, channel_address:string, edit_token:string?, paramset_key:string",
     "config.session.set": "central_name:string?, channel_address:string, parameter:string?, paramset_key:string, value:any",
     "config.session.undo": "central_name:string?, channel_address:string, paramset_key:string",
     "connectivity.changed": "",

@@ -74,6 +74,8 @@ func ssoProbe(t *testing.T, mw http.Handler, probe *auth.Identity, sid string) (
 	t.Helper()
 	*probe = auth.Identity{}
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/probe", http.NoBody)
+	// The box's proxy runs on the daemon's own host.
+	req.RemoteAddr = "127.0.0.1:40000"
 	req.Header.Set(auth.OcculiteSessionHeader, sid)
 	rec := httptest.NewRecorder()
 	mw.ServeHTTP(rec, req)

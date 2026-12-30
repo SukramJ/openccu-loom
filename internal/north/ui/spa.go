@@ -126,12 +126,14 @@ var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
 // same host do, and a browser withholds the session cookie from a frame of
 // another site.
 func contentSecurityPolicy(page []byte) string {
-	sources := "'self'"
+	var policy strings.Builder
+	policy.WriteString("script-src 'self'")
 	for _, m := range inlineScript.FindAllSubmatch(page, -1) {
 		sum := sha256.Sum256(m[1])
-		sources += " 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+		policy.WriteString(" 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'")
 	}
-	return "script-src " + sources + "; object-src 'none'; base-uri 'self'"
+	policy.WriteString("; object-src 'none'; base-uri 'self'")
+	return policy.String()
 }
 
 // spaNotBuiltHTML is shown when the embedded spa_dist/ has no index.html —

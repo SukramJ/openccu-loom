@@ -74,12 +74,14 @@ func eachStoredSecret(ctx context.Context, db *gosql.DB, fn func(storedSecret) e
 		query, update string
 		section       bool
 	}
-	sources := []source{{
+	columns := sqlite.SealedCentralColumns()
+	sources := make([]source, 0, 1+len(columns))
+	sources = append(sources, source{
 		query:   `SELECT section, value_json FROM config_sections`,
 		update:  `UPDATE config_sections SET value_json = ? WHERE section = ?`,
 		section: true,
-	}}
-	for _, col := range sqlite.SealedCentralColumns() {
+	})
+	for _, col := range columns {
 		sources = append(sources, source{
 			query:  `SELECT name, ` + col + ` FROM centrals WHERE ` + col + ` <> ''`,
 			update: `UPDATE centrals SET ` + col + ` = ? WHERE name = ?`,

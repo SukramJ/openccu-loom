@@ -132,6 +132,23 @@ func exportedSections(rows []sqlite.SectionRow, includeSecrets bool) map[string]
 	return out
 }
 
+// exportedCentrals lists the centrals, without their credentials unless
+// includeSecrets is set.
+func exportedCentrals(ctx context.Context, store *sqlite.CentralsStore, includeSecrets bool) ([]sqlite.CentralRow, error) {
+	centrals, err := store.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("config export: list centrals: %w", err)
+	}
+	if !includeSecrets {
+		for i := range centrals {
+			for _, secret := range centrals[i].Credentials() {
+				*secret = ""
+			}
+		}
+	}
+	return centrals, nil
+}
+
 func configExport(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("config export", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -171,16 +188,9 @@ func configExport(args []string, stdout, stderr io.Writer) error {
 	sections := exportedSections(sectionRows, *includeSecrets)
 
 	// Collect centrals — optionally redact plaintext passwords.
-	centrals, err := centralsStore.List(ctx)
+	centrals, err := exportedCentrals(ctx, centralsStore, *includeSecrets)
 	if err != nil {
-		return fmt.Errorf("config export: list centrals: %w", err)
-	}
-	if !*includeSecrets {
-		for i := range centrals {
-			for _, secret := range centrals[i].Credentials() {
-				*secret = ""
-			}
-		}
+		return err
 	}
 
 	// Collect users (subject + role only).

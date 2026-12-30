@@ -95,12 +95,12 @@ func (p *instanceProxy) authWallData(loc locale, pairURL string) authWallPage {
 	return d
 }
 
-// serveMessage answers a request that never got to its instance.
-func serveMessage(w http.ResponseWriter, r *http.Request, status int, message func(locale) string) {
+// serveMessage answers a request that never got to its instance with 502.
+func serveMessage(w http.ResponseWriter, r *http.Request, message func(locale) string) {
 	loc := localeFor(r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
+	w.WriteHeader(http.StatusBadGateway)
 	_ = errorTmpl.Execute(w, errorData{
 		Locale:  loc,
 		Message: message(loc),

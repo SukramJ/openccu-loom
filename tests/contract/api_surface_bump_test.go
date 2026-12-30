@@ -48,6 +48,11 @@ type apiSurface struct {
 // field stop meaning what my client assumed", asked by someone reading an old
 // integration years later.
 var valueSemanticsChanges = []string{
+	"21.26.0 WS backup.status, change_history.list and change_history.clear need the admin role, service_messages.suppressed the operator role, config.session.save of a MASTER paramset an `edit_token`: vocabulary — without it a caller gets `forbidden` or `locked`",
+	"21.26.0 InterfaceState.host, also in the snapshot: meaning — absent for a caller that is not an administrator",
+	"21.26.0 AlarmPanelEntity.code_disarm_required, also on AlarmPanelChangedPayload: meaning — `true` for a zone set to always require a code also while it has no valid pin code; MQTT, a CCU system variable and the MCP server cannot disarm it then",
+	"21.26.0 subject of an OIDC identity: vocabulary — it reads `oidc:<name>`, where it was the bare name; preferences and audit entries of before stay under that",
+	"21.26.0 POST /setup/probe, POST /setup/pairing, GET /auth/oidc/start, POST /backups/upload and POST /device-firmware/{central} answer 429, PUT of a new preference beyond 100 answers 409, new passwords shorter than 8 bytes are refused, a request through Home Assistant's ingress needs the CSRF token: vocabulary — response statuses are not part of the surface this guard diffs, so no diff sees it",
 	"21.25.0 PUT /devices/{addr}/channels/{no}/data-points/{param}/value, PUT /devices/{addr}/paramsets/{key}, PUT /devices/{addr}/link-ps/{peer}, POST /devices/{addr}/cdps/{name}/{operation} and the WS commands that write to the CCU: vocabulary — a write that was not sent, with none of its parameters, because a newer one to one of them was answers 409 (title `Superseded by a newer write`), over WS `superseded`. Response statuses are not part of the surface diff",
 	"21.25.0 capability `system.restart.supervised.v1`: meaning — systemd as the parent process no longer counts as a supervisor; the unit sets OPENCCU_LOOM_SUPERVISOR=1",
 	"21.24.0 WS firmware.update: vocabulary — it needs the admin role, as POST /system/update/install does; an operator gets `forbidden`",

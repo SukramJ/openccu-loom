@@ -180,15 +180,7 @@ func Setup(s *SetupService) http.HandlerFunc {
 		}
 		// Single-shot guarantee: refuse once any auth source exists. This is the
 		// security gate — the endpoint is otherwise open to anyone on the network.
-		refused := func() bool {
-			if setupRequired(r.Context(), s) {
-				return false
-			}
-			problem.Write(w, http.StatusConflict,
-				problem.New(problem.TypeConflict, r, "Setup already completed", "an authentication source already exists"))
-			return true
-		}
-		if refused() {
+		if refuseSetUp(w, r, s) {
 			return
 		}
 		var req setupRequest
@@ -201,7 +193,7 @@ func Setup(s *SetupService) http.HandlerFunc {
 		// step. Not before: the body comes at the speed of its sender.
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if refused() {
+		if refuseSetUp(w, r, s) {
 			return
 		}
 		if req.CCU != nil && req.CCU.PairingID != "" {
@@ -416,4 +408,14 @@ func finalizeSetup(ctx context.Context, s *SetupService, req *setupRequest) erro
 
 	// Last: this is the write that closes the endpoint.
 	return s.Users.Put(ctx, actor, req.Admin.Password, auth.RoleAdmin)
+}
+
+// refuseSetUp answers 409 and returns true when the daemon has a login already.
+func refuseSetUp(w http.ResponseWriter, r *http.Request, s *SetupService) bool {
+	if setupRequired(r.Context(), s) {
+		return false
+	}
+	problem.Write(w, http.StatusConflict,
+		problem.New(problem.TypeConflict, r, "Setup already completed", "an authentication source already exists"))
+	return true
 }

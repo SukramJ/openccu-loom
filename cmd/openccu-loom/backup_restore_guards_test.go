@@ -199,10 +199,11 @@ func TestBackupRestoreLimitsTheTotalOfSparseEntries(t *testing.T) {
 		// One hole of 48 KiB and no data: a PAX 0.1 sparse entry. The tar
 		// writer refuses these records, so the two headers are put together
 		// from what it does write.
-		records := ""
+		var pax strings.Builder
 		for _, kv := range [][2]string{{"GNU.sparse.major", "0"}, {"GNU.sparse.minor", "1"}, {"GNU.sparse.name", name}, {"GNU.sparse.size", "49152"}, {"GNU.sparse.numblocks", "1"}, {"GNU.sparse.map", "49152,0"}} {
-			records += paxRecord(kv[0], kv[1])
+			pax.WriteString(paxRecord(kv[0], kv[1]))
 		}
+		records := pax.String()
 		var block bytes.Buffer
 		tw := tar.NewWriter(&block)
 		if err := tw.WriteHeader(&tar.Header{Name: "pax", Mode: 0o600, Size: int64(len(records)), Format: tar.FormatUSTAR}); err != nil {

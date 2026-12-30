@@ -92,7 +92,7 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   `change_history.list` and `change_history.clear` need an administrator,
   `service_messages.suppressed` an operator. The address of a CCU in the interface
   list is shown to administrators only. `config.session.save` needs an
-  `edit_token`. API 21.26.0.
+  `edit_token` for a MASTER paramset. API 21.26.0.
 - **Requests through Home Assistant's sidebar need the CSRF token** that Loom's own
   interface sends. Only scripts that use the ingress address themselves are
   affected; use an API token there.
