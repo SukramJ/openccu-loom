@@ -499,7 +499,8 @@ func TestNewDevicesBoundsWhatWaitsForAConfirmation(t *testing.T) {
 func TestDeviceCallbacksShareOneLook(t *testing.T) {
 	t.Parallel()
 	r := newInventoryRig(t, "DEV0000001", "DEV0000002")
-	r.h.inventoryDelays = []time.Duration{200 * time.Millisecond, time.Millisecond}
+	// Nothing falls due while the calls arrive, however slow the host is.
+	r.h.inventoryDelays = []time.Duration{time.Hour, time.Millisecond}
 	key := inventoryKey{kind: inventoryChanged, address: "DEV0000001"}
 	_ = r.h.UpdateDevice(t.Context(), inventoryIface, "DEV0000001", 0)
 	r.h.inventoryMu.Lock()
@@ -518,14 +519,21 @@ func TestDeviceCallbacksShareOneLook(t *testing.T) {
 		_ = r.h.ReaddedDevice(t.Context(), inventoryIface, []string{"DEV0000002"})
 	}
 	r.h.inventoryMu.Lock()
-	open := len(r.h.inventory[r.wire].reports)
+	q := r.h.inventory[r.wire]
+	open := len(q.reports)
+	for _, report := range q.reports {
+		report.due = time.Now()
+	}
 	r.h.inventoryMu.Unlock()
-	if open > 2 {
+	if open != 2 {
 		t.Errorf("%d reports open, want one per device", open)
 	}
+	select {
+	case q.wake <- struct{}{}:
+	default: // a wake-up is waiting already
+	}
 	waitInventorySettled(t, r.h)
-	// A second look is possible when the calls outlast the first delay.
-	if got := r.listing.count(); got < 1 || got > 2 {
+	if got := r.listing.count(); got != 1 {
 		t.Errorf("listing read %d times for one burst, want one", got)
 	}
 }
