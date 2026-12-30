@@ -7,9 +7,10 @@ switch it off. Everything else stays on your local network, or goes only
 to destinations you configure yourself.
 
 The requests the daemon builds towards the internet are pinned by tests
-(`internal/addonupdate/outbound_test.go`): the test compares every
+(`internal/addonupdate/outbound_test.go`,
+`internal/devicefirmware/outbound_test.go`): the tests compare every
 request verbatim — method, path and each header — so a change to what
-leaves the daemon fails the test, and this page is changed with it.
+leaves the daemon fails a test, and this page is changed with it.
 
 ## In short
 
@@ -17,6 +18,8 @@ leaves the daemon fails the test, and this page is changed with it.
 | --- | --- | --- | --- | --- |
 | [Release check](#release-check-and-add-on-self-update) | GitHub (`api.github.com`) | CCU add-on builds only: shortly after boot, then daily | nothing but the IP address | `addon_update.enabled` |
 | [Add-on download](#release-check-and-add-on-self-update) | GitHub release assets | only when an update is installed | nothing but the IP address | manual action |
+| [Search for device firmware](#device-firmware-from-eq-3) | eQ-3 (`ccu3-update.homematic.com`) | when an administrator searches on the Firmware page; daily only when switched on | the CCU's firmware version | `device_firmware.daily_check` (default off) |
+| [Device firmware download](#device-firmware-from-eq-3) | eQ-3 (`ccu3-update.homematic.com`) | only when an administrator fetches a file | the device type of the file | manual action |
 | [Login with OpenID Connect](#login-with-openid-connect) | the provider you configure | only when configured: at login and key refresh | the client id, the redirect URI | `north.rest.auth.oidc.enabled` (default off) |
 
 Everything below the table's line goes only where **you** point it — see
@@ -46,6 +49,30 @@ request is the same either way.
   before it is staged.
 - **Switch**: `addon_update.enabled: false` stops the background check;
   the manual check stays available.
+
+## Device firmware from eQ-3
+
+eQ-3 publishes the firmware files of Homematic devices on the server the
+CCU's own WebUI uses: `https://ccu3-update.homematic.com`, or
+`https://update.homematic.com` for a CCU with a firmware before
+version 3. The daemon contacts it for a CCU, never for an openccu-lite
+system.
+
+- **Search**: when an administrator clicks **Search at eQ-3** on the
+  Firmware page, or fetches a listed file. With
+  `device_firmware.daily_check` on, the daemon also searches once a day
+  per CCU.
+- **Sent by a search**: the CCU generation (`product=HM-CCU3`) and the
+  CCU's firmware version. The answer is the list of all published
+  firmware; it is compared with your devices locally, so eQ-3 does not
+  learn which devices you have.
+- **Sent by a download**: the device type of the file and `serial=0`, a
+  fixed value in place of a serial number. Only an administrator starts a
+  download, never the daily search.
+- **Headers**: `User-Agent: openccu-loom` and Go's own
+  `Accept-Encoding: gzip`. No serial number, address, hostname or version
+  of the daemon.
+- **Switch**: `device_firmware.daily_check` is off by default.
 
 ## Login with OpenID Connect
 
@@ -100,5 +127,6 @@ are served to *your* clients (REST/WebSocket,
 MQTT, Matter, the web UI) and stored locally. The daemon fetches no
 fonts, scripts or other resources from the internet — the web UI is
 fully embedded in the binary — and it makes no NTP, geolocation or
-crash-reporting calls. There is no "phone home" beyond the release check
-above, and none at all outside the CCU add-on build.
+crash-reporting calls. By itself the daemon contacts the internet only for
+the release check above, on the CCU add-on build, and for the daily firmware
+search once you switch it on.

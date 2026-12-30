@@ -498,9 +498,9 @@ type IgnoreMultipleChannelsForNameInspector interface {
 // [ParameterLabelOk] is the (label, found) variant. The second
 // return value lets callers distinguish a missing entry from an
 // explicit-empty translation. An explicit-empty entry signals that
-// the parameter is "primary"; HA discovery emits `name: null` in
-// the payload so HA renders friendly_name + entity_id from the
-// device name alone.
+// the parameter is "primary"; its entity is named after the channel,
+// and HA discovery emits `name: null` when that leaves the device name
+// alone.
 //
 // Implementations wrap the OCCU translation archive
 // (`*ccudata.Translations`). A nil [ParameterLabeler] is treated as

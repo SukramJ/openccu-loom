@@ -31,7 +31,8 @@ type GenericConfig struct {
 	// `"state": ""` in translation_custom/parameters_*.json). That
 	// signals "primary parameter, no parameter part in the entity
 	// name": Label then holds the channel's part of the name, and is
-	// empty when the device name alone names the entity.
+	// empty when the device name alone names the entity, as it does for
+	// a calculated data point.
 	LabelOmitted bool     `json:"label_omitted,omitempty"`
 	SourceParams []string `json:"source,omitempty"`
 }

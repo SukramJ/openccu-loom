@@ -277,8 +277,9 @@ func (d *DefaultDiscoveryBuilder) BuildPressButton(ev Event) DiscoveryItem {
 // pressButtonName returns the entity name of a press button. The device name is
 // prepended by HA.
 //
-// The descriptor's label already carries the channel — its name without the
-// device name, or a ` ch<N>` postfix — and is used as it is, like the reference
+// The descriptor's label already carries the channel where one is needed to
+// tell the button apart — its name without the device name, or a ` ch<N>`
+// postfix — and is used as it is, like the reference
 // stack's get_data_point_name_data. Without a label the parameter alone would be
 // the same on every channel, so the channel is put in front here.
 func pressButtonName(ev Event) string {

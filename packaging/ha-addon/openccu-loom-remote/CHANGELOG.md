@@ -4,6 +4,11 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.128.0
+
+- **Version follows OpenCCU-Loom 0.128.0**: an optional daily search for newer
+  device firmware at eQ-3, and MQTT entities named after their channel.
+
 # 0.127.0
 
 - **Version follows OpenCCU-Loom 0.127.0**: device firmware files can be

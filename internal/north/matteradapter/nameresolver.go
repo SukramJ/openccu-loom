@@ -96,17 +96,15 @@ func (r *modelNameResolver) EndpointLabel(key matterendpoint.SourceKey) string {
 	return label
 }
 
-// ParameterLabel implements [NameResolver]. It routes through
-// the same primitives as the MQTT discovery builder and the REST
-// data-point handler ([device.TranslatedParameterLabel] →
-// [naming.EntityDisplayName]) so the label matches the entity name
-// those surfaces emit for the same data point: locale-aware OCCU
-// translation first, title-cased parameter as fallback.
+// ParameterLabel implements [NameResolver]. It resolves
+// the parameter's part of the name from the catalogue MQTT and REST use
+// ([device.TranslatedParameterLabel] → [naming.EntityDisplayName]):
+// locale-aware OCCU translation first, title-cased parameter as
+// fallback.
 //
 // A parameter flagged "primary" (explicit-empty translation) yields an
 // empty label — the endpoint then carries the device + channel name
-// alone, mirroring how MQTT / REST collapse the entity name to the
-// device name for primary parameters.
+// alone.
 func (r *modelNameResolver) ParameterLabel(key matterendpoint.SourceKey) string {
 	channelType := ""
 	if ch := r.channelFor(key); ch != nil {

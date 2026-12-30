@@ -1,5 +1,17 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.128.0
+
+- **Loom can search at eQ-3 for newer device firmware once a day** and warns
+  when there is some. Switch it on with **Search at eQ-3 once a day** on the
+  Firmware page. Off by default, because eQ-3 learns the firmware version of
+  the CCU; nothing is downloaded by itself.
+- **MQTT: entities are named after their channel, without the device name in
+  it.** Several switches of one device, for example an HM-LC-Sw4-DR, no longer
+  all show the device name. Entity ids stay, automations are not affected.
+
+The full list is in the changelog of the project.
+
 ## 0.127.0
 
 - **Manage device firmware files on the Firmware page.** See which files the

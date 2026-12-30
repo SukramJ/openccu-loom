@@ -9799,8 +9799,8 @@ export interface components {
              *     translation_custom catalogue (translation key present, value
              *     empty). The entity is then named after the channel:
              *     `translated_name` holds the collapsed channel-level name,
-             *     falling back to the device name when empty (MQTT discovery
-             *     instead emits `name: null`).
+             *     as in MQTT discovery; when it is empty, the device name
+             *     stands alone.
              */
             label_omitted?: boolean;
             /**

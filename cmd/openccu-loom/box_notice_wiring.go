@@ -123,7 +123,8 @@ func boxNoticesEnabled(cfg *config.Config, logger *slog.Logger) bool {
 //
 // The mirror reconciles when a warning source changes: a health component
 // of the daemon or of a central moves, an incident is recorded, or a
-// central's service messages change. The pairing manager is built later,
+// central's service messages change. What the daily search for device
+// firmware found waits for the mirror's resynchronisation. The pairing manager is built later,
 // with the REST server, and nudges through the returned value.
 func startBoxNotices(ctx context.Context, cfg *config.Config, d boxNoticeDeps, logger *slog.Logger) *boxNotices {
 	if logger == nil {
