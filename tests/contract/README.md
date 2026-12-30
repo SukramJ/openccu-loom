@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 11 of 586.
+Guards without a doc comment: 11 of 587.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -309,6 +309,7 @@ Guards without a doc comment: 11 of 586.
 | TestRecoveryContractEveryConnectionStageHasItsOwnValue | recovery_stage_contract_test.go | TestRecoveryContractEveryConnectionStageHasItsOwnValue pins that each stage of go-hmrpc's recovery attempt reaches the API under its own value: a stage the mapping does not know reports as idle, which would hide a running attempt behind "between attempts". |
 | TestRecoveryContractStageEnumValuesAreStable | recovery_stage_contract_test.go | TestRecoveryContractStageEnumValuesAreStable pins every RecoveryStage value the daemon publishes. |
 | TestEveryRegistryWalkerHasAnAdoptSeam | registry_walker_adopt_seam_test.go | TestEveryRegistryWalkerHasAnAdoptSeam asserts that every collaborator which subscribes to a central's event bus by walking the shared registry also exposes a per-central seam the composition root calls when a CCU is adopted at runtime. |
+| TestReleaseWorkflowPublishesFromPinnedTools | release_workflow_test.go | TestReleaseWorkflowPublishesFromPinnedTools pins what may run in a release. |
 | TestUnobservedSweepLoadsTheSharedRelevantInitSet | relevant_init_shared_set_test.go | TestUnobservedSweepLoadsTheSharedRelevantInitSet pins the reconciler's unobserved sweep to [hmenum.RelevantInitParameters], the single definition of the channel-0 bootstrap set that the CCU/CUxD/hotplug seed also walks. |
 | TestReliabilityCatalogueTreatsDaemonWritesAsWrites | reliability_catalogue_test.go | TestReliabilityCatalogueTreatsDaemonWritesAsWrites pins the method catalogue the reliability stack classifies by. |
 | TestCircuitBreakerHalfOpenFailReopens | reliability_constants_test.go | — (no doc comment) |
