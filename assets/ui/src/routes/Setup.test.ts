@@ -10,6 +10,7 @@ import { render, cleanup, fireEvent, waitFor, screen } from "@testing-library/sv
 // ---------------------------------------------------------------------------
 
 const mockSubmitSetup = vi.fn();
+const mockListDiscovered = vi.fn();
 const mockComplete = vi.fn();
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
@@ -35,7 +36,7 @@ vi.mock("$lib/stores/centrals.svelte", () => ({
 vi.mock("$lib/api/client", () => ({
   api: {
     submitSetup: (...args: unknown[]) => mockSubmitSetup(...args),
-    listDiscoveredCentrals: vi.fn().mockResolvedValue([]),
+    listDiscoveredCentrals: (...args: unknown[]) => mockListDiscovered(...args),
   },
   ApiError: class ApiError extends Error {
     public readonly status: number;
@@ -100,6 +101,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   // Default: submitSetup succeeds.
   mockSubmitSetup.mockResolvedValue(undefined);
+  mockListDiscovered.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -221,6 +223,34 @@ describe("Setup wizard — full walkthrough (CCU + MQTT disabled)", () => {
       expect(mockToastSuccess).toHaveBeenCalledOnce();
       expect(mockComplete).toHaveBeenCalledOnce();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Discovered CCUs in step 3
+// ---------------------------------------------------------------------------
+
+describe("Setup wizard — discovered CCUs", () => {
+  it("offers two hosts that report the same serial and takes over the chosen one", async () => {
+    mockListDiscovered.mockResolvedValue(
+      ["192.0.2.29", "192.0.2.30"].map((host) => ({
+        serial: "SER-1",
+        name: "Hausanlage",
+        host,
+        suggested_host: host,
+        system_type: "ccu",
+        last_seen: "2026-01-01T00:00:00Z",
+        already_configured: false,
+      })),
+    );
+    render(Setup);
+    await fillAndAdvanceAdminStep();
+    await fireEvent.click(screen.getByRole("button", { name: "setup.next" }));
+
+    expect(await screen.findByRole("button", { name: /192\.0\.2\.29/ })).toBeInTheDocument();
+    await fireEvent.click(await screen.findByRole("button", { name: /192\.0\.2\.30/ }));
+
+    expect(screen.getByLabelText("setup.ccu.host")).toHaveValue("192.0.2.30");
   });
 });
 

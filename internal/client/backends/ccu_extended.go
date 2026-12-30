@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/client/rega"
 	"github.com/SukramJ/openccu-loom/internal/httpx"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -434,6 +435,9 @@ func (b *CcuBackend) RenameDevice(ctx context.Context, iseID int, newName string
 	if b.json == nil {
 		return false, ErrUnsupported
 	}
+	if err := rega.CheckMethodText(newName); err != nil {
+		return false, err
+	}
 	_, err := b.json.Call(ctx, "Device.setName", map[string]any{
 		"id":   strconv.Itoa(iseID),
 		"name": newName,
@@ -446,6 +450,9 @@ func (b *CcuBackend) RenameDevice(ctx context.Context, iseID int, newName string
 func (b *CcuBackend) RenameChannel(ctx context.Context, iseID int, newName string) (bool, error) {
 	if b.json == nil {
 		return false, ErrUnsupported
+	}
+	if err := rega.CheckMethodText(newName); err != nil {
+		return false, err
 	}
 	_, err := b.json.Call(ctx, "Channel.setName", map[string]any{
 		"id":   strconv.Itoa(iseID),
@@ -501,6 +508,9 @@ func (b *CcuBackend) ExecuteProgram(ctx context.Context, iseID string) (bool, er
 func (b *CcuBackend) GetSystemVariable(ctx context.Context, name string) (any, error) {
 	if b.json == nil {
 		return nil, ErrUnsupported
+	}
+	if err := rega.CheckMethodText(name); err != nil {
+		return nil, err
 	}
 	raw, err := b.json.Call(ctx, "SysVar.getValueByName", map[string]any{
 		"name": name,
@@ -701,7 +711,8 @@ func (b *CcuBackend) downloadBackup(ctx context.Context) ([]byte, error) {
 
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("ccu.CreateBackupAndDownload: download: %w", err)
+		// The URL in the error carries the session id.
+		return nil, fmt.Errorf("ccu.CreateBackupAndDownload: download: %w", httpx.WithoutURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -886,6 +897,9 @@ func (b *CcuBackend) EnterRecoveryMode(ctx context.Context) error {
 func (b *CcuBackend) DeleteSystemVariable(ctx context.Context, name string) (bool, error) {
 	if b.json == nil {
 		return false, ErrUnsupported
+	}
+	if err := rega.CheckMethodText(name); err != nil {
+		return false, err
 	}
 	_, err := b.json.Call(ctx, "SysVar.deleteSysVarByName", map[string]any{"name": name})
 	return err == nil, err

@@ -151,6 +151,38 @@ func TestListDiscoveredCCUs_FiltersIgnoredAndMarksConfigured(t *testing.T) {
 	}
 }
 
+// TestListDiscoveredCCUs_SameSerialOnTwoHosts verifies that a serial two hosts
+// report is listed once per host, and that ignoring the serial hides both.
+func TestListDiscoveredCCUs_SameSerialOnTwoHosts(t *testing.T) {
+	t.Parallel()
+
+	ignoreStore := newFakeIgnoreStore()
+	deps := &DiscoveryDeps{
+		Discoverer: &fakeDiscoveredLister{ccus: []ssdp.DiscoveredCCU{
+			{Serial: "SER001", Name: "Otto", Host: "192.0.2.29"},
+			{Serial: "SER001", Name: "Otto", Host: "192.0.2.30"},
+		}},
+		Ignore: ignoreStore,
+	}
+	list := func() []discoveredCCU {
+		w := httptest.NewRecorder()
+		ListDiscoveredCCUs(deps).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/centrals/discovered", http.NoBody))
+		var body []discoveredCCU
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		return body
+	}
+
+	if got := list(); len(got) != 2 || got[0].Host != "192.0.2.29" || got[1].Host != "192.0.2.30" {
+		t.Fatalf("listed %+v, want one entry per host", got)
+	}
+	_ = ignoreStore.Add(context.Background(), sqlite.IgnoredCCU{Serial: "SER001"})
+	if got := list(); len(got) != 0 {
+		t.Errorf("listed %+v after the serial was ignored, want none", got)
+	}
+}
+
 // TestListDiscoveredCCUs_NilDiscoverer_ReturnsEmpty verifies that a nil
 // Discoverer causes the handler to return an empty JSON array.
 func TestListDiscoveredCCUs_NilDiscoverer_ReturnsEmpty(t *testing.T) {

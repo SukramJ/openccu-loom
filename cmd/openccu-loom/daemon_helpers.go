@@ -18,6 +18,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/netroute"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
+	"github.com/SukramJ/openccu-loom/internal/wiring"
 )
 
 // configuredCentralNames returns the names of every configured central,
@@ -61,9 +62,13 @@ func liveCentralNames(cfg *config.Config, reg *central.Registry) []string {
 // record moved keeps being refused.
 const callbackAllowlistRefresh = 30 * time.Second
 
+// callbackAllowlistTimeout bounds one refresh. A central being adopted waits
+// for it, and a name server that does not answer must not hold that up long.
+const callbackAllowlistTimeout = 5 * time.Second
+
 // newCallbackAllowlist returns the source-IP allowlist for both callback
-// listeners, or nil (accept-all) unless cfg.Callback.RestrictSourceIPs is
-// set — preserving the default open-LAN behaviour.
+// listeners, or nil (accept-all) when cfg.Callback.RestrictSourceIPs is
+// false.
 //
 // The result is a resolver, not a snapshot. The CCU set is not fixed at boot:
 // adding a central is an explicitly restart-free operation, and the
@@ -78,9 +83,11 @@ const callbackAllowlistRefresh = 30 * time.Second
 // runtime adopt writes. Loopback is always included so a co-located CCU
 // (pushing from 127.0.0.1) keeps working. A host that is an IP literal
 // becomes a /32 or /128; a hostname is resolved to all of its A/AAAA records,
-// and one that fails to resolve is skipped with a warning rather than
-// silently blackholed — the operator opted in, so a visible log beats an
-// invisible drop.
+// and one that fails to resolve keeps the addresses it had, with a warning.
+//
+// reg makes a central adopted or restarted at runtime known at once, before
+// its CCU is told where to call back: the first callbacks come during that
+// very call. Its row is stored by then.
 //
 // Resolution runs on its own goroutine, ticking until ctx is done, so no DNS
 // lookup ever blocks an Accept. The first list is resolved synchronously, so
@@ -89,15 +96,39 @@ func newCallbackAllowlist(
 	ctx context.Context,
 	cfg *config.Config,
 	centrals *sqlitestore.CentralsStore,
+	reg *central.Registry,
 	logger *slog.Logger,
 ) func() []netip.Prefix {
-	if !cfg.Callback.RestrictSourceIPs {
+	if !cfg.Callback.SourceIPsRestricted() {
 		return nil
 	}
-	return newLiveCallbackAllowlist(ctx, cfg, centrals, logger, callbackAllowlistRefresh)
+	live := newLiveCallbackAllowlist(ctx, cfg, centrals, logger, callbackAllowlistRefresh)
+	if reg == nil {
+		return live.prefixes
+	}
+	booted := make(map[string]struct{})
+	for _, name := range reg.Names() {
+		booted[name] = struct{}{}
+	}
+	remove := reg.OnRegisterDeclared(wiring.Seam{
+		Name:         "callback.allowlist",
+		Collaborator: "*callbackAllowlist",
+		Phase:        wiring.PhasePerCentral,
+		Why:          "the CCU of a central added at runtime is refused on the callback ports until the next refresh, and its first callbacks come at once",
+	}, func(u *central.Unit) func() {
+		if _, known := booted[u.Name()]; known {
+			// Covered by the first resolve; only a restart needs a new one.
+			delete(booted, u.Name())
+			return nil
+		}
+		live.refresh(ctx)
+		return nil
+	})
+	context.AfterFunc(ctx, remove)
+	return live.prefixes
 }
 
-// newLiveCallbackAllowlist is [newCallbackAllowlist] past the opt-in gate,
+// newLiveCallbackAllowlist is [newCallbackAllowlist] past the switch,
 // with the refresh cadence as a parameter so the loop can be exercised
 // without waiting out the production interval.
 func newLiveCallbackAllowlist(
@@ -106,20 +137,28 @@ func newLiveCallbackAllowlist(
 	centrals *sqlitestore.CentralsStore,
 	logger *slog.Logger,
 	refresh time.Duration,
-) func() []netip.Prefix {
-	live := &callbackAllowlist{cfg: cfg, centrals: centrals, logger: logger}
-	live.store(live.resolve(ctx))
+) *callbackAllowlist {
+	live := &callbackAllowlist{cfg: cfg, centrals: centrals, logger: logger, known: make(map[string][]netip.Prefix)}
+	live.refresh(ctx)
 	go live.run(ctx, refresh)
-	return live.prefixes
+	return live
 }
 
 // callbackAllowlist holds the most recently resolved prefix set. Readers are
-// the two listeners' accept paths, which must never block; the single writer
-// is the refresh goroutine [newCallbackAllowlist] starts.
+// the two listeners' accept paths, which must never block; the writers are the
+// refresh goroutine and a central that registers.
 type callbackAllowlist struct {
 	cfg      *config.Config
 	centrals *sqlitestore.CentralsStore
 	logger   *slog.Logger
+
+	// refreshMu makes one refresh a whole: an older look at the centrals
+	// must not replace the result of a newer one. It guards rows and known.
+	refreshMu sync.Mutex
+	// rows is the last list of centrals the store returned.
+	rows []sqlitestore.CentralRow
+	// known holds the last addresses of each host name.
+	known map[string][]netip.Prefix
 
 	mu      sync.RWMutex
 	current []netip.Prefix
@@ -133,7 +172,13 @@ func (a *callbackAllowlist) prefixes() []netip.Prefix {
 	return a.current
 }
 
-func (a *callbackAllowlist) store(prefixes []netip.Prefix) {
+// refresh resolves the centrals and replaces the list.
+func (a *callbackAllowlist) refresh(ctx context.Context) {
+	a.refreshMu.Lock()
+	defer a.refreshMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, callbackAllowlistTimeout)
+	defer cancel()
+	prefixes := a.resolve(ctx)
 	a.mu.Lock()
 	a.current = prefixes
 	a.mu.Unlock()
@@ -149,7 +194,7 @@ func (a *callbackAllowlist) run(ctx context.Context, refresh time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			a.store(a.resolve(ctx))
+			a.refresh(ctx)
 		}
 	}
 }
@@ -158,6 +203,12 @@ func (a *callbackAllowlist) resolve(ctx context.Context) []netip.Prefix {
 	out := []netip.Prefix{
 		netip.MustParsePrefix("127.0.0.0/8"),
 		netip.MustParsePrefix("::1/128"),
+	}
+	// A CCU on this machine that calls the advertised public address comes
+	// from that address, not from loopback.
+	if own, err := netip.ParseAddr(a.cfg.Callback.PublicHost); err == nil {
+		own = own.Unmap()
+		out = append(out, netip.PrefixFrom(own, own.BitLen()))
 	}
 	seen := make(map[string]struct{}, len(a.cfg.Centrals))
 	for i := range a.cfg.Centrals {
@@ -168,11 +219,12 @@ func (a *callbackAllowlist) resolve(ctx context.Context) []netip.Prefix {
 	}
 	rows, err := a.centrals.List(ctx)
 	if err != nil {
-		// The boot-config tier still holds; a transient store error must not
-		// shrink the allowlist to loopback-plus-nothing.
+		// A transient store error must not drop a central added at runtime,
+		// so the last list holds.
 		a.logger.Warn("callback.allowlist.centrals.list", slog.String("err", err.Error()))
-		return out
+		rows = a.rows
 	}
+	a.rows = rows
 	for i := range rows {
 		if !rows[i].Enabled {
 			continue
@@ -201,15 +253,17 @@ func (a *callbackAllowlist) appendHost(ctx context.Context, out []netip.Prefix, 
 		a.logger.Warn("callback.allowlist.resolve.failed",
 			slog.String("central", name),
 			slog.String("host", host))
-		return out
+		return append(out, a.known[host]...)
 	}
+	prefixes := make([]netip.Prefix, 0, len(ips))
 	for _, ip := range ips {
 		if addr, ok := netip.AddrFromSlice(ip.IP); ok {
 			addr = addr.Unmap()
-			out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+			prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
 		}
 	}
-	return out
+	a.known[host] = prefixes
+	return append(out, prefixes...)
 }
 
 // callbackHostFor resolves the host the CCU `cc` should push callbacks

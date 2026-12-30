@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.22.1
+  version: 21.23.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -7851,6 +7851,7 @@ paths:
                 $ref: "#/components/schemas/PutConfigSectionResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     delete:
@@ -7865,6 +7866,7 @@ paths:
         "204":
           description: Deleted (idempotent — 204 even if section was absent)
         "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
@@ -7892,6 +7894,7 @@ paths:
         "204":
           description: Reset (idempotent — 204 even if already at default)
         "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
@@ -8186,6 +8189,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404":
           $ref: "#/components/responses/NotFound"
+        "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   # ---- Centrals CRUD (Wave-C) ----
@@ -8468,6 +8472,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
     delete:
       operationId: deleteCentral
@@ -8487,6 +8492,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404":
           $ref: "#/components/responses/NotFound"
+        "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /alarm/state:

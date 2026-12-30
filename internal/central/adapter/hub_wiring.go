@@ -2266,6 +2266,9 @@ func (w *hubJSONRPCWriter) DeleteProgram(ctx context.Context, id string) error {
 func (w *hubJSONRPCWriter) SetSysvar(ctx context.Context, name string, value any) error {
 	s, isString := value.(string)
 	if !isString {
+		if err := rega.CheckMethodText(name); err != nil {
+			return err
+		}
 		return w.json.SetSystemVariable(ctx, name, value)
 	}
 	out, err := w.rega.Run(ctx, hmenum.RegaScriptSetSystemVariable, map[string]string{
@@ -2312,6 +2315,9 @@ func (w *hubJSONRPCWriter) CreateSysvar(ctx context.Context, spec hub.SysvarCrea
 	// Custom binary value labels only apply to BOOL/ALARM and force the
 	// Rega path — the native createBool has no value-name parameter.
 	customLabels := spec.ValueName0 != "" || spec.ValueName1 != ""
+	if err := rega.CheckMethodText(append([]string{spec.Name, spec.Min, spec.Max}, spec.ValueList...)...); err != nil {
+		return err
+	}
 	if spec.Unit == "" && spec.Description == "" && !customLabels {
 		switch spec.ValueType {
 		case "BOOL":
@@ -2421,6 +2427,9 @@ func (w *hubJSONRPCWriter) resolveChannelISEID(ctx context.Context, address stri
 // `SysVar.deleteSysVarByName`. A ReGa script would add an encoding hop and
 // no behaviour the JSON-RPC call does not already cover.
 func (w *hubJSONRPCWriter) DeleteSysvar(ctx context.Context, name string) error {
+	if err := rega.CheckMethodText(name); err != nil {
+		return err
+	}
 	return w.json.Call(ctx, "SysVar.deleteSysVarByName", map[string]any{
 		"name": name,
 	}, nil)

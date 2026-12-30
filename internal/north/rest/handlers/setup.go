@@ -37,7 +37,7 @@ type SetupService struct {
 	Sections *sqlite.ConfigSectionStore
 	// Required reports first-run state: true only when there is no way to
 	// authenticate yet (no local admin, no YAML user, no CCU-delegated login,
-	// no OIDC) AND the operator has not closed the surface. It is the
+	// no OIDC, no login through Home Assistant or the openccu-lite box) AND the operator has not closed the surface. It is the
 	// daemon's firstRunNeedsSetup probe. When false the finalize endpoint is
 	// closed so nobody can register a second admin.
 	Required func(context.Context) bool
@@ -137,6 +137,11 @@ func (c *setupCCU) centralConfig() *config.CentralConfig {
 
 // minSetupPasswordLen is the least length of the first admin password.
 const minSetupPasswordLen = 8
+
+// maxSetupPasswordLen is the longest password bcrypt can hash, in bytes. A
+// longer one fails when the user is written, which is the last step, after
+// the other settings are stored.
+const maxSetupPasswordLen = 72
 
 // SetupStatus reports whether first-run onboarding is still required. The SPA
 // probes it on boot to decide between the setup wizard and the login screen.
@@ -275,6 +280,9 @@ func validateSetup(req *setupRequest) string {
 	}
 	if len(req.Admin.Password) < minSetupPasswordLen {
 		return "admin.password must be at least 8 characters"
+	}
+	if len(req.Admin.Password) > maxSetupPasswordLen {
+		return "admin.password must be at most 72 bytes"
 	}
 	if auth.IsPasswordHash(req.Admin.Password) {
 		return "admin.password must not be a password hash"

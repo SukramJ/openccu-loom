@@ -4,6 +4,49 @@ All notable changes to OpenCCU-Loom are recorded in this file.
 The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+This release tightens several defaults. Please update, and read the first two
+points before you do if Loom runs in Docker or as a Home Assistant add-on.
+
+### Changed
+
+- **Loom accepts callbacks only from the configured CCUs.**
+  `callback.restrict_source_ips` is now on by default, also in existing
+  installations whose config file does not set it. If no values arrive after
+  the update and the log shows `callback.peer.refused`, a NAT or a container
+  network rewrites the address of your CCU: switch
+  **Restrict callbacks to CCU IPs** off in the settings and restart Loom.
+- **The first setup is closed where Home Assistant or the openccu-lite box logs
+  you in.** On the Home Assistant add-on, port 8119 no longer offers the setup
+  wizard; open Loom from the Home Assistant sidebar and create users and tokens
+  there. The setup also stays closed when the stored settings or CCUs cannot be
+  read.
+- **The last way to log in cannot be removed.** Deleting the last API token, or
+  deleting or switching off the last CCU whose users log in, or switching the
+  only login off in the settings, is answered with 409 while no other login
+  exists. Create a local administrator first. API 21.23.0.
+- **The Home Assistant login is taken over only from the Supervisor's own
+  address** (`172.30.32.2`), no longer from its whole Docker network. A
+  `trusted_proxy_cidr` you have set stays as it is.
+- **Names of devices, channels and system variables must not contain a backslash
+  or a control character.** Such a name is refused before it is sent to the CCU.
+  We recommend a current CCU firmware: OpenCCU 3.89.8.20260719 or newer.
+- **CCU search:** a CCU is listed only with the address it answers from, and two
+  CCUs that report the same serial number are both shown.
+- **Alarm:** arming a zone again in the mode it is already in, from a source that
+  needs a code to disarm (MQTT for example), leaves it armed instead of starting
+  the exit delay over.
+
+### Fixed
+
+- The first setup refuses an administrator password longer than 72 bytes before
+  it stores anything; it failed at the last step before.
+- Error messages about failed requests to the CCU no longer contain the address
+  of the request.
+- CCU add-on: the check for a new version verifies GitHub's certificate and
+  shows only a version number.
+
 ## [0.128.0] - 2026-12-30
 
 ### Added

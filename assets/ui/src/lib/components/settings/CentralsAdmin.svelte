@@ -686,7 +686,7 @@
       <EmptyState message={t("discovery.empty")} icon="mdi:radio-tower" />
     {:else}
       <div class="space-y-2">
-        {#each discovered as ccu (ccu.serial)}
+        {#each discovered as ccu (`${ccu.serial}@${ccu.host}`)}
           <Card class="flex flex-wrap items-center gap-3 px-4 py-3">
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">

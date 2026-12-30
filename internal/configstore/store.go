@@ -340,6 +340,33 @@ func (s *Store) Effective(ctx context.Context) (*EffectiveResult, error) {
 	return &EffectiveResult{Config: cfg, Sources: srcs}, nil
 }
 
+// EffectiveWith is [Store.Effective] as it would be with raw stored as
+// section sec, or with no row for sec when raw is nil. Nothing is written.
+func (s *Store) EffectiveWith(ctx context.Context, sec Section, raw []byte) (*EffectiveResult, error) {
+	candidate := *s
+	candidate.sections = replacedSection{SectionLoader: s.sections, section: string(sec), raw: raw}
+	return candidate.Effective(ctx)
+}
+
+// replacedSection is a section store that answers one section with other
+// content than it holds.
+type replacedSection struct {
+	SectionLoader
+	section string
+	raw     []byte
+}
+
+// Get implements [SectionLoader].
+func (r replacedSection) Get(ctx context.Context, section string) (sqlite.SectionRow, error) {
+	if section != r.section {
+		return r.SectionLoader.Get(ctx, section)
+	}
+	if r.raw == nil {
+		return sqlite.SectionRow{}, sqlite.ErrSectionNotFound
+	}
+	return sqlite.SectionRow{Section: section, ValueJSON: r.raw}, nil
+}
+
 // PlaintextSecretsAllowed reports whether the operator opted into storing a
 // central's CCU password in the clear, i.e. the `security` section's
 // allow_plaintext_secrets flag. It is read live (not cached) so a change the

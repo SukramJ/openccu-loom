@@ -34,13 +34,15 @@ type configInputs struct {
 	// would collide on that one port. Before this was set, the second and
 	// every later daemon in a parallel run came up with no BIN-RPC listener
 	// at all, reporting itself healthy while no CUxD event could arrive.
-	BinPort    int
-	AuthMode   AuthMode
-	MQTTBroker string // "tcp://127.0.0.1:<port>" or ""
-	OIDCIssuer string // "http://127.0.0.1:<port>" or ""
-	CCUHost    string // "127.0.0.1"
-	CCUXMLRPC  int    // godevccu XML-RPC port
-	CCUJSONRPC int    // godevccu JSON-RPC port (CentralConfig.JSONRPCPort)
+	BinPort  int
+	AuthMode AuthMode
+	// NoLocalUser is [Options.NoLocalUser].
+	NoLocalUser bool
+	MQTTBroker  string // "tcp://127.0.0.1:<port>" or ""
+	OIDCIssuer  string // "http://127.0.0.1:<port>" or ""
+	CCUHost     string // "127.0.0.1"
+	CCUXMLRPC   int    // godevccu XML-RPC port
+	CCUJSONRPC  int    // godevccu JSON-RPC port (CentralConfig.JSONRPCPort)
 	// CheckConnectionInterval shortens the central's keep-alive cadence
 	// (15 s by default). Zero or a negative value keeps the default. Use a
 	// short value (e.g. 5 s) in tests that need fast outage detection.
@@ -206,7 +208,7 @@ func buildConfigYAML(in configInputs) string {
 	fmt.Fprintf(&b, "      basic_enabled: %s\n", basicEnabled)
 	fmt.Fprintf(&b, "      bearer_enabled: %s\n", bearerEnabled)
 	fmt.Fprintf(&b, "      session_enabled: %s\n", sessionEnabled)
-	fmt.Fprintf(&b, "      users:\n        %s: %q\n", AdminUser, AdminPass)
+	b.WriteString(usersYAML(in))
 	fmt.Fprintf(&b, "      tokens:\n%s", tokensBlock)
 	fmt.Fprintf(&b, "%s", oidcBlock)
 	_ = oidcEnabled // currently encoded inside oidcBlock
@@ -292,4 +294,12 @@ func boolYAML(b bool) string {
 		return "true"
 	}
 	return "false"
+}
+
+// usersYAML is the local admin of the auth block, or nothing.
+func usersYAML(in configInputs) string {
+	if in.NoLocalUser {
+		return ""
+	}
+	return fmt.Sprintf("      users:\n        %s: %q\n", AdminUser, AdminPass)
 }

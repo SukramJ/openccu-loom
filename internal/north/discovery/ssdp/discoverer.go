@@ -13,16 +13,32 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/SukramJ/openccu-loom/internal/httpx"
 )
 
 const (
 	maxDescriptionBytes = 64 * 1024
 	fetchTimeout        = 5 * time.Second
+	// scanFetchTimeout ends the fetches of one scan, so responders that do not
+	// serve their description cannot hold up the next scan.
+	scanFetchTimeout = 30 * time.Second
+	// maxConcurrentFetches keeps one slow responder from delaying the others
+	// while a scan stays light on a small host.
+	maxConcurrentFetches = 4
+	// maxEntries is twice what one scan can find, so making room never drops a
+	// central that answered in the current scan.
+	maxEntries = 2 * maxLocationsPerScan
 	// staleAfter drops a CCU that has not answered for this long, so a central
 	// taken off the network disappears from the list within a few scans.
 	staleAfter = 5 * time.Minute
 )
+
+// entryKey identifies a found central by serial and host. Two hosts that report
+// the same serial are two entries, so the operator sees both addresses and
+// neither replaces the other.
+type entryKey struct{ serial, host string }
 
 // Discoverer runs the periodic SSDP scan and holds the set of currently-seen
 // central units. It follows the Start/Stop lifecycle of the mDNS advertiser so
@@ -36,10 +52,10 @@ type Discoverer struct {
 	// network path; a test replaces them because the scan loop is otherwise
 	// only observable against a live LAN segment.
 	sourceIPs func() []net.IP
-	search    func(ctx context.Context, srcIP net.IP) ([]string, error)
+	search    func(ctx context.Context, srcIP net.IP) ([]answer, error)
 
 	mu     sync.RWMutex
-	found  map[string]DiscoveredCCU
+	found  map[entryKey]DiscoveredCCU
 	cancel context.CancelFunc
 	done   chan struct{}
 }
@@ -56,10 +72,24 @@ func New(interval time.Duration, logger *slog.Logger) *Discoverer {
 	return &Discoverer{
 		interval:  interval,
 		logger:    logger,
-		http:      httpx.NewClient(fetchTimeout),
+		http:      newDescriptionClient(),
 		sourceIPs: multicastSourceIPs,
 		search:    searchFrom,
-		found:     make(map[string]DiscoveredCCU),
+		found:     make(map[entryKey]DiscoveredCCU),
+	}
+}
+
+// newDescriptionClient returns the client that fetches device descriptions. It
+// connects directly, because the responder is on the local network, and it
+// returns a redirect as the response instead of following it: a description is
+// served by the responder itself.
+func newDescriptionClient() *http.Client {
+	transport := httpx.NewTransport()
+	transport.Proxy = nil
+	return &http.Client{
+		Timeout:       fetchTimeout,
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
@@ -108,7 +138,7 @@ func (d *Discoverer) loop(ctx context.Context) {
 // fetch + parse each responder's device description, refresh the found-set, and
 // drop entries that have gone stale.
 func (d *Discoverer) scan(ctx context.Context) {
-	locations := make(map[string]struct{})
+	var set answerSet
 	for _, ip := range d.sourceIPs() {
 		// One probe blocks for the M-SEARCH read deadline, and a cancelled
 		// context does not shorten a deadline that is already set, so without
@@ -116,39 +146,62 @@ func (d *Discoverer) scan(ctx context.Context) {
 		if ctx.Err() != nil {
 			break
 		}
-		locs, err := d.search(ctx, ip)
+		answers, err := d.search(ctx, ip)
 		if err != nil {
 			d.logger.Debug("discovery.ssdp.search_failed",
 				slog.String("src", ip.String()), slog.String("err", err.Error()))
 			continue
 		}
-		for _, l := range locs {
-			locations[l] = struct{}{}
+		for _, a := range answers {
+			set.add(a)
 		}
 	}
 
 	now := time.Now()
-	for loc := range locations {
-		if ctx.Err() != nil {
-			return
+	fetchCtx, cancel := context.WithTimeout(ctx, scanFetchTimeout)
+	defer cancel()
+	var fetches errgroup.Group
+	fetches.SetLimit(maxConcurrentFetches)
+	for _, a := range set.answers {
+		if fetchCtx.Err() != nil {
+			break
 		}
-		ccu, ok := d.fetch(ctx, loc)
-		if !ok {
-			continue
-		}
-		ccu.LastSeen = now
-		d.mu.Lock()
-		d.found[ccu.Serial] = ccu
-		d.mu.Unlock()
+		fetches.Go(func() error {
+			if ccu, ok := d.fetch(fetchCtx, a.location); ok {
+				ccu.LastSeen = now
+				d.store(ccu)
+			}
+			return nil
+		})
 	}
+	_ = fetches.Wait() // the fetches report no error; a missing description is no entry
 
 	d.mu.Lock()
-	for serial := range d.found {
-		if now.Sub(d.found[serial].LastSeen) > staleAfter {
-			delete(d.found, serial)
+	for key := range d.found {
+		if now.Sub(d.found[key].LastSeen) > staleAfter {
+			delete(d.found, key)
 		}
 	}
 	d.mu.Unlock()
+}
+
+// store adds or refreshes ccu. A full list makes room by dropping the entry
+// that has not answered for the longest time.
+func (d *Discoverer) store(ccu DiscoveredCCU) {
+	key := entryKey{serial: ccu.Serial, host: ccu.Host}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, known := d.found[key]; !known && len(d.found) >= maxEntries {
+		var oldest entryKey
+		var oldestSeen time.Time
+		for k := range d.found {
+			if seen := d.found[k].LastSeen; oldestSeen.IsZero() || seen.Before(oldestSeen) {
+				oldest, oldestSeen = k, seen
+			}
+		}
+		delete(d.found, oldest)
+	}
+	d.found[key] = ccu
 }
 
 // fetch GETs a device-description URL and parses it into a DiscoveredCCU.
@@ -172,8 +225,8 @@ func (d *Discoverer) fetch(ctx context.Context, loc string) (DiscoveredCCU, bool
 	return parseDeviceDescription(body, loc)
 }
 
-// List returns the currently-seen central units, sorted by name for a stable
-// display order. Never returns nil.
+// List returns the currently-seen central units, sorted by name, serial and
+// host for a stable display order. Never returns nil.
 func (d *Discoverer) List() []DiscoveredCCU {
 	if d == nil {
 		return nil
@@ -181,14 +234,17 @@ func (d *Discoverer) List() []DiscoveredCCU {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	out := make([]DiscoveredCCU, 0, len(d.found))
-	for serial := range d.found {
-		out = append(out, d.found[serial])
+	for key := range d.found {
+		out = append(out, d.found[key])
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Name != out[j].Name {
 			return out[i].Name < out[j].Name
 		}
-		return out[i].Serial < out[j].Serial
+		if out[i].Serial != out[j].Serial {
+			return out[i].Serial < out[j].Serial
+		}
+		return out[i].Host < out[j].Host
 	})
 	return out
 }

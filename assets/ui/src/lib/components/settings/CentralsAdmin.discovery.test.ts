@@ -138,6 +138,34 @@ describe("CentralsAdmin — discovered CCUs", () => {
     });
   });
 
+  it("lists two hosts that report the same serial and adopts the chosen one", async () => {
+    mockListDiscovered.mockResolvedValue([
+      makeCCU({ serial: "SER-1", host: "192.0.2.29", suggested_host: "192.0.2.29" }),
+      makeCCU({ serial: "SER-1", host: "192.0.2.30", suggested_host: "192.0.2.30" }),
+    ]);
+
+    const { container } = render(CentralsAdmin);
+
+    const addButtons = await waitFor(() => {
+      const buttons = Array.from(container.querySelectorAll("button")).filter(
+        (b) => b.textContent?.trim() === "discovery.add",
+      );
+      expect(buttons).toHaveLength(2);
+      return buttons;
+    });
+    expect(container.textContent).toContain("192.0.2.29");
+    expect(container.textContent).toContain("192.0.2.30");
+
+    await fireEvent.click(addButtons[1]);
+    await waitFor(() => {
+      const values = Array.from(
+        container.querySelectorAll<HTMLInputElement>("input[type='text']"),
+      ).map((input) => input.value);
+      expect(values).toContain("192.0.2.30");
+      expect(values).not.toContain("192.0.2.29");
+    });
+  });
+
   it("calls ignoreDiscoveredCentral with the serial when confirmed", async () => {
     const serial = "SN-TESTSERIAL";
     mockListDiscovered.mockResolvedValue([makeCCU({ serial, name: "CCU-Ignore" })]);

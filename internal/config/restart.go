@@ -154,7 +154,7 @@ func processRestartRules() []RestartRule {
 		// believes is live is worse than one that says "restart to apply".
 		{
 			Path:    "callback.restrict_source_ips",
-			Differs: func(b, e *Config) bool { return b.Callback.RestrictSourceIPs != e.Callback.RestrictSourceIPs },
+			Differs: func(b, e *Config) bool { return b.Callback.SourceIPsRestricted() != e.Callback.SourceIPsRestricted() },
 		},
 		{
 			Path:    "callback.max_connections",

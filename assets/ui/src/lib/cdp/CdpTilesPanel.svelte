@@ -227,7 +227,7 @@
     </div>
     {#if elapsed > 8000}
       <p class="mt-2">
-        {@html t("cdp.panel.server_unresponsive", { addr: detail.address })}
+        {t("cdp.panel.server_unresponsive", { addr: detail.address })}
       </p>
     {/if}
   </div>

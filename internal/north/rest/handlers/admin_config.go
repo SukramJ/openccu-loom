@@ -816,6 +816,9 @@ func PutConfigSection(svc ConfigAdminService, rec audit.Recorder, applier Sectio
 		updatedBy := identityFromCtx(r.Context())
 		row, err := svc.PutSection(r.Context(), section, persist, updatedBy)
 		if err != nil {
+			if writeLastLoginRefusal(w, r, err) {
+				return
+			}
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Section save failed", err)
 			return
 		}
@@ -886,6 +889,9 @@ func DeleteConfigSection(svc ConfigAdminService, rec audit.Recorder) http.Handle
 			return
 		}
 		if err != nil {
+			if writeLastLoginRefusal(w, r, err) {
+				return
+			}
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Section delete failed", err)
 			return
 		}

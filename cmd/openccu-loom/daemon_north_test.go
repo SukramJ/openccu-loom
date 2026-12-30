@@ -195,7 +195,7 @@ func TestFirstRunProbeClosesSetupOnceATokenExists(t *testing.T) {
 	cfg := config.Default()
 	cfg.North.REST.Auth.CCU.Enabled = new(false)
 
-	probe := firstRunProbe(cfg, sqUsers, sqTokens, nil)
+	probe := firstRunProbe(cfg, sqUsers, sqTokens, nil, nil)
 	if !probe(ctx) {
 		t.Fatal("probe on an empty database = false, want true (genuine first run)")
 	}

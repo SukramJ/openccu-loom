@@ -368,7 +368,7 @@ north:
     auth:
       ha_ingress:
         enabled: ~                        # tri-state; unset = on in the Home Assistant add-on
-        trusted_proxy_cidr: "172.30.32.0/23"  # HA Supervisor subnet
+        trusted_proxy_cidr: "172.30.32.2/32"  # HA Supervisor
         role: admin                        # role granted to a trusted Ingress request
 ```
 

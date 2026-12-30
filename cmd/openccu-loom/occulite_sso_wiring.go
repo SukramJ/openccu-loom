@@ -35,15 +35,7 @@ func buildOcculiteSSOTrust(cfg *config.Config, logger *slog.Logger) auth.Occulit
 	if logger == nil {
 		logger = slog.Default()
 	}
-	oc := cfg.North.REST.Auth.OcculiteSSO
-	liteAddon := deploymentKind() == deployment.LiteAddon
-	// Tri-state: nil defaults to the lite-add-on stamp — ON beside the box
-	// whose gate strips the header, OFF everywhere else. An explicit value
-	// overrides.
-	enabled := liteAddon
-	if oc.Enabled != nil {
-		enabled = *oc.Enabled
-	}
+	enabled, liteAddon := occuliteSSOEnabled(cfg)
 	if !enabled {
 		return auth.OcculiteSSOTrust{}
 	}
@@ -68,6 +60,19 @@ func buildOcculiteSSOTrust(cfg *config.Config, logger *slog.Logger) auth.Occulit
 	logger.Info("auth.occulite_sso.enabled — box-shell sessions and box tokens are accepted after live verification against the local box",
 		slog.String("addon_scope", scope))
 	return auth.OcculiteSSOTrust{Enabled: true, Verifier: occulitebox.Verifier{Client: client}, AddonScope: scope}
+}
+
+// occuliteSSOEnabled resolves the switch of the box login and whether the
+// daemon runs beside a box, without which it stays inert.
+//
+// Tri-state: nil defaults to the lite-add-on stamp — ON beside the box whose
+// gate strips the header, OFF everywhere else. An explicit value overrides.
+func occuliteSSOEnabled(cfg *config.Config) (enabled, onBox bool) {
+	onBox = deploymentKind() == deployment.LiteAddon
+	if e := cfg.North.REST.Auth.OcculiteSSO.Enabled; e != nil {
+		return *e, onBox
+	}
+	return onBox, onBox
 }
 
 // liteAddonGateScope derives the add-on's gate scope ("addon:<id>") from the

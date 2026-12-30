@@ -180,10 +180,10 @@ func TestDiscovererListEmptyIsNeverNil(t *testing.T) {
 func TestDiscovererListSortsByNameThenSerial(t *testing.T) {
 	t.Parallel()
 	d := New(time.Minute, nil)
-	d.found = map[string]DiscoveredCCU{
-		"s3": {Serial: "s3", Name: "Zeta"},
-		"s1": {Serial: "s1", Name: "Alpha"},
-		"s2": {Serial: "s2", Name: "Alpha"}, // same name as s1 → tie-break on Serial
+	d.found = map[entryKey]DiscoveredCCU{
+		{serial: "s3"}: {Serial: "s3", Name: "Zeta"},
+		{serial: "s1"}: {Serial: "s1", Name: "Alpha"},
+		{serial: "s2"}: {Serial: "s2", Name: "Alpha"}, // same name as s1 → tie-break on Serial
 	}
 	got := d.List()
 	if len(got) != 3 {
@@ -210,9 +210,9 @@ func TestDiscovererScanEvictsStaleEntries(t *testing.T) {
 		// Seed one fresh and one already-stale entry directly (scan() only
 		// evicts; multicastSourceIPs()/searchFrom() are left untested here as
 		// they need real UDP sockets).
-		d.found = map[string]DiscoveredCCU{
-			"fresh": {Serial: "fresh", Name: "Fresh", LastSeen: base},
-			"stale": {Serial: "stale", Name: "Stale", LastSeen: base.Add(-staleAfter - time.Second)},
+		d.found = map[entryKey]DiscoveredCCU{
+			{serial: "fresh"}: {Serial: "fresh", Name: "Fresh", LastSeen: base},
+			{serial: "stale"}: {Serial: "stale", Name: "Stale", LastSeen: base.Add(-staleAfter - time.Second)},
 		}
 
 		// scan() calls multicastSourceIPs()/searchFrom() first, which is a real
@@ -247,7 +247,7 @@ func TestDiscovererScanStopsProbingOnCancel(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	probes := 0
-	d.search = func(context.Context, net.IP) ([]string, error) {
+	d.search = func(context.Context, net.IP) ([]answer, error) {
 		probes++
 		cancel() // shutdown lands while the first probe is in flight
 		return nil, nil
@@ -275,8 +275,8 @@ func TestDiscovererScanKeepsFreshEntries(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := New(time.Minute, nil)
 		base := time.Now()
-		d.found = map[string]DiscoveredCCU{
-			"fresh": {Serial: "fresh", Name: "Fresh", LastSeen: base.Add(-staleAfter + time.Second)},
+		d.found = map[entryKey]DiscoveredCCU{
+			{serial: "fresh"}: {Serial: "fresh", Name: "Fresh", LastSeen: base.Add(-staleAfter + time.Second)},
 		}
 
 		d.scan(cancelledContext(t))

@@ -65,6 +65,10 @@ type Options struct {
 	// AuthMode selects the authentication backend.
 	AuthMode AuthMode
 
+	// NoLocalUser leaves the local admin out of the config, so the backend
+	// of AuthMode is the only login.
+	NoLocalUser bool
+
 	// EnableMQTT brings up the embedded MQTT broker and wires the
 	// MQTT bridge. Off by default — most tests do not need it.
 	EnableMQTT bool
@@ -289,6 +293,7 @@ func Start(t *testing.T, opts Options) *Harness {
 		CallbackPortRange:       "20000-60000",
 		BinPort:                 binPortFor(t),
 		AuthMode:                opts.AuthMode,
+		NoLocalUser:             opts.NoLocalUser,
 		MQTTBroker:              h.mqttBroker,
 		OIDCIssuer:              h.opIssuer,
 		CCUHost:                 south.Host,
