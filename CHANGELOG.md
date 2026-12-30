@@ -4,10 +4,23 @@ All notable changes to OpenCCU-Loom are recorded in this file.
 The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.129.0] - 2026-12-30
 
-This release tightens several defaults. Please update, and read the first two
-points before you do if Loom runs in Docker or as a Home Assistant add-on.
+This release tightens several defaults. Please update, and check these points
+before you do:
+
+- **Everybody:** make a backup if you may want to go back. An earlier version
+  does not open the database afterwards. Everybody has to log in once more.
+- **Docker, NAT or an own container network:** callbacks are accepted from the
+  configured CCUs only.
+- **OIDC:** only users with a role get in.
+- **OpenCCU-Loom Remote:** an instance with an `http://` address needs
+  `allow_http: true`.
+- **Alarm with "Require code to disarm: Always":** every zone needs a PIN if it is
+  to be disarmed over MQTT, system variables or MCP.
+- **systemd:** the restart button needs two entries in the unit.
+
+The details are below.
 
 ### Changed
 
@@ -24,6 +37,27 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   has no such address. **Database migration 069:** make a backup before the
   update if you may want to go back; an earlier version does not open the
   database afterwards.
+- **OIDC lets in only who has a role. Before the update, check the roles of your
+  users at the provider.** Until now everybody who could log in at the provider
+  got into Loom as viewer. Somebody whose role claim names no Loom role is now
+  refused and the login page says so. Give them one with the new setting
+  `north.rest.auth.oidc.role_mapping` (for example `loom-users: viewer`), or
+  restore the old behaviour with `allow_without_role`. If OIDC is your only
+  login, create a local administrator first.
+- **OpenCCU-Loom Remote: an instance with an `http://` address needs
+  `allow_http: true`.** Until you set it in the add-on's configuration, the add-on
+  does not connect to that instance and shows what to do.
+- **Everybody has to log in once more after the update.** The database keeps only
+  a hash of a session from now on (database migration 070).
+- **Alarm: "Require code to disarm: Always" is meant literally.** Without a valid
+  PIN for the zone, MQTT, CCU system variables and MCP can no longer disarm it.
+  Users who are logged in, remote controls and keypads still can.
+- **systemd: the restart button needs your confirmation.** Loom offered a restart
+  under every systemd service, but a service with `Restart=on-failure` stayed off
+  afterwards. The button and the MQTT command `maintenance/set/restart` now work
+  only when the unit has `Restart=always` and
+  `Environment=OPENCCU_LOOM_SUPERVISOR=1`. Docker, Kubernetes and the add-ons work
+  as before; `0` switches the restart off there.
 - **The first setup is closed where Home Assistant or the openccu-lite box logs
   you in.** On the Home Assistant add-on, port 8119 no longer offers the setup
   wizard; open Loom from the Home Assistant sidebar and create users and tokens
@@ -57,17 +91,8 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   connections from the Supervisor (`172.30.32.2`) alone; other add-ons and
   programs on the host get 403. If you run `openccu-loom-remote` without Home
   Assistant, name who may connect with `--trusted-peer`.
-- **OIDC lets in only who has a role. Before the update, check the roles of your
-  users at the provider.** Until now everybody who could log in at the provider
-  got into Loom as viewer. Somebody whose role claim names no Loom role is now
-  refused and the login page says so. Give them one with the new setting
-  `north.rest.auth.oidc.role_mapping` (for example `loom-users: viewer`), or
-  restore the old behaviour with `allow_without_role`. If OIDC is your only
-  login, create a local administrator first.
 - **OIDC users start with fresh settings of the interface.** Their name in Loom
   now begins with `oidc:`, so it cannot be mixed up with a local account.
-- **Everybody has to log in once more after the update.** The database keeps only
-  a hash of a session from now on (database migration 070).
 - **New passwords have 8 to 72 bytes**; existing ones stay valid. A token written
   into the settings needs at least 16 characters. Shorter existing ones keep
   working, and the log names them at each start (`auth.token.short`).
@@ -76,16 +101,10 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   to plain HTTP. Upload the right certificate in the settings; no restart is
   needed. In the Home Assistant add-on, the sidebar now works with HTTPS switched
   on as well.
-- **OpenCCU-Loom Remote: an instance with an `http://` address needs
-  `allow_http: true`.** Until you set it in the add-on's configuration, the add-on
-  does not connect to that instance and shows what to do.
 - **`backup restore` refuses more.** When a master key exists, an unencrypted
   archive needs `--allow-unencrypted`; an archive that contains key files is
   always refused. Loom must not be running, and everybody logs in again after a
   restore.
-- **Alarm: "Require code to disarm: Always" is meant literally.** Without a valid
-  PIN for the zone, MQTT, CCU system variables and MCP can no longer disarm it.
-  Users who are logged in, remote controls and keypads still can.
 - **Alarm: wrong codes count per zone.** Wrong entries for one zone no longer lock
   the same source out of the others. A new PIN needs at least four characters and
   must be the only one of its zone with these digits.
@@ -117,6 +136,20 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   list. A deleted device disappears one to two seconds later than before. If the
   CCU still lists it after a minute, it stays, and the log shows
   `callback.inventory.unconfirmed`.
+- **openccu-lite: Settings → CCUs is visible by default.** The key anchor is
+  entered there after a move to hardware with another serial. To hide the tab,
+  use Settings → Navigation & views.
+- **When two writes to the same value overtake each other, the newer one counts.**
+  An older write that was still waiting is no longer sent afterwards, not even in
+  part if it sets several values; it answers 409 with "Superseded by a newer write" (`superseded` over WebSocket). API 21.25.0.
+- **Texts for the CCU with characters it cannot store** (€, emoji, Cyrillic) are
+  refused in room and function names and system variables too, before anything is
+  sent.
+- The connection to the device interfaces of a CCU ignores `HTTP_PROXY` and
+  `HTTPS_PROXY`.
+- **go-hmrpc v0.2.15 → v0.3.0**, go-mqtt v1.9.2 → v1.10.0, go-hamqtt
+  v0.45.1 → v0.46.0, go-openccu-data v0.6.4 → v0.6.5 and, for tests, godevccu
+  v0.17.0 → v0.18.0.
 
 ### Added
 
@@ -195,7 +228,6 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **MQTT: no more warning about `tilt_opened_value` and `tilt_closed_value`** in
   Home Assistant for every blind. Loom leaves out both deprecated options;
   opening and closing the slats works as before.
-
 - **CUxD blinds get their cover entity.** A CUxD blind reported as `HM-LC-Bl1-FM`
   uses a channel type the cover profile did not accept, so only its single
   values appeared
@@ -207,29 +239,6 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   then refused it with `"Logic" is not an openccu-lite interface` on every save,
   the key anchor included. Centrals that are already set up are corrected on
   their own; the data of the Logic add-on stays available.
-
-### Changed
-
-- **openccu-lite: Settings → CCUs is visible by default.** The key anchor is
-  entered there after a move to hardware with another serial. To hide the tab,
-  use Settings → Navigation & views.
-- **systemd: the restart button needs your confirmation.** Loom offered a restart
-  under every systemd service, but a service with `Restart=on-failure` stayed off
-  afterwards. The button and the MQTT command `maintenance/set/restart` now work
-  only when the unit has `Restart=always` and
-  `Environment=OPENCCU_LOOM_SUPERVISOR=1`. Docker, Kubernetes and the add-ons work
-  as before; `0` switches the restart off there.
-- **When two writes to the same value overtake each other, the newer one counts.**
-  An older write that was still waiting is no longer sent afterwards, not even in
-  part if it sets several values; it answers 409 with "Superseded by a newer write" (`superseded` over WebSocket). API 21.25.0.
-- **Texts for the CCU with characters it cannot store** (€, emoji, Cyrillic) are
-  refused in room and function names and system variables too, before anything is
-  sent.
-- The connection to the device interfaces of a CCU ignores `HTTP_PROXY` and
-  `HTTPS_PROXY`.
-- **go-hmrpc v0.2.15 → v0.3.0**, go-mqtt v1.9.2 → v1.10.0, go-hamqtt
-  v0.45.1 → v0.46.0, go-openccu-data v0.6.4 → v0.6.5 and, for tests, godevccu
-  v0.17.0 → v0.18.0.
 
 ## [0.128.0] - 2026-12-30
 

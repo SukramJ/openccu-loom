@@ -53,7 +53,8 @@ import (
 // availability before the node binds it. A source that cannot serve an
 // unread state as unread ([interfaces.MatterObservedSource]) adds a
 // condition: its device is reachable only once the state was observed, and
-// the reconciler states it anew whenever the source's value changes.
+// the reconciler states it anew when a change of the source's value turns
+// that condition.
 type Reconciler struct {
 	agg    *node.Aggregator
 	asm    *Assembler

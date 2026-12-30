@@ -69,6 +69,8 @@ var writeCommandRoles = map[string]auth.Role{
 	"firmware.update": auth.RoleAdmin,
 
 	// Operator-tier: every real device / config / schedule / link mutation.
+	// The change history and the state of a backup, listed among them, need an
+	// administrator.
 	// Taxonomy node edits mirror the operator-gated REST node routes.
 	"taxonomy.node_create":    auth.RoleOperator,
 	"taxonomy.node_update":    auth.RoleOperator,

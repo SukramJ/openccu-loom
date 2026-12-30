@@ -125,7 +125,7 @@ func CalculatedDPAvailable(dp device.AttachableDataPoint, observed bool) bool {
 // CalculatedDPInternal reports whether the model marked dp as not to be
 // created ([hmenum.DataPointUsageNoCreate]): a blind's level pair and a
 // light's hue and saturation pair feed their custom data point and are no
-// entity of their own. Neither REST nor WebSocket serves them — a client
+// entity of their own. Neither REST nor WebSocket lists them — a client
 // builds an entity per record, and their name (`COMBINED/…`) is no path
 // segment the by-name route could take.
 func CalculatedDPInternal(dp device.AttachableDataPoint) bool {

@@ -245,15 +245,18 @@ func hasPersistedToken(ctx context.Context, sqTokens *sqlitestore.TokenStore) bo
 }
 
 // warnOnDormantOnboarding logs once at boot when nobody can log into this
-// daemon. Two states produce that, and from the SPA both are indistinguishable
-// from a broken login — the log record is the only place that can name the
+// daemon, or nobody as an administrator. From the SPA these states are
+// indistinguishable from a broken login — the log record is the only place that can name the
 // cause and the way out.
 //
 // The first is the deliberate lockout: `bootstrap.allow_first_run_setup: false`
 // on a daemon with no authentication source at all. The second is an API token
 // as the only credential while `north.rest.auth.bearer_enabled` is false — the
 // token then resolves nobody, and onboarding stays closed on purpose, because a
-// configured credential must never re-open anonymous admin creation.
+// configured credential must never re-open anonymous admin creation. The third is
+// the config file's API tokens as the only credential while the database holds
+// none, and the fourth is Home Assistant's login as the only one with a role
+// other than admin.
 func warnOnDormantOnboarding(ctx context.Context, cfg *config.Config, sqUsers *sqlitestore.UserStore, sqTokens *sqlitestore.TokenStore, sqCentrals *sqlitestore.CentralsStore, logger *slog.Logger) {
 	if sqUsers == nil {
 		return
@@ -408,7 +411,7 @@ const (
 // configuredAuthSources lists every credential source the operator has
 // configured. It is the single enumeration of them: [noAuthSourceConfigured]
 // asks whether the list is empty, and [warnOnDormantOnboarding] asks whether
-// the only entry is one whose scheme is currently switched off. Splitting the
+// the only entry is one that lets nobody in, or no administrator. Splitting the
 // two questions across two lists is how one of them would start missing a
 // credential again.
 func configuredAuthSources(cfg *config.Config, src authSources) []string {

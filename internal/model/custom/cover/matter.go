@@ -36,7 +36,7 @@ const matterDispatchPriority = hmenum.CommandPriorityHigh
 // Matter source surface (ADR 0012). Cover and Blind are WindowCovering
 // (0x0202) devices whose WindowCovering (0x0102) cluster is a
 // declaration for go-fabric's device kit — the lift axis for a Cover,
-// lift and tilt for a Blind — with the cover's CCU writes behind its
+// lift and tilt for a Blind that has slats — with the cover's CCU writes behind its
 // [windowcoveringspec.Mover] port and the CCU's confirmed position and
 // motion fed back through the kit server's typed Set. Garage is a
 // Closure device with ClosureControl declared ([Garage.MatterDevice]).
@@ -158,9 +158,9 @@ func matterPct100thsToHMLevel(matterPct uint16) float64 {
 }
 
 // coverTypeFor maps a [CoverVariant] to the Matter WindowCovering
-// Type attribute (5.3.6.2). VariantBlind never reaches here because
-// blinds project via [Blind.MatterDevice] which sets Type
-// directly to TiltBlindLift.
+// Type attribute (5.3.6.2). A Blind with slats does not keep the result:
+// matterWindowCoveringDevice sets TiltBlindLift for a device with a tilt
+// axis. One that drives a roller shutter comes in as VariantShutter.
 func coverTypeFor(v CoverVariant) windowcoveringspec.TypeEnum {
 	switch v {
 	case VariantAwning:
@@ -349,8 +349,8 @@ func (c *Cover) MatterDeviceType() datatype.DeviceTypeID { return matterDeviceTy
 // always position-aware.
 const wcLiftFeatures = windowcoveringspec.FeatureLift | windowcoveringspec.FeaturePositionAwareLift
 
-// wcLiftTiltFeatures is a Blind's selection: both axes, each
-// position-aware.
+// wcLiftTiltFeatures is the selection of a Blind that has slats: both axes,
+// each position-aware.
 const wcLiftTiltFeatures = wcLiftFeatures | windowcoveringspec.FeatureTilt | windowcoveringspec.FeaturePositionAwareTilt
 
 // MatterDevice implements [interfaces.MatterDeviceSource]: the

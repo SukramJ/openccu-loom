@@ -29,7 +29,10 @@ ccu/
 ├── update_script                 install/update hook (arch select, menu reg)
 ├── rc.d/openccu-loom             start/stop service (start-stop-daemon)
 ├── etc/monit-openccu-loom.cfg    monit process supervision
+├── openccu-lite.json             what the add-on brings on an openccu-lite box
+├── addon/etc/lighttpd.conf       the box's proxy to the Config UI
 └── www/
+    ├── icon.svg, icon_dark.svg   icon of the add-on
     ├── config.cgi                "Settings" → redirect to the Config UI
     └── update-check.cgi          "Update"   → latest release tag
 ```
