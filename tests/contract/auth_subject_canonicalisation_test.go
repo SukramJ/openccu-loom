@@ -45,7 +45,7 @@ func TestEveryUserStoreReportsCanonicalSubject(t *testing.T) {
 	ctx := context.Background()
 
 	memory := auth.NewMemoryUserStore()
-	memory.Put("Frank", "s3cr3t", auth.RoleAdmin)
+	memory.Put("Frank", "s3cr3t-pw", auth.RoleAdmin)
 
 	db, err := sqlite.Open(ctx, ":memory:")
 	if err != nil {
@@ -53,7 +53,7 @@ func TestEveryUserStoreReportsCanonicalSubject(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	persistent := sqlite.NewUserStore(db)
-	if err := persistent.Put(ctx, "Frank", "s3cr3t", auth.RoleAdmin); err != nil {
+	if err := persistent.Put(ctx, "Frank", "s3cr3t-pw", auth.RoleAdmin); err != nil {
 		t.Fatalf("put user: %v", err)
 	}
 
@@ -75,7 +75,7 @@ func TestEveryUserStoreReportsCanonicalSubject(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, typed := range tc.spellings {
-				id, err := tc.store.AuthenticateBasic(ctx, typed, "s3cr3t")
+				id, err := tc.store.AuthenticateBasic(ctx, typed, "s3cr3t-pw")
 				if err != nil {
 					t.Fatalf("AuthenticateBasic(%q): %v", typed, err)
 				}
@@ -100,9 +100,9 @@ func TestOIDCLoginReportsCanonicalSubject(t *testing.T) {
 
 	for _, typed := range []string{"Frank", "FRANK", "fRaNk", " frank "} {
 		id := client.IdentityFrom(&oidc.IDClaims{PreferredUser: typed})
-		if id.Subject != "frank" {
+		if id.Subject != "oidc:frank" {
 			t.Errorf("IdentityFrom(preferred_username=%q) subject = %q, want %q",
-				typed, id.Subject, "frank")
+				typed, id.Subject, "oidc:frank")
 		}
 		if id.Scheme != auth.SchemeOIDC {
 			t.Errorf("IdentityFrom(preferred_username=%q) scheme = %q, want %q",
@@ -110,8 +110,8 @@ func TestOIDCLoginReportsCanonicalSubject(t *testing.T) {
 		}
 	}
 
-	if id := client.IdentityFrom(&oidc.IDClaims{Subject: "AbC123"}); id.Subject != "AbC123" {
-		t.Errorf("IdentityFrom(sub=%q) subject = %q, want it verbatim", "AbC123", id.Subject)
+	if id := client.IdentityFrom(&oidc.IDClaims{Subject: "AbC123"}); id.Subject != "oidc:AbC123" {
+		t.Errorf("IdentityFrom(sub=%q) subject = %q, want it verbatim behind oidc:", "AbC123", id.Subject)
 	}
 }
 
@@ -123,7 +123,7 @@ func TestCCUUserStoreQueriesTheCCUWithTheTypedSpelling(t *testing.T) {
 	stub := &ccuAuthenticatorStub{level: 8}
 	store := ccuauth.New(stub, ccuauth.Config{Central: "ccu"}, slog.New(slog.DiscardHandler))
 
-	if _, err := store.AuthenticateBasic(context.Background(), "Frank", "s3cr3t"); err != nil {
+	if _, err := store.AuthenticateBasic(context.Background(), "Frank", "s3cr3t-pw"); err != nil {
 		t.Fatalf("AuthenticateBasic: %v", err)
 	}
 	if len(stub.seenUser) == 0 {

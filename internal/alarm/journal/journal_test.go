@@ -145,3 +145,57 @@ func TestPurge_ComputesCutoffFromClockAndMaxAge(t *testing.T) {
 		}
 	})
 }
+
+// TestRepeatedEntriesAreCounted pins that a run of equal entries is stored
+// once per window with the number of the ones left out, that different entries
+// are kept apart, and that entries without the mark are all stored.
+func TestRepeatedEntriesAreCounted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{}
+		published := 0
+		j := journal.New(store, func(hmevent.Event) { published++ }, nil)
+		add := func(zone string, coalesce bool, details map[string]any) {
+			t.Helper()
+			if id, err := j.Append(t.Context(), engine.JournalEntry{
+				ZoneID: zone, Event: "code_locked_out", Source: "mqtt", Coalesce: coalesce, Details: details,
+			}); err != nil || id == 0 {
+				t.Fatalf("append: id=%d err=%v", id, err)
+			}
+		}
+		want := func(n int, last string) {
+			t.Helper()
+			if len(store.entries) != n || published != n {
+				t.Fatalf("%d entries, %d events, want %d", len(store.entries), published, n)
+			}
+			if got := store.entries[n-1].DetailsJSON; got != last {
+				t.Fatalf("details of the last entry = %s, want %s", got, last)
+			}
+		}
+		for i := range 10_000 {
+			add("eg", true, map[string]any{"remaining_s": i})
+		}
+		want(1, `{"remaining_s":0}`)
+		add("og", true, nil)
+		add("eg", true, map[string]any{"verb": "arm"})
+		add("eg", false, nil)
+		add("eg", false, nil)
+		want(5, `{}`)
+
+		lastRepeat := time.Now().UnixMilli()
+		time.Sleep(time.Hour)
+		add("eg", true, map[string]any{"remaining_s": 7})
+		want(6, `{"remaining_s":7,"repeated":9999}`)
+		add("eg", true, map[string]any{"remaining_s": 6})
+		add("og", true, nil)
+		lastRepeat += time.Hour.Milliseconds()
+		want(7, `{}`)
+
+		// Nothing equal follows: the next entry of any kind brings the count.
+		time.Sleep(time.Hour)
+		add("eg", false, nil)
+		if got := store.entries[7]; got.DetailsJSON != `{"repeated":1}` || got.TsMS != lastRepeat {
+			t.Fatalf("entry for the ones left out = %+v, want one at %d", got, lastRepeat)
+		}
+		want(9, `{}`)
+	})
+}

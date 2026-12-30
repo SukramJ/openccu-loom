@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -119,17 +120,19 @@ func TestCallbackReceiverServesHealthOnTheXMLRPCPort(t *testing.T) {
 		t.Fatalf("GET /health: %d %s", resp.StatusCode, body)
 	}
 	var got struct {
-		Status        string   `json:"status"`
-		Started       bool     `json:"started"`
-		CentralsCount int      `json:"centrals_count"`
-		Centrals      []string `json:"centrals"`
-		ListenAddress string   `json:"listen_address"`
+		Status        string `json:"status"`
+		Started       bool   `json:"started"`
+		CentralsCount int    `json:"centrals_count"`
+		ListenAddress string `json:"listen_address"`
 	}
 	if err := json.Unmarshal(body, &got); err != nil {
 		t.Fatalf("decode %s: %v", body, err)
 	}
-	if got.Status != "healthy" || !got.Started || got.CentralsCount != 1 || len(got.Centrals) != 1 || got.Centrals[0] != "ccu-01" {
-		t.Errorf("health body %+v, want healthy, started, the one central ccu-01", got)
+	if got.Status != "healthy" || !got.Started || got.CentralsCount != 1 {
+		t.Errorf("health body %+v, want healthy, started, one central", got)
+	}
+	if strings.Contains(string(body), "ccu-01") {
+		t.Errorf("health body names the central: %s", body)
 	}
 	if got.ListenAddress != cb.recv.XMLRPCAddr().String() {
 		t.Errorf("listen_address %q, want %q", got.ListenAddress, cb.recv.XMLRPCAddr())

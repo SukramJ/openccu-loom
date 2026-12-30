@@ -289,7 +289,8 @@ func (s *Service) NotifyCodesChanged() {
 // Advertising either half alone would trap disarm: requirement-without-
 // codes leaves the client prompting for a code that cannot exist,
 // codes-without-requirement makes it send a bare disarm the engine
-// refuses. A missing zone, parse error, or absent store degrades to no
+// refuses. An explicit RequireDisarm is advertised even without a code,
+// because the engine refuses the bare disarm then too. A missing zone, parse error, or absent store degrades to no
 // requirement.
 func (s *Service) EffectiveCodePolicy(ctx context.Context, zoneID string) (armRequired, disarmRequired bool) {
 	if s.stores == nil || s.stores.Zones == nil {
@@ -304,11 +305,12 @@ func (s *Service) EffectiveCodePolicy(ctx context.Context, zoneID string) (armRe
 		return false, false
 	}
 	armRequired = cfg.CodePolicy.RequireArm
-	disarmRequired = cfg.CodePolicy.RequireDisarm == nil || *cfg.CodePolicy.RequireDisarm
-	if armRequired || disarmRequired {
+	byDefault := cfg.CodePolicy.RequireDisarm == nil
+	disarmRequired = !byDefault && *cfg.CodePolicy.RequireDisarm
+	if armRequired || byDefault {
 		hasPIN := s.codes != nil && s.codes.HasPINCodes(ctx, zoneID)
 		armRequired = armRequired && hasPIN
-		disarmRequired = disarmRequired && hasPIN
+		disarmRequired = disarmRequired || (byDefault && hasPIN)
 	}
 	return armRequired, disarmRequired
 }

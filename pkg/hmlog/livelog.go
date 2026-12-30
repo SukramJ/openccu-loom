@@ -4,6 +4,7 @@
 package hmlog
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -15,6 +16,14 @@ import (
 // few MB of JSON — enough to seed a freshly opened log viewer with
 // recent context without holding a whole session in memory.
 const DefaultLiveLogCapacity = 5000
+
+// maxLiveLogBytes bounds what the retained records hold together. A record
+// can repeat text the daemon was sent, so their number alone bounds nothing.
+const maxLiveLogBytes = 16 << 20
+
+// maxLiveLogText is how much of one text the ring and its subscribers get.
+// Stack traces fit.
+const maxLiveLogText = 64 << 10
 
 // defaultLiveSubscriberBuffer is the per-subscriber channel depth. A
 // subscriber that falls this far behind has records dropped (it resumes
@@ -35,6 +44,8 @@ type LogRecord struct {
 	// lvl is the numeric level kept for server-side min-level
 	// filtering. It is unexported and never serialises.
 	lvl slog.Level
+	// size is about how many bytes of text the record holds.
+	size int
 }
 
 // liveSubscriber is one attached live-stream consumer.
@@ -50,12 +61,13 @@ type liveSubscriber struct {
 //
 // All exported methods are safe for concurrent use.
 type LiveLog struct {
-	mu   sync.RWMutex
-	ring []LogRecord
-	cap  int
-	next int    // next write index into ring
-	full bool   // ring has wrapped at least once
-	seq  uint64 // last assigned sequence number
+	mu    sync.RWMutex
+	ring  []LogRecord
+	cap   int
+	next  int    // next write index into ring
+	count int    // retained records, the newest of them before next
+	bytes int    // their size together
+	seq   uint64 // last assigned sequence number
 
 	subs   map[uint64]*liveSubscriber
 	nextID uint64
@@ -75,7 +87,8 @@ func NewLiveLog(capacity int) *LiveLog {
 }
 
 // record ingests one slog.Record: it assigns a sequence number, stores
-// the record in the ring (evicting the oldest when full) and fans it out
+// the record in the ring (evicting the oldest when it is full or holds
+// more than [maxLiveLogBytes]) and fans it out
 // to every subscriber whose min-level admits it. Delivery is
 // send-or-drop so one stalled consumer can never block logging. bound
 // carries the handler-bound attributes (e.g. central / interface) that
@@ -89,12 +102,16 @@ func (l *LiveLog) record(r slog.Record, bound []slog.Attr) {
 	defer l.mu.Unlock()
 	l.seq++
 	rec.Seq = l.seq
-	l.ring[l.next] = rec
-	l.next++
-	if l.next == l.cap {
-		l.next = 0
-		l.full = true
+	for l.count > 0 && (l.count == l.cap || l.bytes+rec.size > maxLiveLogBytes) {
+		oldest := l.oldestLocked()
+		l.bytes -= l.ring[oldest].size
+		l.ring[oldest] = LogRecord{}
+		l.count--
 	}
+	l.ring[l.next] = rec
+	l.next = (l.next + 1) % l.cap
+	l.count++
+	l.bytes += rec.size
 	for _, s := range l.subs {
 		if rec.lvl < s.minLevel {
 			continue
@@ -119,13 +136,17 @@ func buildLogRecord(r slog.Record, bound []slog.Attr) LogRecord {
 		Msg:   r.Message,
 		lvl:   r.Level,
 	}
+	msg, n := boundText(rec.Msg)
+	rec.Msg, rec.size = fmt.Sprint(msg), n
 	attrs := make(map[string]any, len(bound)+r.NumAttrs())
 	add := func(a slog.Attr) {
 		if a.Key == "logger" && a.Value.Kind() == slog.KindString {
 			rec.Logger = a.Value.String()
 			return
 		}
-		attrs[a.Key] = attrValue(a.Value)
+		v, n := boundText(attrValue(a.Value))
+		attrs[a.Key] = v
+		rec.size += len(a.Key) + n
 	}
 	for _, a := range bound {
 		add(a)
@@ -140,18 +161,49 @@ func buildLogRecord(r slog.Record, bound []slog.Attr) LogRecord {
 	return rec
 }
 
+// oldestLocked is the index of the oldest retained record.
+func (l *LiveLog) oldestLocked() int { return (l.next - l.count + l.cap) % l.cap }
+
+// boundText cuts every text in v to [maxLiveLogText] and returns the size of
+// what is left. v is any because it is what [attrValue] made of an attribute.
+func boundText(v any) (bounded any, size int) {
+	switch v := v.(type) {
+	case string:
+		if len(v) > maxLiveLogText {
+			v = strings.ToValidUTF8(v[:maxLiveLogText], "") + "…"
+		}
+		return v, len(v)
+	case map[string]any:
+		// A copy, because it may be the caller's own.
+		out := make(map[string]any, len(v))
+		for k, inner := range v {
+			b, n := boundText(inner)
+			out[k] = b
+			size += len(k) + n
+		}
+		return out, size
+	case nil, bool, int64, uint64, float64:
+		return v, 8
+	default:
+		// Of any other shape: kept as it is while its text is small.
+		text := fmt.Sprint(v)
+		if len(text) <= maxLiveLogText {
+			return v, len(text)
+		}
+		return boundText(text)
+	}
+}
+
 // orderedLocked returns the ring contents oldest-first. The caller holds
 // at least the read lock.
 func (l *LiveLog) orderedLocked() []LogRecord {
-	if !l.full {
-		out := make([]LogRecord, l.next)
-		copy(out, l.ring[:l.next])
-		return out
+	out := make([]LogRecord, 0, l.count)
+	oldest := l.oldestLocked()
+	if end := oldest + l.count; end <= l.cap {
+		return append(out, l.ring[oldest:end]...)
 	}
-	out := make([]LogRecord, 0, l.cap)
-	out = append(out, l.ring[l.next:]...)
-	out = append(out, l.ring[:l.next]...)
-	return out
+	out = append(out, l.ring[oldest:]...)
+	return append(out, l.ring[:l.next]...)
 }
 
 // Snapshot returns the most recent records at or above minLevel,

@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -226,7 +227,11 @@ func OIDCCallback(d *OIDCDeps) http.HandlerFunc {
 			if d.Logger != nil {
 				d.Logger.Warn("oidc.id_token_invalid", slog.String("err", err.Error()))
 			}
-			refuse(r.Context(), "id_token_invalid")
+			reason := "id_token_invalid"
+			if errors.Is(err, oidc.ErrNoRole) {
+				reason = "no_role"
+			}
+			refuse(r.Context(), reason)
 			return
 		}
 		identity := d.Client.IdentityFrom(claims)

@@ -23,7 +23,8 @@ type InstanceStatus struct {
 	// Status is the remote daemon's composite health when reachable
 	// (healthy | degraded | unhealthy), "unreachable" on probe failure,
 	// "unauthorized" when the remote or the box in front of it refuses
-	// the credential (401/403), and "unknown" before the first probe.
+	// the credential (401/403), "unencrypted" when the proxy does not
+	// connect to it, and "unknown" before the first probe.
 	Status string `json:"status"`
 	// Auth names the credential the proxy injects: "options", "paired"
 	// or empty. It is read live, not from the last probe.
@@ -39,6 +40,9 @@ const (
 	statusUnknown      = "unknown"
 	statusUnreachable  = "unreachable"
 	statusUnauthorized = "unauthorized"
+	// statusUnencrypted is an instance the proxy does not connect to, see
+	// [errPlainHTTP].
+	statusUnencrypted = "unencrypted"
 )
 
 // defaultProbeInterval balances tile freshness against load on remote
@@ -140,15 +144,20 @@ func (p *poller) probe(ctx context.Context, ip *instanceProxy) InstanceStatus {
 	var health healthProbeResponse
 	// /api/v1/health answers 200 or, when unhealthy, 503 — both carry
 	// the JSON body, so the status code is deliberately not checked.
-	err := ip.getJSON(ctx, "/api/v1/health", &health)
+	token, source := ip.authToken(), ip.authSource()
+	err := ip.getJSON(ctx, token, "/api/v1/health", &health)
+	if errors.Is(err, errPlainHTTP) {
+		st.Status = statusUnencrypted
+		return st
+	}
 	var refused *refusedError
 	if errors.As(err, &refused) {
 		st.Status = statusUnauthorized
 		// Only a 401 says the token itself is gone (unknown or expired on
 		// the box); a 403 is a token that is valid but does not open this
 		// path, which a new pairing would not change by itself.
-		if refused.status == http.StatusUnauthorized && ip.authSource() == authSourcePaired {
-			ip.forgetPaired("the box no longer accepts the paired token")
+		if refused.status == http.StatusUnauthorized && source == authSourcePaired {
+			ip.forgetPairedToken(token, "the box no longer accepts the paired token")
 		}
 		return st
 	}
@@ -162,7 +171,7 @@ func (p *poller) probe(ctx context.Context, ip *instanceProxy) InstanceStatus {
 	st.Status = health.Status
 
 	var info infoProbeResponse
-	if err := ip.getJSON(ctx, "/api/v1/info", &info); err == nil {
+	if err := ip.getJSON(ctx, token, "/api/v1/info", &info); err == nil {
 		st.Version = info.Version
 		st.APIVersion = info.APIVersion
 		st.Uptime = info.Uptime
@@ -178,9 +187,9 @@ func (e *refusedError) Error() string { return fmt.Sprintf("credential refused w
 
 // getJSON issues one bounded GET against the instance and decodes the
 // JSON body. It reuses the proxy transport (connection pool, TLS mode)
-// and the instance token, mirroring what a proxied browser call sees.
+// and token, mirroring what a proxied browser call sees.
 // A 401 or 403 is a *refusedError.
-func (ip *instanceProxy) getJSON(ctx context.Context, path string, into any) error {
+func (ip *instanceProxy) getJSON(ctx context.Context, token, path string, into any) error {
 	reqCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, ip.target.String()+path, http.NoBody)
@@ -188,7 +197,7 @@ func (ip *instanceProxy) getJSON(ctx context.Context, path string, into any) err
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
-	if token := ip.authToken(); token != "" {
+	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := ip.client.Do(req)
@@ -198,6 +207,9 @@ func (ip *instanceProxy) getJSON(ctx context.Context, path string, into any) err
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		return &refusedError{status: resp.StatusCode}
+	}
+	if resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest {
+		return fmt.Errorf("redirected with %d", resp.StatusCode)
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, maxProbeBody)).Decode(into)
 }

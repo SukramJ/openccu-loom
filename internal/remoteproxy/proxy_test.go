@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -64,13 +65,23 @@ func newProxyUpstreamFixture(t *testing.T, respond http.HandlerFunc) (*httptest.
 // instances via New() and exposes it through an httptest server.
 func newProxyServerFixture(t *testing.T, instances []Instance) *httptest.Server {
 	t.Helper()
-	srv, err := New(Options{Instances: instances, TrustedPeer: anyTestPeer}, quietProxyLogger())
+	srv, err := New(Options{Instances: allowHTTP(instances), TrustedPeer: anyTestPeer}, quietProxyLogger())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	proxy := httptest.NewServer(srv.Handler())
 	t.Cleanup(proxy.Close)
 	return proxy
+}
+
+// allowHTTP returns instances with [Instance.AllowHTTP]: the test servers they
+// point at speak plain HTTP.
+func allowHTTP(instances []Instance) []Instance {
+	out := slices.Clone(instances)
+	for i := range out {
+		out[i].AllowHTTP = true
+	}
+	return out
 }
 
 // proxyGet issues a GET against target with the given extra headers and

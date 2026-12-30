@@ -636,7 +636,7 @@ const EN: Catalog = {
   "alarm.policies.code.require_disarm.default":
     "Automatic (on when codes exist)",
   "alarm.policies.code.require_disarm.hint":
-    "Automatic requires a code as soon as this zone has an enabled code. A zone without codes never demands one, so a disarm can never lock you out. The rule also holds for changing the mode of an armed zone. Home Assistant asks for a code there over MQTT only if a code is required to arm; otherwise disarm first.",
+    "Automatic requires a code as soon as this zone has an enabled code. A zone without codes then never demands one, so a disarm can never lock you out. Always requires one even without a valid PIN: MQTT, system variables and the MCP server then cannot disarm the zone, while this web interface, keypads and remote keys still can. The rule also holds for changing the mode of an armed zone. Home Assistant asks for a code there over MQTT only if a code is required to arm; otherwise disarm first.",
   "alarm.policies.code.require_disarm.never": "Never",
   "alarm.policies.code.require_silence": "Require code to silence",
   "alarm.policies.code.require_silence.hint":
@@ -1522,6 +1522,8 @@ const EN: Catalog = {
   "config.field.north.rest.auth.tokens": "Bootstrap API tokens",
   "config.field.north.rest.auth.oidc.client_secret": "OIDC client secret",
   "config.field.north.rest.auth.oidc.role_claim": "OIDC role claim",
+  "config.field.north.rest.auth.oidc.role_mapping": "OIDC role mapping",
+  "config.field.north.rest.auth.oidc.allow_without_role": "Allow OIDC login without a role",
   "config.field.north.rest.auth.ccu.enabled": "CCU login enabled",
   "config.field.north.rest.auth.ccu.primary": "CCU is primary",
   "config.field.north.rest.auth.ccu.central": "Central (CCU)",
@@ -1774,7 +1776,7 @@ const EN: Catalog = {
   "config.help.north.webhook.enabled":
     "Master switch for the outbound webhook. When on, the daemon POSTs a signed JSON payload to the configured URL on datapoint, system-status and incident events. Off by default. Takes effect after a daemon restart.",
   "config.help.north.webhook.url":
-    "Absolute http(s) endpoint each event is POSTed to. Empty disables delivery even while enabled. A user name and password in it (https://user:password@host/...) are sent as Basic authentication and shown here as ***@. Enter them again when you change the URL.",
+    "Absolute http(s) endpoint each event is POSTed to. Empty disables delivery even while enabled. A user name and password in it (https://user:password@host/...) are sent as Basic authentication. The saved URL is shown here without them and without its path (https://***@host/***), because both can hold a token. Enter the whole URL to change it.",
   "config.help.north.webhook.secret":
     "Shared key for the HMAC-SHA256 body signature sent in the X-OpenCCU-Signature header. Empty means no signature is sent (the receiver cannot verify authenticity).",
   "config.help.north.webhook.events":
@@ -1804,7 +1806,7 @@ const EN: Catalog = {
   "config.help.north.rest.public_url":
     "Externally-reachable base URL of this daemon (scheme + host [+ port]), e.g. https://loom.example.com. Used to build absolute links such as the OIDC redirect URL and to derive secure-cookie behaviour. Leave empty to infer it per request — set it when running behind a reverse proxy or under a custom domain.",
   "config.help.north.rest.tls_cert_file":
-    "Path to the PEM certificate (chain). Set this together with the key file to serve the API + SPA over HTTPS on the same port; leave both empty for plain HTTP behind a TLS-terminating proxy. An uploaded certificate is written to this path and watched for hot-reload — the upload replaces the file's contents, it does not remove the need to pick a location.",
+    "Path to the PEM certificate (chain). Set this together with the key file to serve the API + SPA over HTTPS on the same port; leave both empty for plain HTTP behind a TLS-terminating proxy. An uploaded certificate is written to this path and watched for hot-reload — the upload replaces the file's contents, it does not remove the need to pick a location. If the files do not load, HTTPS runs with a temporary self-signed certificate until the right one is there.",
   "config.help.north.rest.tls_key_file":
     "Path to the PEM private key that matches the certificate file. Required together with the certificate to enable HTTPS; an uploaded key is written here and hot-reloaded on change.",
   "config.help.north.rest.cors":
@@ -1864,7 +1866,11 @@ const EN: Catalog = {
   "config.help.north.rest.auth.oidc.client_secret":
     "Confidential client secret registered with the IdP. Leave empty for public clients (PKCE-only). Prefer setting via environment variable.",
   "config.help.north.rest.auth.oidc.role_claim":
-    "Claim the daemon reads the role from (admin, operator; anything else becomes viewer). Nested paths such as realm_access.roles are possible. Default: \"role\".",
+    "Claim the daemon reads the role from: admin, operator, viewer or a value of the role mapping. Without such a role the login is refused. Nested paths such as realm_access.roles are possible. Default: \"role\".",
+  "config.help.north.rest.auth.oidc.role_mapping":
+    "Gives further values of the role claim a role, for example a group of the provider. The key is the value of the claim, the value is \"admin\", \"operator\" or \"viewer\". Upper and lower case do not matter.",
+  "config.help.north.rest.auth.oidc.allow_without_role":
+    "Also lets in people whose role claim gives no role; they can then read everything. Off (default): somebody without a role is refused. Switch it on only if everybody with an account at the provider may read.",
   "config.help.north.rest.auth.ccu.enabled":
     "Delegate login to the named CCU's user database. Users sign in with their CCU accounts; local users remain as a break-glass fallback. Restart required.",
   "config.help.north.rest.auth.ccu.primary":
@@ -3555,6 +3561,8 @@ const EN: Catalog = {
   "api.error.unencodable_string":
     "The text contains a character the CCU cannot store (such as –, €, “ or an emoji). Replace it and try again.",
   "api.error.unauthorized": "Session expired. Please sign in again.",
+  "auth.logout_failed": "Sign-out failed. Your session may still be active.",
+  "auth.logout_retry": "Sign out again",
   "auth.error.invalid_credentials": "Invalid username or password.",
   "auth.session_expiring":
     "Your session ends in {minutes} min. Finish what you are editing and sign in again — activity does not extend it.",
@@ -4007,6 +4015,9 @@ const EN: Catalog = {
   "lock.unlocked": "Unlocked",
   "login.password": "Password",
   "login.sso": "Single Sign-On (OIDC)",
+  "login.sso_failed": "The single sign-on did not work. Try again; the daemon log has the reason.",
+  "login.sso_no_role":
+    "Your account has no role in OpenCCU-Loom. An administrator can give it one at the identity provider or in the OIDC role mapping.",
   "login.ccu_hint": "You can sign in with your CCU account.",
   "login.submit": "Sign in",
   "login.submitting": "Signing in…",
@@ -5105,7 +5116,7 @@ const DE: Catalog = {
   "alarm.policies.code.require_disarm.default":
     "Automatisch (an, sobald Codes existieren)",
   "alarm.policies.code.require_disarm.hint":
-    "Automatisch verlangt einen Code, sobald für diese Zone ein aktiver Code existiert. Eine Zone ohne Codes verlangt nie einen — ein Aussperren ist damit ausgeschlossen. Die Regel gilt auch für den Moduswechsel einer scharfen Zone. Home Assistant fragt dabei über MQTT nur dann nach einem Code, wenn auch das Scharfschalten einen verlangt; sonst zuerst unscharf schalten.",
+    "Automatisch verlangt einen Code, sobald für diese Zone ein aktiver Code existiert. Eine Zone ohne Codes verlangt dann nie einen — ein Aussperren ist damit ausgeschlossen. Immer verlangt auch ohne gültige PIN einen: MQTT, Systemvariablen und der MCP-Server können die Zone dann nicht unscharf schalten, diese Oberfläche, Keypads und Fernbedienungstasten weiterhin. Die Regel gilt auch für den Moduswechsel einer scharfen Zone. Home Assistant fragt dabei über MQTT nur dann nach einem Code, wenn auch das Scharfschalten einen verlangt; sonst zuerst unscharf schalten.",
   "alarm.policies.code.require_disarm.never": "Nie",
   "alarm.policies.code.require_silence": "Code zum Stummschalten erforderlich",
   "alarm.policies.code.require_silence.hint":
@@ -6014,6 +6025,8 @@ const DE: Catalog = {
   "config.field.north.rest.auth.tokens": "Bootstrap-API-Tokens",
   "config.field.north.rest.auth.oidc.client_secret": "OIDC Client-Secret",
   "config.field.north.rest.auth.oidc.role_claim": "OIDC-Rollen-Claim",
+  "config.field.north.rest.auth.oidc.role_mapping": "OIDC-Rollen-Zuordnung",
+  "config.field.north.rest.auth.oidc.allow_without_role": "OIDC-Anmeldung ohne Rolle erlauben",
   "config.field.north.rest.auth.ccu.enabled": "CCU-Anmeldung aktiv",
   "config.field.north.rest.auth.ccu.primary": "CCU ist primär",
   "config.field.north.rest.auth.ccu.central": "Zentrale (CCU)",
@@ -6267,7 +6280,7 @@ const DE: Catalog = {
   "config.help.north.webhook.enabled":
     "Hauptschalter für den ausgehenden Webhook. Aktiv sendet der Daemon bei Datenpunkt-, System-Status- und Incident-Ereignissen eine signierte JSON-Nutzlast per POST an die konfigurierte URL. Standardmäßig aus. Greift erst nach einem Daemon-Neustart.",
   "config.help.north.webhook.url":
-    "Absolute http(s)-Adresse, an die jedes Ereignis per POST gesendet wird. Leer deaktiviert die Zustellung auch bei aktivem Schalter. Benutzername und Passwort darin (https://benutzer:passwort@host/...) werden als Basic-Authentifizierung gesendet und hier als ***@ angezeigt. Gib sie erneut ein, wenn du die URL änderst.",
+    "Absolute http(s)-Adresse, an die jedes Ereignis per POST gesendet wird. Leer deaktiviert die Zustellung auch bei aktivem Schalter. Benutzername und Passwort darin (https://benutzer:passwort@host/...) werden als Basic-Authentifizierung gesendet. Die gespeicherte URL wird hier ohne sie und ohne ihren Pfad angezeigt (https://***@host/***), weil beides ein Token enthalten kann. Gib die ganze URL ein, um sie zu ändern.",
   "config.help.north.webhook.secret":
     "Gemeinsamer Schlüssel für die HMAC-SHA256-Signatur des Bodys im Header X-OpenCCU-Signature. Leer = keine Signatur (der Empfänger kann die Echtheit nicht prüfen).",
   "config.help.north.webhook.events":
@@ -6297,7 +6310,7 @@ const DE: Catalog = {
   "config.help.north.rest.public_url":
     "Von außen erreichbare Basis-URL dieses Daemons (Schema + Host [+ Port]), z. B. https://loom.example.com. Dient zum Bilden absoluter Links wie der OIDC-Redirect-URL und zur Ableitung des Secure-Cookie-Verhaltens. Leer lassen, um sie pro Anfrage abzuleiten — setzen, wenn hinter einem Reverse Proxy oder unter eigener Domain.",
   "config.help.north.rest.tls_cert_file":
-    "Pfad zur PEM-Zertifikatskette. Zusammen mit der Schlüsseldatei setzen, um API + SPA über HTTPS auf demselben Port auszuliefern; beide leer lassen für reines HTTP hinter einem TLS-terminierenden Proxy. Ein hochgeladenes Zertifikat wird in diesen Pfad geschrieben und für Hot-Reload überwacht — der Upload ersetzt den Dateiinhalt, nicht die Wahl des Speicherorts.",
+    "Pfad zur PEM-Zertifikatskette. Zusammen mit der Schlüsseldatei setzen, um API + SPA über HTTPS auf demselben Port auszuliefern; beide leer lassen für reines HTTP hinter einem TLS-terminierenden Proxy. Ein hochgeladenes Zertifikat wird in diesen Pfad geschrieben und für Hot-Reload überwacht — der Upload ersetzt den Dateiinhalt, nicht die Wahl des Speicherorts. Lassen sich die Dateien nicht laden, läuft HTTPS mit einem vorläufigen selbstsignierten Zertifikat, bis das richtige da ist.",
   "config.help.north.rest.tls_key_file":
     "Pfad zum PEM-Privatschlüssel passend zur Zertifikatsdatei. Zusammen mit dem Zertifikat erforderlich, um HTTPS zu aktivieren; ein hochgeladener Schlüssel wird hierher geschrieben und bei Änderung neu geladen.",
   "config.help.north.rest.cors":
@@ -6357,7 +6370,11 @@ const DE: Catalog = {
   "config.help.north.rest.auth.oidc.client_secret":
     "Vertrauliches Client-Secret des IdP. Leer für Public Clients (PKCE-only). Bevorzugt per Umgebungsvariable setzen.",
   "config.help.north.rest.auth.oidc.role_claim":
-    "Claim, aus dem der Daemon die Rolle liest (admin, operator; alles andere wird viewer). Verschachtelte Pfade wie realm_access.roles sind möglich. Standard: \"role\".",
+    "Claim, aus dem der Daemon die Rolle liest: admin, operator, viewer oder ein Wert aus der Rollen-Zuordnung. Ohne eine solche Rolle wird die Anmeldung abgelehnt. Verschachtelte Pfade wie realm_access.roles sind möglich. Standard: \"role\".",
+  "config.help.north.rest.auth.oidc.role_mapping":
+    "Gibt weiteren Werten des Rollen-Claims eine Rolle, zum Beispiel einer Gruppe des Anbieters. Schlüssel ist der Wert des Claims, Wert ist \"admin\", \"operator\" oder \"viewer\". Groß- und Kleinschreibung ist egal.",
+  "config.help.north.rest.auth.oidc.allow_without_role":
+    "Lässt auch Personen herein, deren Rollen-Claim keine Rolle ergibt; sie dürfen dann alles lesen. Aus (Standard): Wer keine Rolle hat, wird abgelehnt. Nur einschalten, wenn jeder mit einem Konto beim Anbieter lesen darf.",
   "config.help.north.rest.auth.ccu.enabled":
     "Anmeldung an die Benutzerdatenbank der genannten CCU delegieren. Nutzer melden sich mit ihren CCU-Konten an; lokale Nutzer bleiben als Break-Glass-Fallback. Neustart erforderlich.",
   "config.help.north.rest.auth.ccu.primary":
@@ -8059,6 +8076,8 @@ const DE: Catalog = {
   "api.error.unencodable_string":
     "Der Text enthält ein Zeichen, das die CCU nicht speichern kann (z. B. –, €, „ oder ein Emoji). Bitte ersetzen und erneut versuchen.",
   "api.error.unauthorized": "Sitzung abgelaufen. Bitte erneut anmelden.",
+  "auth.logout_failed": "Abmelden fehlgeschlagen. Die Sitzung ist möglicherweise noch aktiv.",
+  "auth.logout_retry": "Erneut abmelden",
   "auth.error.invalid_credentials": "Ungültige Anmeldedaten.",
   "auth.session_expiring":
     "Deine Sitzung endet in {minutes} Min. Schließe ab, was du gerade bearbeitest, und melde dich neu an — Aktivität verlängert sie nicht.",
@@ -8487,6 +8506,9 @@ const DE: Catalog = {
   "lock.unlocked": "Auf",
   "login.password": "Passwort",
   "login.sso": "Single Sign-On (OIDC)",
+  "login.sso_failed": "Die Anmeldung per Single Sign-On hat nicht geklappt. Versuchen Sie es erneut; der Grund steht im Log des Daemons.",
+  "login.sso_no_role":
+    "Ihr Konto hat in OpenCCU-Loom keine Rolle. Ein Administrator kann sie beim Identitätsanbieter oder in der OIDC-Rollen-Zuordnung vergeben.",
   "login.ccu_hint": "Sie können sich mit Ihrem CCU-Konto anmelden.",
   "login.submit": "Anmelden",
   "login.submitting": "Anmelden…",

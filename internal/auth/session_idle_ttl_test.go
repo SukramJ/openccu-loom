@@ -21,16 +21,16 @@ func TestSessionStoreIdleTTLEvictsIdleSession(t *testing.T) {
 			t.Fatalf("Issue: %v", err)
 		}
 		time.Sleep(10 * time.Minute)
-		if store.Lookup(sess.ID) == nil {
+		if store.Lookup(sess.Cookie) == nil {
 			t.Fatal("session evicted while inside the idle window")
 		}
 		// The successful lookup above refreshed the idle clock, so the eviction
 		// below is genuinely about inactivity, not about elapsed absolute time.
 		time.Sleep(16 * time.Minute)
-		if got := store.Lookup(sess.ID); got != nil {
+		if got := store.Lookup(sess.Cookie); got != nil {
 			t.Fatal("session survived idle beyond IdleTTL")
 		}
-		if store.Lookup(sess.ID) != nil {
+		if store.Lookup(sess.Cookie) != nil {
 			t.Fatal("evicted session still present on a second lookup")
 		}
 	})
@@ -47,7 +47,7 @@ func TestSessionStoreZeroIdleTTLKeepsSession(t *testing.T) {
 			t.Fatalf("Issue: %v", err)
 		}
 		time.Sleep(6 * time.Hour) // idle, but inside the 12 h absolute TTL
-		if store.Lookup(sess.ID) == nil {
+		if store.Lookup(sess.Cookie) == nil {
 			t.Fatal("session evicted with the idle check disabled")
 		}
 	})

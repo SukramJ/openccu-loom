@@ -427,6 +427,17 @@ func TestAlarmCodeRowFromReq_Validation(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "a new PIN of three characters is rejected",
+			req:     hmapi.AlarmCodeRequest{Name: "x", Kind: "pin", PIN: "äöü"},
+			wantErr: true,
+		},
+		{
+			name:         "a changed PIN of three characters is rejected",
+			req:          hmapi.AlarmCodeRequest{Name: "x", Kind: "pin", PIN: "123"},
+			existingHash: "argon2id$stub",
+			wantErr:      true,
+		},
+		{
 			name:         "pin update with empty PIN keeps existing hash",
 			req:          hmapi.AlarmCodeRequest{Name: "x", Kind: "pin"},
 			existingHash: "argon2id$stub",
@@ -834,5 +845,41 @@ func TestListAlarmCodes_ReturnsSeeded(t *testing.T) {
 	}
 	if len(body) != 2 || body[0].Name != "Alex" || body[1].Name != "Bea" {
 		t.Fatalf("codes = %+v, want [Alex Bea] (name order)", body)
+	}
+}
+
+// TestAPINIsUsedOnceInAZone pins that two codes which one keypad entry could
+// both mean are refused on create and on change, and that codes of different
+// zones may have the same PIN.
+func TestAPINIsUsedOnceInAZone(t *testing.T) {
+	t.Parallel()
+	_, admin := newAlarmCodesFixture(t)
+	ctx := context.Background()
+	pin := func(name, pin string, zones ...string) hmapi.AlarmCodeRequest {
+		return hmapi.AlarmCodeRequest{Name: name, Kind: "pin", PIN: pin, Zones: zones, Enabled: true}
+	}
+	owner, err := admin.CreateCode(ctx, pin("Owner", "1234", "eg"))
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	guest, err := admin.CreateCode(ctx, pin("Guest", "1234", "og"))
+	if err != nil {
+		t.Fatalf("the PIN of another zone's code was refused: %v", err)
+	}
+	for name, req := range map[string]hmapi.AlarmCodeRequest{
+		"same zone":   pin("Copy", "1234", "eg"),
+		"every zone":  pin("Copy", "1234"),
+		"shares one":  pin("Copy", "1234", "dg", "og"),
+		"duress code": {Name: "Copy", Kind: "pin", PIN: "1234", Zones: []string{"eg"}, Duress: true},
+	} {
+		if _, err := admin.CreateCode(ctx, req); !errors.Is(err, ErrInvalidAlarmCode) {
+			t.Errorf("%s: create answered %v, want ErrInvalidAlarmCode", name, err)
+		}
+	}
+	if _, _, err := admin.UpdateCode(ctx, guest.ID, pin("Guest", "1234", "eg", "og")); !errors.Is(err, ErrInvalidAlarmCode) {
+		t.Errorf("update answered %v, want ErrInvalidAlarmCode", err)
+	}
+	if _, _, err := admin.UpdateCode(ctx, owner.ID, pin("Owner", "1234", "eg")); err != nil {
+		t.Errorf("a code may keep its own PIN: %v", err)
 	}
 }

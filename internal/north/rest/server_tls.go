@@ -4,15 +4,23 @@
 package rest
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
+	"net"
 	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // CertReloader holds the active TLS certificate behind an atomic pointer
@@ -33,20 +41,71 @@ type CertReloader struct {
 	// across the file reads.
 	mu     sync.Mutex
 	loaded string
+
+	// saving makes an upload one step: two at once could leave the
+	// certificate of one beside the key of the other.
+	saving sync.Mutex
 }
 
-// NewCertReloader loads the initial key pair from disk. It fails when
-// the files are missing or malformed so a misconfigured TLS setup is
-// caught at boot rather than on the first handshake.
-func NewCertReloader(certPath, keyPath string, logger *slog.Logger) (*CertReloader, error) {
+// NewCertReloader loads the initial key pair from disk. When the files are
+// missing or malformed it serves a temporary self-signed certificate until a
+// pair that loads is there, either uploaded or put in place on disk. Whoever
+// configured HTTPS must not find passwords sent in the clear, and must still
+// get in to upload the right pair. Without a temporary certificate either, every
+// handshake fails until then.
+func NewCertReloader(certPath, keyPath string, logger *slog.Logger) *CertReloader {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	r := &CertReloader{certPath: certPath, keyPath: keyPath, logger: logger}
+	fp := r.diskFingerprint()
 	if err := r.Reload(); err != nil {
-		return nil, err
+		r.setLoaded(fp)
+		cert, tmpErr := temporaryCertificate()
+		if tmpErr != nil {
+			r.logger.Error("rest.tls.no_certificate", slog.String("err", errors.Join(err, tmpErr).Error()))
+			return r
+		}
+		r.current.Store(cert)
+		r.logger.Error("rest.tls.temporary_certificate",
+			slog.String("cert", certPath), slog.String("err", err.Error()),
+			slog.String("effect", "HTTPS runs with a self-signed certificate that browsers warn about"),
+			slog.String("remedy", "upload the right certificate in the web interface or fix the files"))
 	}
-	return r, nil
+	return r
+}
+
+// temporaryCertificate makes a self-signed certificate that exists in memory
+// only.
+func temporaryCertificate() (*tls.Certificate, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("tls: temporary key: %w", err)
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	if err != nil {
+		return nil, fmt.Errorf("tls: temporary certificate: %w", err)
+	}
+	now := time.Now()
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: "OpenCCU-Loom temporary certificate"},
+		// A box without a battery-backed clock may be behind at boot.
+		NotBefore:   now.AddDate(-1, 0, 0),
+		NotAfter:    now.AddDate(1, 0, 0),
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:    []string{"localhost"},
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
+	}
+	if host, err := os.Hostname(); err == nil && host != "" {
+		tmpl.DNSNames = append(tmpl.DNSNames, host)
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return nil, fmt.Errorf("tls: temporary certificate: %w", err)
+	}
+	return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
 }
 
 // Reload re-reads the key pair from disk and atomically swaps it in.
@@ -140,12 +199,14 @@ func (r *CertReloader) LeafFingerprint() []byte {
 // replaces a working certificate. Both halves are staged as temporary
 // files next to their targets and only then renamed into place: two
 // plain writes left a new certificate beside the old key whenever the
-// second write failed, and the next boot could not load that pair and
-// fell back to plain HTTP. Satisfies the handlers' TLS-upload port.
+// second write failed, and the next boot could not load that pair.
+// Satisfies the handlers' TLS-upload port.
 func (r *CertReloader) SaveAndReload(certPEM, keyPEM []byte) error {
 	if _, err := tls.X509KeyPair(certPEM, keyPEM); err != nil {
 		return fmt.Errorf("tls: invalid key pair: %w", err)
 	}
+	r.saving.Lock()
+	defer r.saving.Unlock()
 	certTmp, err := stageFile(r.certPath, certPEM)
 	if err != nil {
 		return fmt.Errorf("tls: stage cert: %w", err)
@@ -180,6 +241,10 @@ func (r *CertReloader) SaveAndReload(certPEM, keyPEM []byte) error {
 // returns its name, ready to be renamed over path. The caller owns the
 // temporary file from here on.
 func stageFile(path string, data []byte) (string, error) {
+	// After a wrong or not yet mounted path the directory may be missing.
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp")
 	if err != nil {
 		return "", err

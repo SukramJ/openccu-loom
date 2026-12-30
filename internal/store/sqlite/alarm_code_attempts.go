@@ -11,9 +11,9 @@ import (
 
 // AlarmCodeAttemptsRow is what one source has done wrong with alarm codes.
 type AlarmCodeAttemptsRow struct {
-	Source        string
-	Fails         int // wrong codes since the last lockout
-	Lockouts      int // lockouts so far; each one lasts longer
+	Source        string // "<source>/<zone>", or the source alone in an older row
+	Fails         int    // wrong codes since the last lockout
+	Lockouts      int    // lockouts so far; each one lasts longer
 	LockedUntilMS int64
 	LastFailureMS int64
 }

@@ -125,7 +125,7 @@ func TestChangeOwnPassword_PreservesCallersSessionCookie(t *testing.T) {
 	body := strings.NewReader(`{"current_password":"correct","new_password":"brandnew"}`)
 	req := httptest.NewRequest(http.MethodPatch, "/auth/me/password", body)
 	req = withIdentity(req, auth.Identity{Subject: "alice", Role: auth.RoleOperator})
-	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "own-session-id"})
+	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "own-cookie"})
 	w := httptest.NewRecorder()
 
 	ChangeOwnPassword(svc, nil, revoker, nil, nil).ServeHTTP(w, req)
@@ -137,7 +137,7 @@ func TestChangeOwnPassword_PreservesCallersSessionCookie(t *testing.T) {
 		t.Fatalf("expected RevokeBySubjectExcept called once, got %d", len(revoker.revokeBySubjectExceptCalls))
 	}
 	call := revoker.revokeBySubjectExceptCalls[0]
-	if call.subject != "alice" || call.keepSID != "own-session-id" {
+	if call.subject != "alice" || call.keepSID != auth.SessionID("own-cookie") {
 		t.Errorf("expected RevokeBySubjectExcept(alice, own-session-id), got (%q, %q)", call.subject, call.keepSID)
 	}
 }

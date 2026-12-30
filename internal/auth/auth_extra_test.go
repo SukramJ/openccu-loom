@@ -101,7 +101,7 @@ func TestSessionRevoke(t *testing.T) {
 		t.Fatalf("Issue: %v", err)
 	}
 	store.Revoke(sess.ID)
-	if got := store.Lookup(sess.ID); got != nil {
+	if got := store.Lookup(sess.Cookie); got != nil {
 		t.Fatal("Lookup should return nil after Revoke")
 	}
 	// Revoking a non-existent session is a no-op.
@@ -119,7 +119,7 @@ func TestWriteAndClearSessionCookie(t *testing.T) {
 	cookies := rr.Result().Cookies()
 	found := false
 	for _, c := range cookies {
-		if c.Name == SessionCookieName && c.Value == sess.ID {
+		if c.Name == SessionCookieName && c.Value == sess.Cookie {
 			found = true
 		}
 	}

@@ -68,7 +68,7 @@ func TestExpiredSessionClosesTheSocket(t *testing.T) {
 	server := httptest.NewServer(auth.SessionMiddleware(sessions)(Handler(hub, nil, nil)))
 	t.Cleanup(server.Close)
 
-	c := dialWithSessionCookie(t, server, sess.ID)
+	c := dialWithSessionCookie(t, server, sess.Cookie)
 	waitForClientCount(t, hub, 1)
 
 	// While the session is live the captured identity carries its full role.
@@ -78,7 +78,7 @@ func TestExpiredSessionClosesTheSocket(t *testing.T) {
 	// REST refuses the same credential once the TTL elapses; the socket has
 	// to follow it.
 	expectConnectionClosed(t, c)
-	if sessions.Lookup(sess.ID) != nil {
+	if sessions.Lookup(sess.Cookie) != nil {
 		t.Fatal("session still resolvable after its TTL elapsed")
 	}
 	waitForClientCount(t, hub, 0)
@@ -153,7 +153,7 @@ func TestSessionMiddlewareCarriesTheSessionDeadline(t *testing.T) {
 		got, _ = auth.IdentityFrom(r.Context())
 	}))
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.Cookie})
 	h.ServeHTTP(httptest.NewRecorder(), req)
 
 	if !got.ExpiresAt.Equal(sess.Expires) {

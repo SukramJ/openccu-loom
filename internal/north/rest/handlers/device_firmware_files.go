@@ -11,6 +11,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/sync/semaphore"
 
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/devicefirmware"
@@ -129,10 +130,15 @@ func GetDeviceFirmwareChangelog(svc DeviceFirmwareFiles) http.HandlerFunc {
 // UploadDeviceFirmwareFile serves POST /device-firmware/{central}:
 // a multipart form whose `file` part is the .tgz as eQ-3 publishes it.
 func UploadDeviceFirmwareFile(svc DeviceFirmwareFiles) http.HandlerFunc {
+	running := semaphore.NewWeighted(1)
 	return func(w http.ResponseWriter, r *http.Request) {
 		if firmwareFilesUnwired(w, r, svc) {
 			return
 		}
+		if !beginUpload(w, r, running, devicefirmware.MaxBytes) {
+			return
+		}
+		defer running.Release(1)
 		name, data, ok := readFirmwareUpload(w, r)
 		if !ok {
 			return
@@ -219,7 +225,7 @@ func firmwareFilesUnwired(w http.ResponseWriter, r *http.Request, svc DeviceFirm
 // the limit is read, so [devicefirmware.Inspect] sees that it is too large.
 func readFirmwareUpload(w http.ResponseWriter, r *http.Request) (name string, data []byte, ok bool) {
 	bad := func(title string, err error) (string, []byte, bool) {
-		problem.Write(w, http.StatusBadRequest, problem.New(problem.TypeBadRequest, r, title, err.Error()))
+		problem.Write(w, DecodeJSONStatus(err), problem.New(problem.TypeBadRequest, r, title, err.Error()))
 		return "", nil, false
 	}
 	reader, err := r.MultipartReader()

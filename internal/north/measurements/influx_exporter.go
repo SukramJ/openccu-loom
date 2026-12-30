@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/SukramJ/openccu-loom/internal/httpx"
 )
@@ -96,7 +97,7 @@ func NewInfluxExporter(cfg InfluxConfig) *InfluxExporter {
 		writeURL:    writeURL,
 		token:       cfg.Token,
 		measurement: measurement,
-		client:      client,
+		client:      httpx.WithoutRedirects(client),
 		logger:      logger,
 		maxBuffer:   maxBuf,
 		cancel:      cancel,
@@ -107,7 +108,12 @@ func NewInfluxExporter(cfg InfluxConfig) *InfluxExporter {
 }
 
 // Export buffers a sample, dropping the oldest on overflow. Non-blocking.
+// A sample whose tags have no form in line protocol is dropped and counted.
 func (e *InfluxExporter) Export(s Sample) {
+	if !validTag(s.CentralName) || !validTag(s.InterfaceID) || !validTag(s.ChannelAddress) || !validTag(s.Parameter) {
+		e.dropped.Add(1)
+		return
+	}
 	e.mu.Lock()
 	if len(e.buf) >= e.maxBuffer {
 		copy(e.buf, e.buf[1:])
@@ -248,7 +254,7 @@ func (e *InfluxExporter) flush(ctx context.Context) {
 		return
 	}
 	// Drain the body so the connection can be reused.
-	_, _ = io.Copy(io.Discard, resp.Body)
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	e.exported.Add(int64(len(batch)))
 }
 
@@ -278,6 +284,13 @@ func (e *InfluxExporter) lineProtocol(batch []Sample) string {
 		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+// validTag reports whether line protocol can carry s as a tag value. A line
+// break ends the line, and what follows would be read as a sample of its own; a
+// backslash at the end escapes the separator behind it. Neither can be escaped.
+func validTag(s string) bool {
+	return !strings.ContainsFunc(s, unicode.IsControl) && !strings.HasSuffix(s, `\`)
 }
 
 // tagEscaper escapes the characters that are significant in line-protocol

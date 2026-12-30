@@ -112,7 +112,7 @@ func (b *CcuBackend) jpagesClient() *http.Client {
 	if b.httpClient != nil {
 		return b.httpClient
 	}
-	return httpx.NewClient(jpagesReadTimeout)
+	return httpx.StayOnOrigin(httpx.NewClient(jpagesReadTimeout))
 }
 
 // jpagesDo issues a jpages request. method GET carries no body; POST sends
@@ -135,7 +135,7 @@ func (b *CcuBackend) jpagesDo(ctx context.Context, method, path string, body any
 	}
 	req, err := http.NewRequestWithContext(reqCtx, method, b.jpagesURL(path), reader)
 	if err != nil {
-		return nil, fmt.Errorf("ccu groups: build request: %w", err)
+		return nil, fmt.Errorf("ccu groups: build request: %w", httpx.WithoutURL(err))
 	}
 	if body != nil {
 		// Mirror the WebUI's Prototype Ajax.Request default; the save handler

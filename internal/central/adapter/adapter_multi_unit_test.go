@@ -14263,7 +14263,7 @@ func TestBackupAdapter_TriggerBackup_AsyncSaveSucceeds(t *testing.T) {
 	}
 
 	// Wire CreateBackupFn to return a fixed payload so the async goroutine succeeds.
-	const payload = "backup-bytes"
+	payload := string(validSbkArchive(t))
 	c.SetCreateBackupFn(func(_ context.Context) (central.BackupArchive, error) {
 		return central.BackupArchive{Data: []byte(payload)}, nil
 	})

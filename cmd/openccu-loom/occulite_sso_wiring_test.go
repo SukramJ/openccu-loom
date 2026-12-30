@@ -87,6 +87,7 @@ func TestWireREST_OcculiteSSOWiredThroughAuthResolve(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/info", http.NoBody)
+	req.RemoteAddr = "127.0.0.1:40000" // the web server of the box
 	req.Header.Set(auth.OcculiteSessionHeader, sid)
 	h.ServeHTTP(httptest.NewRecorder(), req)
 
@@ -106,6 +107,7 @@ func TestWireREST_OcculiteSSOWiredThroughAuthResolve(t *testing.T) {
 	// The ten-character legacy alias must not even reach the box.
 	resolved = false
 	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/info", http.NoBody)
+	req2.RemoteAddr = "127.0.0.1:40000" // the web server of the box
 	req2.Header.Set(auth.OcculiteSessionHeader, "ABCDE23456")
 	h.ServeHTTP(httptest.NewRecorder(), req2)
 	if resolved {
@@ -192,6 +194,7 @@ func TestWireREST_OcculiteSSORefusesNonSessionAnswers(t *testing.T) {
 			_, resolved = auth.IdentityFrom(r.Context())
 		}))
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/info", http.NoBody)
+		req.RemoteAddr = "127.0.0.1:40000" // the web server of the box
 		req.Header.Set(auth.OcculiteSessionHeader, tc.sid)
 		h.ServeHTTP(httptest.NewRecorder(), req)
 		if resolved != tc.want {

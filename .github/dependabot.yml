@@ -56,6 +56,23 @@ updates:
       github-actions:
         patterns: ["*"]
 
+  # Base images, pinned by digest: without these pull requests they would
+  # never get a security update. Merged by hand (dependabot-auto-merge.yml).
+  - package-ecosystem: docker
+    directories:
+      - "/"
+      - "/packaging/ha-addon/openccu-loom"
+      - "/packaging/ha-addon/openccu-loom-remote"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      base-images:
+        patterns: ["*"]
+
   # The Python reference stack the cross-stack parity gates measure against.
   # Pinned on purpose (ADR 0038), which makes a stale pin its own failure
   # mode: openccu-loom follows upstream model fixes, so a frozen reference

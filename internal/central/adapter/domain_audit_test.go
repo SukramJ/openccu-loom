@@ -208,7 +208,7 @@ func TestBackupActionsAreRecorded(t *testing.T) {
 		}
 
 		reg.List()[0].SetCreateBackupFn(func(context.Context) (central.BackupArchive, error) {
-			return central.BackupArchive{Data: []byte("x")}, nil
+			return central.BackupArchive{Data: validSbkArchive(t)}, nil
 		})
 		id, err := a.TriggerBackup(ctx)
 		if err != nil {

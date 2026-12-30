@@ -26,7 +26,7 @@ func TestSessionIssueAndLookup(t *testing.T) {
 	if sess.ID == "" || sess.Identity.Subject != "alice" {
 		t.Fatalf("sess=%+v", sess)
 	}
-	if got := store.Lookup(sess.ID); got == nil || got.Identity.Subject != "alice" {
+	if got := store.Lookup(sess.Cookie); got == nil || got.Identity.Subject != "alice" {
 		t.Fatalf("lookup miss: %+v", got)
 	}
 }
@@ -37,7 +37,7 @@ func TestSessionExpiresEvicts(t *testing.T) {
 		store.TTL = 10 * time.Millisecond
 		sess, _ := store.Issue(Identity{Subject: "bob"})
 		time.Sleep(20 * time.Millisecond) // advance past the TTL
-		if got := store.Lookup(sess.ID); got != nil {
+		if got := store.Lookup(sess.Cookie); got != nil {
 			t.Fatal("expired session must evict")
 		}
 	})
@@ -64,13 +64,13 @@ func TestSessionRevokeBySubjectRemovesAllForSubject(t *testing.T) {
 	if n := store.RevokeBySubject("alice"); n != 2 {
 		t.Fatalf("RevokeBySubject count=%d want 2", n)
 	}
-	if store.Lookup(a1.ID) != nil {
+	if store.Lookup(a1.Cookie) != nil {
 		t.Error("alice session a1 still present after RevokeBySubject")
 	}
-	if store.Lookup(a2.ID) != nil {
+	if store.Lookup(a2.Cookie) != nil {
 		t.Error("alice session a2 still present after RevokeBySubject")
 	}
-	if store.Lookup(b1.ID) == nil {
+	if store.Lookup(b1.Cookie) == nil {
 		t.Error("bob session was evicted by RevokeBySubject(alice)")
 	}
 }
@@ -92,10 +92,10 @@ func TestSessionRevokeBySubjectExceptPreservesNamedSession(t *testing.T) {
 	if n := store.RevokeBySubjectExcept("alice", keep.ID); n != 1 {
 		t.Fatalf("RevokeBySubjectExcept count=%d want 1", n)
 	}
-	if store.Lookup(keep.ID) == nil {
+	if store.Lookup(keep.Cookie) == nil {
 		t.Error("kept session was revoked by RevokeBySubjectExcept")
 	}
-	if store.Lookup(other.ID) != nil {
+	if store.Lookup(other.Cookie) != nil {
 		t.Error("other session for subject still present after RevokeBySubjectExcept")
 	}
 }
@@ -115,7 +115,7 @@ func TestSessionRevokeBySubjectIgnoresSubjectCasing(t *testing.T) {
 	if n := store.RevokeBySubject("markus"); n != 1 {
 		t.Fatalf("RevokeBySubject count=%d want 1", n)
 	}
-	if store.Lookup(sess.ID) != nil {
+	if store.Lookup(sess.Cookie) != nil {
 		t.Error("session for differently-cased subject survived the revocation")
 	}
 }
@@ -140,10 +140,10 @@ func TestSessionRevokeBySubjectSparesFederatedPrincipals(t *testing.T) {
 	if n := store.RevokeBySubject("markus"); n != 1 {
 		t.Fatalf("RevokeBySubject count=%d want 1 (local only)", n)
 	}
-	if store.Lookup(local.ID) != nil {
+	if store.Lookup(local.Cookie) != nil {
 		t.Error("local session survived the revocation")
 	}
-	if store.Lookup(federated.ID) == nil {
+	if store.Lookup(federated.Cookie) == nil {
 		t.Error("federated session evicted by a local credential change")
 	}
 }
@@ -164,7 +164,7 @@ func TestSessionMiddlewarePreservesFederatedScheme(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: sess.Cookie})
 	handler.ServeHTTP(httptest.NewRecorder(), req)
 	if seen.Scheme != SchemeOIDC {
 		t.Fatalf("scheme = %q, want %q", seen.Scheme, SchemeOIDC)
@@ -183,7 +183,7 @@ func TestSessionRevokeBySubjectEmptySubjectNoOp(t *testing.T) {
 	if n := store.RevokeBySubject(""); n != 0 {
 		t.Errorf("RevokeBySubject(\"\") count=%d want 0", n)
 	}
-	if store.Lookup(sess.ID) == nil {
+	if store.Lookup(sess.Cookie) == nil {
 		t.Error("session evicted by empty-subject RevokeBySubject")
 	}
 	if n := store.RevokeBySubjectExcept("", sess.ID); n != 0 {
@@ -207,13 +207,13 @@ func TestSessionIdleTTLEvictsIdleSession(t *testing.T) {
 
 		// Looked up within the idle window: survives and refreshes lastSeen.
 		time.Sleep(5 * time.Millisecond)
-		if got := store.Lookup(sess.ID); got == nil {
+		if got := store.Lookup(sess.Cookie); got == nil {
 			t.Fatal("session evicted within idle window")
 		}
 
 		// Idle beyond the window since the last successful Lookup: evicted.
 		time.Sleep(20 * time.Millisecond)
-		if got := store.Lookup(sess.ID); got != nil {
+		if got := store.Lookup(sess.Cookie); got != nil {
 			t.Fatal("session survived beyond IdleTTL")
 		}
 	})
@@ -236,13 +236,13 @@ func TestSessionIdleTTLDisabledPreservesAbsoluteTTLOnly(t *testing.T) {
 		// Advance close to (but before) the absolute TTL; with IdleTTL disabled
 		// this must not evict even though it would exceed a typical idle window.
 		time.Sleep(90 * time.Millisecond)
-		if got := store.Lookup(sess.ID); got == nil {
+		if got := store.Lookup(sess.Cookie); got == nil {
 			t.Fatal("session evicted despite IdleTTL disabled and within absolute TTL")
 		}
 
 		// Past the absolute TTL: evicted regardless of IdleTTL.
 		time.Sleep(20 * time.Millisecond)
-		if got := store.Lookup(sess.ID); got != nil {
+		if got := store.Lookup(sess.Cookie); got != nil {
 			t.Fatal("session survived past absolute TTL")
 		}
 	})
@@ -260,7 +260,7 @@ func TestSessionMiddlewareAttachesIdentity(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: sess.Cookie})
 	rr := httptest.NewRecorder()
 	handler.ServeHTTP(rr, req)
 	if rr.Code != 204 {
@@ -443,7 +443,7 @@ func TestNewPersistentSessionStoreHydrates(t *testing.T) {
 		fake := newFakePersist()
 		now := time.Now()
 		preloaded := &Session{
-			ID:       "hydrated-id",
+			ID:       SessionID("hydrated-id"),
 			Identity: Identity{Subject: "carol", Role: RoleAdmin},
 			Created:  now.Add(-time.Minute),
 			Expires:  now.Add(time.Hour),
@@ -455,7 +455,7 @@ func TestNewPersistentSessionStoreHydrates(t *testing.T) {
 			t.Fatalf("NewPersistentSessionStore: %v", err)
 		}
 
-		got := store.Lookup(preloaded.ID)
+		got := store.Lookup("hydrated-id")
 		if got == nil {
 			t.Fatal("Lookup returned nil for hydrated session")
 		}
@@ -513,7 +513,7 @@ func TestPurgeExpiredEvictsAndDelegates(t *testing.T) {
 			t.Error("DeleteExpiredSessions was not called")
 		}
 		// In-memory item must be gone.
-		if store.Lookup(sess.ID) != nil {
+		if store.Lookup(sess.Cookie) != nil {
 			t.Error("expired session still in memory after PurgeExpired")
 		}
 	})
@@ -541,7 +541,7 @@ func TestPurgeExpiredNoOpSafeWithNilPersist(t *testing.T) {
 		if count != 0 {
 			t.Errorf("count=%d want 0 for nil persist", count)
 		}
-		if store.Lookup(sess.ID) != nil {
+		if store.Lookup(sess.Cookie) != nil {
 			t.Error("expired session still in memory after PurgeExpired")
 		}
 	})
@@ -574,7 +574,7 @@ func TestSessionMiddlewareDefersToResolvedIdentity(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/diagnostics/rssi", http.NoBody)
 	req.Header.Set("Authorization", "Bearer admintoken")
-	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: viewer.ID})
+	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: viewer.Cookie})
 	chain.ServeHTTP(httptest.NewRecorder(), req)
 
 	if !seen {
@@ -605,7 +605,7 @@ func TestSessionMiddlewareResolvesWhenUnauthenticated(t *testing.T) {
 	chain := SessionMiddleware(sessions)(terminal)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/devices", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: sess.Cookie})
 	chain.ServeHTTP(httptest.NewRecorder(), req)
 
 	if !seen || got.Subject != "op" || got.Role != RoleOperator {
@@ -648,5 +648,30 @@ func TestRevocationDuringSaveLeavesNoRow(t *testing.T) {
 	}
 	if persist.savedByID(sess.ID) != nil {
 		t.Error("the revoked session is still stored")
+	}
+}
+
+// TestStoredSessionIsNoCredential pins that what the store keeps and saves
+// does not sign anybody in: only the cookie value does.
+func TestStoredSessionIsNoCredential(t *testing.T) {
+	t.Parallel()
+	persist := newFakePersist()
+	store, err := NewPersistentSessionStoreWithOptions(persist, nil, SessionStoreOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := store.Issue(Identity{Subject: "alice", Scheme: SchemeBasic, Role: RoleAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := persist.savedByID(sess.ID)
+	if saved == nil || saved.Cookie != "" || sess.Cookie == "" || saved.ID == sess.Cookie {
+		t.Fatalf("saved %+v for the cookie %q", saved, sess.Cookie)
+	}
+	if store.Lookup(saved.ID) != nil {
+		t.Error("the stored id signs in")
+	}
+	if got := store.Lookup(sess.Cookie); got == nil || got.Cookie != "" {
+		t.Errorf("the cookie finds %+v", got)
 	}
 }

@@ -74,7 +74,8 @@ carries several names, the **highest** role wins:
 |---|---|
 | `admin` or `administrator` | `admin` |
 | `operator` (and no admin) | `operator` |
-| anything else / absent | `viewer` |
+| `viewer`, or a value `role_mapping` gives a role | `viewer`, or that role |
+| anything else / absent | no login, unless `allow_without_role: true` lets them in as `viewer` |
 
 ### Recommended: Keycloak realm roles (`realm_access.roles`)
 

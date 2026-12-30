@@ -1,7 +1,7 @@
 !# openccu-loom — execute_program_conditional
 !# SPDX-License-Identifier: Apache-2.0
 !# Copyright (C) 2026 The openccu-loom Authors.
-!# Params: ##id## (program ID)
+!# Params: id (program ID)
 !# Output: {"executed": <true|false>}
 !#
 !# Runs the program via ProgramExecute only when its State() is true and

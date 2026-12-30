@@ -5,15 +5,25 @@ on:
     tags:
       - "v*"
 
+# Read-only by default. Only the goreleaser job publishes, so only it holds
+# write rights; whatever runs there can replace what users install. Tools that
+# only read the source or the published image run in jobs of their own. The
+# versions of goreleaser, BuildKit, Trivy and the SBOM generator are fixed here
+# or in the Makefile, and no job restores a cache: a cache is written by jobs
+# that follow looser rules.
+# Guard: TestReleaseWorkflowPublishesFromPinnedTools.
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
 
 env:
   CGO_ENABLED: "0"
   GO_VERSION: "1.27.5"
   NODE_VERSION: "24"
+  # Raise these on purpose, not by a floating tag; Dependabot does not
+  # watch them. The BuildKit digest is the one of the version it names.
+  GORELEASER_VERSION: "v2.20.7"
+  BUILDKIT_IMAGE: "moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
+  TRIVY_VERSION: "v0.70.0"
   # Toggle the CCU/OpenCCU add-on packaging + upload. Set to
   # "false" to skip it for a release (or override per repo via the
   # BUILD_CCU_ADDON repository variable — see the step conditions).
@@ -25,9 +35,50 @@ env:
   BUILD_HA_ADDON: "true"
 
 jobs:
+  # The merged Go+npm SBOM: release binaries embed it (internal/sbom) and
+  # GET /api/v1/sbom serves it. The generator is a third-party tool that only
+  # has to read the source, so it runs apart from the job that builds and
+  # publishes; that job takes over the result as data.
+  sbom:
+    name: SBOM
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      # `npm sbom` reads the installed tree.
+      - name: install the SPA's dependencies
+        working-directory: assets/ui
+        run: npm ci
+      - name: generate SBOM
+        run: make sbom
+      - name: upload SBOM
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sbom
+          path: |
+            sbom.json
+            internal/sbom/gen/sbom.cdx.json.gz
+          if-no-files-found: error
+
   goreleaser:
     name: goreleaser
+    needs: sbom
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # the GitHub release and its assets
+      packages: write # the images on ghcr.io
     steps:
       # Two tag shapes exist: vX.Y.Z is a final release, vX.Y.Z-beta.N a
       # pre-release of the same version. Both read the CHANGELOG section
@@ -48,18 +99,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache: true
+          cache: false
       # Build the Svelte SPA BEFORE goreleaser so the daemon binary it
       # compiles has the Config UI embedded (spa_dist is gitignored, so a
       # fresh checkout would otherwise embed an empty SPA → "SPA not built").
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: assets/ui/package-lock.json
+          package-manager-cache: false
       - name: build SPA bundle (embedded into the daemon binary)
         working-directory: assets/ui
         run: |
@@ -71,14 +122,27 @@ jobs:
       # themselves are gitignored.
       - name: restore spa_dist placeholder
         run: git checkout -- internal/north/ui/spa_dist/.gitkeep
-      # The merged Go+npm SBOM must exist BEFORE goreleaser: release
-      # binaries embed it (internal/sbom) and GET /api/v1/sbom serves it.
-      # Both outputs are gitignored, so goreleaser's dirty check stays
-      # clean; npm ci above already provided the tree `npm sbom` reads.
-      - name: generate SBOM
-        run: make sbom
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      # The SBOM must be in the tree BEFORE goreleaser builds, because the
+      # binaries embed it. It is unpacked outside the checkout and only the
+      # archive is copied in, so the artifact cannot add or replace any other
+      # file. An empty archive or one that is not a CycloneDX document stops
+      # the release here. The archive is gitignored, so goreleaser's dirty check stays clean.
+      - name: download SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/sbom
+      - name: place the SBOM for embedding
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/sbom/internal/sbom/gen/sbom.cdx.json.gz"
+          cp "$RUNNER_TEMP/sbom/internal/sbom/gen/sbom.cdx.json.gz" internal/sbom/gen/sbom.cdx.json.gz
+          go test ./internal/sbom
+      # No QEMU: every image is linux/amd64, like the runner.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+          cache-binary: false
       - name: log in to ghcr
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -149,7 +213,7 @@ jobs:
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
-          version: latest
+          version: ${{ env.GORELEASER_VERSION }}
           args: release --clean --release-notes=RELEASE_NOTES.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -212,7 +276,7 @@ jobs:
       # is amd64-only; see .goreleaser.yaml).
       - name: build & publish Home Assistant add-on
         if: ${{ vars.BUILD_HA_ADDON != 'false' && env.BUILD_HA_ADDON == 'true' && !contains(github.ref_name, '-') }}
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.0.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: packaging/ha-addon/openccu-loom
           file: packaging/ha-addon/openccu-loom/Dockerfile
@@ -220,7 +284,6 @@ jobs:
           push: true
           provenance: false
           build-args: |
-            BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.19
             OPENCCU_LOOM_IMAGE=ghcr.io/sukramj/openccu-loom
             BUILD_VERSION=${{ env.HA_VERSION }}
           tags: |
@@ -230,7 +293,7 @@ jobs:
       # image COPYs the openccu-loom-remote binary out of the release image.
       - name: build & publish Home Assistant Remote add-on
         if: ${{ vars.BUILD_HA_ADDON != 'false' && env.BUILD_HA_ADDON == 'true' && !contains(github.ref_name, '-') }}
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.0.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: packaging/ha-addon/openccu-loom-remote
           file: packaging/ha-addon/openccu-loom-remote/Dockerfile
@@ -238,20 +301,21 @@ jobs:
           push: true
           provenance: false
           build-args: |
-            BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.19
             OPENCCU_LOOM_IMAGE=ghcr.io/sukramj/openccu-loom
             BUILD_VERSION=${{ env.HA_VERSION }}
           tags: |
             ghcr.io/sukramj/openccu-loom-remote-ha-amd64:${{ env.HA_VERSION }}
             ghcr.io/sukramj/openccu-loom-remote-ha-amd64:latest
-      # The merged CycloneDX SBOM was generated before the build (the
-      # binaries embed it); attach the plain JSON to the run as well.
-      - name: upload SBOM
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: sbom
-          path: sbom.json
-          if-no-files-found: warn
+
+  # Reads the public image only, so it runs without the rights and the
+  # registry login of the job above.
+  scan:
+    name: image scan
+    needs: goreleaser
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
       # Scan the published image for OS/dependency CVEs that a Go-only
       # govulncheck cannot see. The runtime base is distroless/static, so a
       # fixable-CRITICAL gate stays quiet in practice. goreleaser strips the
@@ -265,6 +329,8 @@ jobs:
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+          version: ${{ env.TRIVY_VERSION }}
+          cache: false
 
   # Notify openccu-loom-client so it regenerates its wire bindings from
   # this release's contract assets (ADR 0028). The receiving workflow
@@ -282,7 +348,7 @@ jobs:
   # hand-written line.
   notify-client-repo:
     name: trigger wire regeneration
-    needs: goreleaser
+    needs: [goreleaser, scan]
     # The client regenerates against final releases only; a beta's
     # contract may still move before its final.
     if: ${{ !contains(github.ref_name, '-') }}
@@ -291,6 +357,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       # Breaking classification rides on the APIVersion major: the
       # api-contract-guard CI job already forces a major bump for
       # oasdiff-classified breaking diffs, so comparing the major

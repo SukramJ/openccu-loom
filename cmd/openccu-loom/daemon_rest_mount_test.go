@@ -289,3 +289,42 @@ func TestMountMCPAppliesRateLimit(t *testing.T) {
 		t.Error("a burst against /mcp with burst=1 never got 429 — middleware.RateLimit is not wired on this mount")
 	}
 }
+
+// TestMountMCPRefusesOtherSites pins that a page of another site cannot use
+// the login its visitor's browser attaches, and that a token still works.
+func TestMountMCPRefusesOtherSites(t *testing.T) {
+	t.Parallel()
+	tokens := auth.NewMemoryTokenStore(map[string]auth.Identity{"good": {Subject: "agent", Role: auth.RoleAdmin}})
+	users := auth.NewMemoryUserStore()
+	users.Put("anna", "a-password", auth.RoleAdmin)
+	authMw := auth.NewMiddleware(users, tokens)
+	cfg := config.Default()
+	cfg.North.MCP.Enabled = true
+	handler := mountMCP(cfg, restMountDeps{reg: central.NewRegistry(), authMw: authMw, restResolve: authMw.Resolve},
+		http.NotFoundHandler(), nil, slog.New(slog.DiscardHandler))
+	for _, tc := range []struct {
+		name, site string
+		token      bool
+		refused    bool
+	}{
+		{"another site, browser login", "cross-site", false, true},
+		{"same origin, browser login", "same-origin", false, false},
+		{"a program", "", false, false},
+		{"another site, token", "cross-site", true, false},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/mcp", http.NoBody)
+		if tc.site != "" {
+			req.Header.Set("Sec-Fetch-Site", tc.site)
+		}
+		if tc.token {
+			req.Header.Set("Authorization", "Bearer good")
+		} else {
+			req.SetBasicAuth("anna", "a-password")
+		}
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		if rr.Code == http.StatusUnauthorized || (rr.Code == http.StatusForbidden) != tc.refused {
+			t.Errorf("%s: %d", tc.name, rr.Code)
+		}
+	}
+}

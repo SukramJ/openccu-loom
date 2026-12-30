@@ -49,6 +49,8 @@ func TestRedactAlarmCode(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{`{"action":"DISARM","code":"1234"}`, `{"action":"DISARM","code":"***"}`},
 		{`{"val":{"action":"ARM_AWAY","code":"0815"}}`, `{"val":{"action":"ARM_AWAY","code":"***"}}`},
+		{`{"action":"DISARM","Code":"1234"}`, `{"Code":"***","action":"DISARM"}`},
+		{`{"val":{"action":"DISARM","CODE":"1234"}}`, `{"val":{"CODE":"***","action":"DISARM"}}`},
 		{`{"action":"DISARM","code":1234}`, `{"action":"DISARM","code":"***"}`},
 		{`DISARM`, `DISARM`},
 		{`{"action":"DISARM","code":"1234"`, `<redacted: malformed JSON>`},

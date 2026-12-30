@@ -6,8 +6,10 @@ package hmlog
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -323,7 +325,17 @@ func anonymiseValue(key string, value any) any {
 	return value
 }
 
-// AnonymiseToken returns a stable hash prefix for value. It is the hash
+// anonymiseSalt is drawn once per process. A serial number, an address or a user
+// name has too few possible values for a plain hash: whoever has the token
+// could try them all.
+var anonymiseSalt = sync.OnceValue(func() []byte {
+	salt := make([]byte, 16)
+	_, _ = rand.Read(salt) // never fails, see crypto/rand
+	return salt
+})
+
+// AnonymiseToken returns a salted hash prefix for value, the same one for the
+// same value while the process runs. It is the hash
 // shape, not a policy: which attributes a capture archive runs through it is
 // decided by [anonymiseValue] alone. Empty input returns an empty string so
 // absence stays visible.
@@ -334,7 +346,7 @@ func AnonymiseToken(value string) string {
 	// The first 12 hex digits of the SHA-256 are enough to tell values
 	// apart within one archive.
 	const prefixLen = 12
-	sum := sha256Sum([]byte(value))
+	sum := sha256Sum(append(slices.Clip(anonymiseSalt()), value...))
 	dst := make([]byte, prefixLen)
 	const hexDigits = "0123456789abcdef"
 	for i := range prefixLen / 2 {

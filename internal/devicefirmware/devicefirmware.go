@@ -25,6 +25,9 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -131,8 +134,13 @@ func Inspect(data []byte) (File, error) {
 		if err != nil {
 			return File{}, reject(ReasonNotAnArchive, "tar: %v", err)
 		}
-		if h.Typeflag != tar.TypeReg {
+		// The CCU unpacks the file itself, so only what it needs is passed on:
+		// plain files below the place it unpacks to.
+		if h.Typeflag == tar.TypeDir && filepath.IsLocal(h.Name) {
 			continue
+		}
+		if h.Typeflag != tar.TypeReg || !filepath.IsLocal(h.Name) {
+			return File{}, reject(ReasonNotAnArchive, "%q is a link, a special file or outside the archive", h.Name)
 		}
 		switch name := path.Base(path.Clean(h.Name)); {
 		case name == memberInfo:
@@ -155,10 +163,23 @@ func Inspect(data []byte) (File, error) {
 	if f.ID == "" || f.Name == "" {
 		return File{}, reject(ReasonNoInfo, "info names TypeCode %q and Name %q", f.ID, f.Name)
 	}
+	// The device type's number, in every file eQ-3 publishes.
+	if _, err := strconv.ParseUint(f.ID, 10, 16); err != nil {
+		return File{}, reject(ReasonNoInfo, "TypeCode %q is not a number", f.ID)
+	}
 	if !firmware {
 		return File{}, reject(ReasonNoFirmware, "no firmware image for %s", f.Name)
 	}
 	return f, nil
+}
+
+// Matches reports whether f is the published firmware r. The server and the
+// file may write a type in different case and a version with leading zeros.
+func (f File) Matches(r Release) bool {
+	have, ok := versionParts(f.Version)
+	want, wanted := versionParts(r.Version)
+	return strings.EqualFold(f.Name, r.Type) &&
+		(f.Version == r.Version || ok && wanted && slices.Equal(have, want))
 }
 
 func parseInfo(raw []byte) map[string]string {

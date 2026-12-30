@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/addonupdate"
+	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/north/mcp"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 )
@@ -108,7 +109,7 @@ func TestListBackups_ReturnsStoredArchives(t *testing.T) {
 		{ID: "b2", Central: "beta", Bytes: 2048, CreatedAt: created},
 	}}
 	centrals := &fakeCentrals{names: []string{"alpha", "beta"}}
-	cs := connect(t, mcp.Deps{Backups: backups, Centrals: centrals})
+	cs := serveMCPAs(t, adminIdentity(), mcp.Deps{Backups: backups, Centrals: centrals})
 	defer cs.Close()
 
 	res := callTool(t, cs, "list_backups", map[string]any{})
@@ -141,7 +142,7 @@ func TestListBackups_ScopesToNamedCentral(t *testing.T) {
 		{ID: "b2", Central: "beta", Bytes: 2048},
 	}}
 	centrals := &fakeCentrals{names: []string{"alpha", "beta"}}
-	cs := connect(t, mcp.Deps{Backups: backups, Centrals: centrals})
+	cs := serveMCPAs(t, adminIdentity(), mcp.Deps{Backups: backups, Centrals: centrals})
 	defer cs.Close()
 
 	res := callTool(t, cs, "list_backups", map[string]any{"central_name": "alpha"})
@@ -170,7 +171,7 @@ func TestListBackups_UnknownCentralIsAnError(t *testing.T) {
 		{ID: "b1", Central: "alpha", Bytes: 1024},
 	}}
 	centrals := &fakeCentrals{names: []string{"alpha"}}
-	cs := connect(t, mcp.Deps{Backups: backups, Centrals: centrals})
+	cs := serveMCPAs(t, adminIdentity(), mcp.Deps{Backups: backups, Centrals: centrals})
 	defer cs.Close()
 
 	res := callTool(t, cs, "list_backups", map[string]any{"central_name": "does-not-exist"})
@@ -235,5 +236,14 @@ func TestGetAddonUpdateStatus_InstallInProgressWhileInstalling(t *testing.T) {
 
 	if !out.InstallInProgress {
 		t.Error("install_in_progress must be true while State is StateInstalling")
+	}
+}
+
+// TestListBackups_AdminOnly pins the role of its REST twin.
+func TestListBackups_AdminOnly(t *testing.T) {
+	cs := serveMCPAs(t, auth.Identity{Subject: "op", Role: auth.RoleOperator, Scheme: auth.SchemeBasic},
+		mcp.Deps{Backups: &fakeBackupLister{}, Centrals: &fakeCentrals{names: []string{"alpha"}}})
+	if res := callTool(t, cs, "list_backups", map[string]any{}); !res.IsError {
+		t.Error("an operator reads the backup list")
 	}
 }

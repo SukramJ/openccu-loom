@@ -49,6 +49,7 @@ func resolveThrough(resolve func(http.Handler) http.Handler, credential string, 
 		got, resolved = auth.IdentityFrom(r.Context())
 	}))
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/info", http.NoBody)
+	req.RemoteAddr = "127.0.0.1:40000" // the web server of the box
 	req.Header.Set(auth.OcculiteSessionHeader, credential)
 	if bearer {
 		req.Header.Set("Authorization", "Bearer "+credential)

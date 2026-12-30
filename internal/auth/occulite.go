@@ -193,6 +193,9 @@ func (t OcculiteSSOTrust) AcceptsTokens() bool { return t.Active() && t.AddonSco
 // every condition holds:
 //   - the policy is enabled and a verifier is present, and
 //   - no identity is already on the context (real credentials win), and
+//   - the request's real TCP peer is this host, where the box's own web
+//     server connects from: the box is asked over the loopback, so it cannot
+//     tell where the credential came from, and
 //   - X-Occulite-Session holds a well-formed box session id, or a
 //     well-formed box token while the trust names the add-on's scope, and
 //   - the box's answer about it passes [OcculiteSession.Grant].
@@ -213,6 +216,10 @@ func (s *occuliteSSO) middleware(next http.Handler) http.Handler {
 			return
 		}
 		sid := r.Header.Get(OcculiteSessionHeader)
+		if sid != "" && !fromLoopback(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if !isOcculiteSessionID(sid) && (!s.trust.AcceptsTokens() || !isOcculiteToken(sid)) {
 			next.ServeHTTP(w, r)
 			return
@@ -224,6 +231,12 @@ func (s *occuliteSSO) middleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(ContextWithIdentity(r.Context(), id)))
 	})
+}
+
+// fromLoopback reports whether r's real TCP peer is this host.
+func fromLoopback(r *http.Request) bool {
+	ip := remotePeerIP(r)
+	return ip != nil && ip.IsLoopback()
 }
 
 // resolve answers from the cache or asks the box, caching the outcome.

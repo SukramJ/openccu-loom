@@ -1,5 +1,5 @@
 {
- "version": "3.0",
+ "version": "3.1",
  "envelope": {
   "description": "Shape of every WebSocket frame the daemon emits — both command replies and broadcasts. The `payload` member is replaced per-frame; broadcast entries below name the OpenAPI schema (in assets/openapi.yaml under components.schemas) that pins its structure.",
   "fields": {
@@ -96,7 +96,7 @@
   },
   {
    "category": "backup",
-   "description": "Return the current status of a running or last-completed CCU backup operation. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one.",
+   "description": "Return the current status of a running or last-completed CCU backup operation. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. Needs the admin role.",
    "name": "backup.status",
    "args": {
     "central_name": "string?"
@@ -273,12 +273,12 @@
   },
   {
    "category": "change_history",
-   "description": "Clear (truncate) the persisted paramset-write history log.",
+   "description": "Clear (truncate) the persisted paramset-write history log. Needs the admin role.",
    "name": "change_history.clear"
   },
   {
    "category": "change_history",
-   "description": "List recent paramset-write history entries, optionally filtered by channel address.",
+   "description": "List recent paramset-write history entries, optionally filtered by channel address. Needs the admin role.",
    "name": "change_history.list",
    "args": {
     "limit": "integer?",
@@ -343,12 +343,13 @@
   },
   {
    "category": "config",
-   "description": "Write the pending changes of the open config session to the CCU and close the session. `channel_address` and `paramset_key` identify the session, the same pair `config.session.open` was called with.",
+   "description": "Write the pending changes of the open config session to the CCU and close the session. `channel_address` and `paramset_key` identify the session, the same pair `config.session.open` was called with. A MASTER write requires the per-resource edit lock: pass edit_token issued by POST /sessions/edit with key channel:{channel_address}:MASTER, or it is rejected with a 'locked' command error.",
    "name": "config.session.save",
    "args": {
     "central_name": "string?",
     "channel_address": "string",
-    "paramset_key": "string"
+    "paramset_key": "string",
+    "edit_token": "string?"
    }
   },
   {
@@ -1273,7 +1274,7 @@
   },
   {
    "category": "alarms",
-   "description": "List the permanently-suppressed service-message channel parameters across every central. Reconciled against each CCU's live Interface.getSuppressedServiceMessages.",
+   "description": "List the permanently-suppressed service-message channel parameters across every central. Reconciled against each CCU's live Interface.getSuppressedServiceMessages. Needs the operator role.",
    "name": "service_messages.suppressed"
   },
   {

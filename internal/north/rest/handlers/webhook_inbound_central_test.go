@@ -57,7 +57,7 @@ func TestWebhookInboundValue_Central(t *testing.T) {
 			writer := &scopeRecordingWriter{}
 			body := `{"central":"` + tc.central + `","address":"ABC:1","parameter":"STATE","value":true}`
 			w := httptest.NewRecorder()
-			WebhookInboundValue(writer, tc.loc).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+			WebhookInboundValue(writer, tc.loc, nil).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
 			if w.Code != tc.want {
 				t.Fatalf("status %d, want %d: %s", w.Code, tc.want, w.Body)
 			}

@@ -122,12 +122,12 @@ func TestLongLivedResponsesEndWithTheSession(t *testing.T) {
 			sessions := auth.NewSessionStore()
 			server := credentialBoundServer(t, sessions, new(atomic.Pointer[func()]))
 
-			resp := getWithSession(t, server.URL+path, issueLocal(t, sessions).ID) //nolint:bodyclose // getWithSession closes it with the test
+			resp := getWithSession(t, server.URL+path, issueLocal(t, sessions).Cookie) //nolint:bodyclose // getWithSession closes it with the test
 			if resp.StatusCode != http.StatusOK {
 				t.Fatalf("open = %d, want 200", resp.StatusCode)
 			}
 			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+"/api/v1/auth/logout", http.NoBody)
-			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: issueLocal(t, sessions).ID})
+			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: issueLocal(t, sessions).Cookie})
 			out, err := http.DefaultClient.Do(req)
 			if err != nil {
 				t.Fatalf("logout: %v", err)
@@ -138,7 +138,7 @@ func TestLongLivedResponsesEndWithTheSession(t *testing.T) {
 			}
 
 			sessions.TTL = 300 * time.Millisecond
-			resp = getWithSession(t, server.URL+path, issueLocal(t, sessions).ID) //nolint:bodyclose // getWithSession closes it with the test
+			resp = getWithSession(t, server.URL+path, issueLocal(t, sessions).Cookie) //nolint:bodyclose // getWithSession closes it with the test
 			if !endsWithin(resp, 2*time.Second) {
 				t.Error("the response outlives the session's expiry")
 			}
@@ -159,14 +159,14 @@ func TestLongLivedResponseOvertakenByARevocation(t *testing.T) {
 	for _, path := range longLivedPaths {
 		sess := issueLocal(t, sessions)
 		afterResolve.Store(&revoke)
-		if resp := getWithSession(t, server.URL+path, sess.ID); resp.StatusCode != http.StatusUnauthorized { //nolint:bodyclose // getWithSession closes it with the test
+		if resp := getWithSession(t, server.URL+path, sess.Cookie); resp.StatusCode != http.StatusUnauthorized { //nolint:bodyclose // getWithSession closes it with the test
 			t.Errorf("%s = %d, want 401", path, resp.StatusCode)
 		}
 	}
 
 	sess := issueLocal(t, sessions)
 	afterResolve.Store(&revoke)
-	conn := dialWebSocket(t, server, sess.ID)
+	conn := dialWebSocket(t, server, sess.Cookie)
 	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
 	if err != nil {
 		t.Fatalf("read handshake: %v", err)
@@ -201,7 +201,7 @@ func TestWebSocketOvertakenAfterTheSecondLook(t *testing.T) {
 		WSHandler:       ws.Handler(ws.NewHub(), nil, nil),
 	}))
 	t.Cleanup(server.Close)
-	conn := dialWebSocket(t, server, issueLocal(t, sessions).ID)
+	conn := dialWebSocket(t, server, issueLocal(t, sessions).Cookie)
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, err := io.Copy(io.Discard, conn); errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Error("the connection stays open")
@@ -254,7 +254,7 @@ func TestIdleSessionEndsWhatItOpened(t *testing.T) {
 		conn   net.Conn
 	}
 	open := func() opened {
-		sid := issueLocal(t, sessions).ID
+		sid := issueLocal(t, sessions).Cookie
 		conn := dialWebSocket(t, server, sid)
 		return opened{sid: sid, conn: conn, stream: getWithSession(t, server.URL+longLivedPaths[0], sid)} //nolint:bodyclose // getWithSession closes it with the test
 	}
@@ -309,7 +309,7 @@ func TestWebSocketOutlivesTheRequestDeadline(t *testing.T) {
 		WSHandler:       ws.Handler(hub, nil, nil),
 	}))
 	t.Cleanup(server.Close)
-	conn := dialWebSocket(t, server, issueLocal(t, sessions).ID)
+	conn := dialWebSocket(t, server, issueLocal(t, sessions).Cookie)
 	br := bufio.NewReader(conn)
 	resp, err := http.ReadResponse(br, nil)
 	if err != nil {

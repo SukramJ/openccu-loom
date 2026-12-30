@@ -4,10 +4,13 @@
 package ui
 
 import (
+	"crypto/sha256"
 	"embed"
+	"encoding/base64"
 	"errors"
 	"io/fs"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -106,8 +109,31 @@ func serveIndex(sub fs.FS, w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", contentSecurityPolicy(data))
 	_, _ = w.Write(data)
 	_ = r // linter-appeasing reference; r is not otherwise consumed
+}
+
+// inlineScript matches the scripts that stand in the page itself.
+var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+
+// contentSecurityPolicy lets the page run the scripts of this daemon and the
+// ones written in the page as built, and nothing that gets into it later.
+// Under Home Assistant's ingress the page shares its origin with Home
+// Assistant, so a foreign script in it would reach further than Loom.
+//
+// It does not say who may frame the page: dashboards on another port of the
+// same host do, and a browser withholds the session cookie from a frame of
+// another site.
+func contentSecurityPolicy(page []byte) string {
+	var policy strings.Builder
+	policy.WriteString("script-src 'self'")
+	for _, m := range inlineScript.FindAllSubmatch(page, -1) {
+		sum := sha256.Sum256(m[1])
+		policy.WriteString(" 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'")
+	}
+	policy.WriteString("; object-src 'none'; base-uri 'self'")
+	return policy.String()
 }
 
 // spaNotBuiltHTML is shown when the embedded spa_dist/ has no index.html —

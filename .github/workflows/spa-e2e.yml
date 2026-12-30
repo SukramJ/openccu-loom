@@ -18,6 +18,9 @@ on:
       - '.github/workflows/spa-e2e.yml'
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   # Whether this pull request touches anything the Playwright suite covers.
   # Uses the merge-base diff rather than a marketplace action so the rule is
@@ -64,8 +67,8 @@ jobs:
       run:
         working-directory: assets/ui
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -76,7 +79,7 @@ jobs:
         run: npx playwright test
         env:
           CI: true
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
           name: playwright-report

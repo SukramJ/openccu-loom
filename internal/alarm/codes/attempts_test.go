@@ -181,3 +181,86 @@ func TestOldWrongCodesAreForgotten(t *testing.T) {
 		}
 	})
 }
+
+// TestALockoutHoldsForOneZone pins that wrong codes for one zone lock their
+// source out of that zone only, before and after a restart.
+func TestALockoutHoldsForOneZone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		attempts := &fakeAttempts{}
+		boot := func() *Facade { return New(Deps{Store: attemptCodes(t), Attempts: attempts}) }
+		f := boot()
+		for range rateLimitMaxAttempts {
+			_ = disarmA(f, "0000")
+		}
+		for _, f := range []*Facade{f, boot()} {
+			if err := disarmA(f, "1234"); !errors.Is(err, engine.ErrInvalidCode) {
+				t.Fatalf("not locked out of the zone: err=%v", err)
+			}
+			if _, _, err := f.Validate(t.Context(), "zone-b", engine.CodeVerbArm, "5678", "mqtt"); err != nil {
+				t.Fatalf("locked out of another zone as well: %v", err)
+			}
+		}
+	})
+}
+
+// TestAStoredLockoutWithoutAZoneHoldsForEveryZone pins that what a version
+// without zones has stored is neither lost nor forgotten too early: the
+// lockout runs on in every zone, and the next one is a longer one.
+func TestAStoredLockoutWithoutAZoneHoldsForEveryZone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		attempts := &fakeAttempts{rows: map[string]sqlitestore.AlarmCodeAttemptsRow{
+			"mqtt": {
+				Source: "mqtt", Lockouts: 1,
+				LockedUntilMS: now.Add(rateLimitBaseLockout).UnixMilli(), LastFailureMS: now.UnixMilli(),
+			},
+		}}
+		f := New(Deps{Store: attemptCodes(t), Attempts: attempts})
+		if err := disarmA(f, "1234"); err == nil {
+			t.Fatal("the update lifted the lockout of zone A")
+		}
+		if _, _, err := f.Validate(t.Context(), "zone-b", engine.CodeVerbArm, "5678", "mqtt"); err == nil {
+			t.Fatal("the update lifted the lockout of zone B")
+		}
+		time.Sleep(rateLimitBaseLockout)
+		for range rateLimitMaxAttempts {
+			_ = disarmA(f, "0000")
+		}
+		time.Sleep(rateLimitBaseLockout)
+		if err := disarmA(f, "1234"); err == nil {
+			t.Fatal("the lockout after the update is as short as a first one")
+		}
+	})
+}
+
+// TestADuressCodeCountsBeforeAnEqualPIN pins that of two codes stored with the
+// same PIN the duress code is the one that is found, whichever came first, as
+// long as it may run the verb.
+func TestADuressCodeCountsBeforeAnEqualPIN(t *testing.T) {
+	f := New(Deps{Store: &fakeStore{rows: []sqlitestore.AlarmCodeRow{
+		pinRow(t, "a", "Owner", "1234", false, Perms{Arm: true, Disarm: true}, nil),
+		pinRow(t, "b", "Forced", "1234", true, Perms{Disarm: true}, nil),
+	}}})
+	for _, tc := range []struct {
+		verb   string
+		duress bool
+	}{{engine.CodeVerbDisarm, true}, {engine.CodeVerbArm, false}, {engine.CodeVerbDisarm, true}} {
+		if _, duress, err := f.Validate(t.Context(), "zone", tc.verb, "1234", "mqtt"); err != nil || duress != tc.duress {
+			t.Errorf("%s: duress=%v err=%v, want %v", tc.verb, duress, err, tc.duress)
+		}
+	}
+}
+
+// TestWrongCodesForOneZoneDoNotMuteDuressInAnother pins that the bound on the
+// duress look-up is kept per zone too.
+func TestWrongCodesForOneZoneDoNotMuteDuressInAnother(t *testing.T) {
+	f := New(Deps{Store: &fakeStore{rows: []sqlitestore.AlarmCodeRow{
+		pinRow(t, "a", "Forced", "1234", true, Perms{Disarm: true}, nil),
+	}}})
+	for range rateLimitMaxAttempts {
+		f.MatchDuress(t.Context(), "zone-a", engine.CodeVerbDisarm, "0000", "mqtt")
+	}
+	if _, duress := f.MatchDuress(t.Context(), "zone-b", engine.CodeVerbDisarm, "1234", "mqtt"); !duress {
+		t.Error("the duress code of zone B is not found any more")
+	}
+}

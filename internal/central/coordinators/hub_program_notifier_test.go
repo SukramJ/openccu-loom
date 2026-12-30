@@ -6,6 +6,7 @@ package coordinators
 import (
 	"testing"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -159,5 +160,20 @@ func TestSysvarNotifiersReachScanRegisteredSysvars(t *testing.T) {
 		if e.CentralName != "test-central" {
 			t.Fatalf("event not scoped to the central: %+v", e)
 		}
+	}
+}
+
+// TestAProgramRunNamesWhoAskedForIt pins that the event carries the actor of
+// the request, for the change log.
+func TestAProgramRunNamesWhoAskedForIt(t *testing.T) {
+	t.Parallel()
+	bus := events.NewBus()
+	var got []hmevent.ProgramExecutedEvent
+	defer bus.Subscribe(func(e hmevent.ProgramExecutedEvent) { got = append(got, e) })()
+	hc := NewHubCoordinator("test-central", bus)
+	ctx := audit.WithActor(t.Context(), audit.Actor{User: "anna", OnBehalfOf: "bert"})
+	hc.NotifyProgramExecuted(ctx, "1", hmenum.ProgramTriggerAPI, true)
+	if len(got) != 1 || got[0].User != "anna" || got[0].OnBehalfOf != "bert" {
+		t.Errorf("events = %+v", got)
 	}
 }

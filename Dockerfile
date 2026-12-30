@@ -16,7 +16,7 @@
 # QEMU emulation for each target arch. Vite's outDir is
 # ../../internal/north/ui/spa_dist (relative to assets/ui), so building from
 # /src/assets/ui lands the bundle at /src/internal/north/ui/spa_dist.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS spa
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS spa
 WORKDIR /src/assets/ui
 # .npmrc must ride along (legacy-peer-deps=true): without it npm 11
 # fails `npm ci` on the typescript@^6 vs openapi-typescript peer range.
@@ -26,7 +26,7 @@ COPY assets/ui/ ./
 RUN npm run build
 
 # --- Stage 2: build the Go binary ------------------------------------------
-FROM golang:1.27.5-alpine AS builder
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 WORKDIR /src
 
 # Cache module downloads separately so unrelated source edits don't
@@ -51,7 +51,7 @@ RUN go build -trimpath -ldflags="-s -w \
     -o /out/openccu-loom ./cmd/openccu-loom
 
 # --- Stage 3: distroless runtime -------------------------------------------
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 WORKDIR /app
 COPY --from=builder /out/openccu-loom /app/openccu-loom
 COPY --from=builder /src/assets/openapi.yaml /app/assets/openapi.yaml

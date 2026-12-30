@@ -52,6 +52,10 @@ type Instance struct {
 	// https upstream — an explicit operator opt-in for self-signed LAN
 	// certificates.
 	TLSInsecure bool `json:"tls_insecure"`
+	// AllowHTTP connects to this instance although its URL is http://. The
+	// token travels in the clear then, and whoever sits on the way can put
+	// pages of their own into the panel, which run in Home Assistant's origin.
+	AllowHTTP bool `json:"allow_http"`
 }
 
 // nameRE mirrors the add-on schema constraint: the name becomes a URL

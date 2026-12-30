@@ -210,7 +210,7 @@ func TestFirmwareFileDownloadStoresAnOfferedFile(t *testing.T) {
 			_, _ = w.Write(firmwareArchive(t, "3.0.0"))
 			return
 		}
-		_, _ = io.WriteString(w, `f([{"type":"HmIP-STHD","version":"3.2.0"},{"type":"HmIP-FSM","version":"9.0.0"}]);`)
+		_, _ = io.WriteString(w, `f([{"type":"HmIP-STHD","version":"3.2.0"},{"type":"HmIP-FSM","version":"9.0.0"},{"type":"HmIP-WTH","version":"3.2.0"}]);`)
 	}))
 	t.Cleanup(srv.Close)
 	files, ok := unit.SystemServices().FirmwareFiles.(*ccuFirmwareFiles)
@@ -237,6 +237,16 @@ func TestFirmwareFileDownloadStoresAnOfferedFile(t *testing.T) {
 	if _, err := d.Download(ctx, "ccu-01", "HmIP-FSM"); !errors.Is(err, devicefirmware.ErrNotFound) || len(downloads) != 0 {
 		t.Errorf("Download of a type not offered = %v after %v", err, downloads)
 	}
+	// A file that is not the offered one never reaches the CCU.
+	other := device.New(device.Config{InterfaceID: "HmIP-RF", Interface: hmenum.InterfaceHmIPRF, Address: "C", Model: "HmIP-WTH"})
+	other.Firmware().Set(device.FirmwareInfo{Current: "1.0.0", Updatable: true})
+	unit.ModelRegistry.Put(other)
+	if _, err := d.Download(ctx, "ccu-01", "HmIP-WTH"); err == nil || len(store.files) != 1 {
+		t.Errorf("Download that delivers another type = %v, %d files stored", err, len(store.files))
+	}
+	unit.ModelRegistry.Remove("C")
+	downloads = nil
+
 	if _, err := d.Download(ctx, "ccu-01", "HmIP-STHD"); err != nil {
 		t.Fatalf("Download: %v", err)
 	}

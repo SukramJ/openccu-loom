@@ -109,7 +109,11 @@ func openLoomDB(cfg *config.Config, logger *slog.Logger) (db *gosql.DB, err erro
 	if cfg == nil {
 		return nil, nil
 	}
-	dsn := sqlitestore.FileDSN(filepath.Join(effectiveDataDir(cfg), "openccu-loom.db"))
+	path := filepath.Join(effectiveDataDir(cfg), "openccu-loom.db")
+	if err := sqlitestore.KeepPrivate(path); err != nil {
+		logger.Warn("loom_db.mode_failed", slog.String("path", path), slog.String("err", err.Error()))
+	}
+	dsn := sqlitestore.FileDSN(path)
 	openCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	db, err = sqlitestore.Open(openCtx, dsn)
@@ -245,6 +249,13 @@ func wireAuditOverlay(ctx context.Context, m *wiring.Manifest, cfg *config.Confi
 			logger.Warn("configstore.wipe_outdated", slog.String("err", err.Error()))
 		} else if n > 0 {
 			logger.Info("configstore.wipe_outdated", slog.Int64("sections", n))
+		}
+		// Settings saved before there was a master key are still in the clear.
+		if n, err := sealClearSecrets(ctx, ov.db, cipher); err != nil {
+			logger.Error("secret.seal_stored", slog.String("err", err.Error()),
+				slog.String("effect", "config secrets saved without a master key stay in plaintext"))
+		} else if n > 0 {
+			logger.Info("secret.seal_stored", slog.Int("rows", n))
 		}
 		// First-run seed: copy the YAML-loaded config sections into the DB
 		// once (no-op when any section row exists). Secrets are sealed by the

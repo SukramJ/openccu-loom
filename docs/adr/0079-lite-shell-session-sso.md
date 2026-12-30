@@ -177,3 +177,12 @@ three roles, in one function (`occuliteSessionRole`), and the adapter
 that carries the box's answer to it lives in one package
 (`internal/auth/occulitebox`) that the composition root and the contract
 test share.
+
+## Amendment (2026-12-30) — the header counts from this host only
+
+`X-Occulite-Session` is read only when the TCP peer is a loopback address.
+The box's web server is the one sender the design has, and it connects to
+`127.0.0.1:8119` (ADR 0078). The box is asked over its loopback as well, where
+it does not apply the address ranges a token is limited to, so a header from
+the network would escape them. This replaces the sentence above that the direct
+port follows the same rule: there, a login of the daemon's own is needed.

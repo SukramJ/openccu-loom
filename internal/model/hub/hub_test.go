@@ -475,6 +475,11 @@ func TestHubSysvarByTopicSegmentRefusesAmbiguity(t *testing.T) {
 	if _, ok := h.SysvarByTopicSegment("Alarm_Zone"); ok {
 		t.Fatal("an ambiguous segment was routed to one of the two sysvars")
 	}
+	// The segment is the very name of a third one, and still ambiguous.
+	h.PutSysvar(NewSysvar("ccu-01", "Alarm_Zone", "", hmenum.HubValueTypeLogic, nil))
+	if _, ok := h.SysvarByTopicSegment("Alarm_Zone"); ok {
+		t.Fatal("a write for one of three sysvars went to the one whose name is the segment")
+	}
 }
 
 // TestRenameSysvarSerialisesWithNameReaders is a race tripwire for the

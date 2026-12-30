@@ -6,6 +6,7 @@ package auth
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -240,6 +241,69 @@ func TestHasBearerAuthHeader(t *testing.T) {
 		got := hasBearerAuthHeader(r)
 		if got != tc.want {
 			t.Errorf("hasBearerAuthHeader(%q) = %v, want %v", tc.header, got, tc.want)
+		}
+	}
+}
+
+// TestCSRFFollowsTheCredentialThatSignedIn pins that the credential a request
+// was signed in with decides, whatever else it carries.
+func TestCSRFFollowsTheCredentialThatSignedIn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		scheme Scheme
+		bearer string
+		want   bool
+	}{
+		{"session", SchemeSession, "", false},
+		{"session next to a bearer header", SchemeSession, "junk", false},
+		{"token", SchemeBearer, "token", true},
+		{"Home Assistant ingress", SchemeIngress, "", false},
+		{"nobody, with a bearer header", "", "webhook-token", true},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/something", http.NoBody)
+		if tc.bearer != "" {
+			r.Header.Set("Authorization", "Bearer "+tc.bearer)
+		}
+		if tc.scheme != "" {
+			r = r.WithContext(ContextWithIdentity(r.Context(), Identity{Subject: "anna", Scheme: tc.scheme, Role: RoleAdmin}))
+		}
+		if rr, called := applyCSRF(r); called != tc.want {
+			t.Errorf("%s: let through = %t (%d), want %t", tc.name, called, rr.Code, tc.want)
+		}
+	}
+}
+
+// TestCSRFTokenInTheURLDoesNotCount pins that the form field is read from the
+// body alone.
+func TestCSRFTokenInTheURLDoesNotCount(t *testing.T) {
+	t.Parallel()
+	for _, inBody := range []bool{true, false} {
+		target, body := "/api/v1/something?"+CSRFFormField+"=tok", ""
+		if inBody {
+			target, body = "/api/v1/something", CSRFFormField+"=tok"
+		}
+		r := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.AddCookie(&http.Cookie{Name: CSRFCookieName, Value: "tok"})
+		if rr, called := applyCSRF(r); called != inBody {
+			t.Errorf("token in the body %t: let through = %t (%d)", inBody, called, rr.Code)
+		}
+	}
+}
+
+// TestCSRFCookieReachesAnHTTPPageOfHomeAssistant pins that the cookie carries no
+// Secure flag for a request Home Assistant signed in, and keeps it for others.
+func TestCSRFCookieReachesAnHTTPPageOfHomeAssistant(t *testing.T) {
+	t.Parallel()
+	for scheme, want := range map[Scheme]bool{SchemeIngress: false, SchemeSession: true} {
+		req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+		req = req.WithContext(ContextWithIdentity(req.Context(), Identity{Subject: "x", Scheme: scheme, Role: RoleAdmin}))
+		rec := httptest.NewRecorder()
+		CSRFMiddleware(true)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, req)
+		cookies := rec.Result().Cookies() //nolint:bodyclose // a recorder's body needs no closing
+		if len(cookies) != 1 || cookies[0].Secure != want {
+			t.Errorf("%s: cookies %v, want one with Secure=%v", scheme, cookies, want)
 		}
 	}
 }

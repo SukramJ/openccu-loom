@@ -87,7 +87,7 @@ func pollTUpstream(t *testing.T, health, info pollTResponse) (*httptest.Server, 
 // instance, without going through Options validation.
 func pollTNewInstanceProxy(t *testing.T, name, url, token string) *instanceProxy {
 	t.Helper()
-	ip, err := newInstanceProxy(Instance{Name: name, URL: url, Token: token}, "", nil, pollTLogger())
+	ip, err := newInstanceProxy(Instance{Name: name, URL: url, Token: token, AllowHTTP: true}, "", nil, pollTLogger())
 	if err != nil {
 		t.Fatalf("newInstanceProxy: %v", err)
 	}
@@ -98,7 +98,7 @@ func pollTNewInstanceProxy(t *testing.T, name, url, token string) *instanceProxy
 // giving a test access to the unexported poller and instanceProxy fields.
 func pollTNewServer(t *testing.T, instances []Instance) *Server {
 	t.Helper()
-	srv, err := New(Options{Instances: instances, TrustedPeer: anyTestPeer}, pollTLogger())
+	srv, err := New(Options{Instances: allowHTTP(instances), TrustedPeer: anyTestPeer}, pollTLogger())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

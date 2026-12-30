@@ -154,9 +154,11 @@ controlled by `north.rest.csrf_enabled` (default **true**).
 - **Bearer tokens bypass CSRF on purpose:** a browser never attaches an
   `Authorization: Bearer` header on its own, so a foreign page cannot
   produce an authenticated request. `curl` / CI / automation using a
-  bearer token are therefore unaffected by the token check. The same
-  reasoning exempts the Home Assistant ingress scheme, which is trusted
-  per request by the supervisor network rather than by a browser cookie.
+  bearer token are therefore unaffected by the token check. What counts
+  is the credential that signed the request in, not a header that is
+  merely present.
+- **Requests through Home Assistant's ingress need the token**, like those
+  of a session: Home Assistant signs them in by a cookie of its own.
 - **Basic auth is only conditionally exempt.** Once a browser has cached
   Basic credentials for the daemon's origin it replays the
   `Authorization` header on requests *any* site triggers — that is
@@ -167,7 +169,7 @@ controlled by `north.rest.csrf_enabled` (default **true**).
   host). Scripts stay exempt; a cross-site browser request must present
   the double-submit token, which a foreign origin cannot read.
 - The WebSocket handshake applies the same rule to its Origin allow-list:
-  a handshake carrying a non-empty Bearer token skips the Origin check,
+  a handshake signed in by a Bearer token skips the Origin check,
   a Basic-authenticated one does not.
 - `north.rest.csrf_secure` (default **false**) adds the `Secure` flag to
   the CSRF cookie — turn it on when the daemon is behind HTTPS.
@@ -181,7 +183,12 @@ The REST/WebSocket listener, which also serves the web UI, speaks
   (PEM). The same port then serves API and web UI over HTTPS. The
   certificate content is reloaded on file change and after an upload
   through `POST /api/v1/admin/tls/certificate`; switching HTTPS on or
-  off needs a restart.
+  off needs a restart. When the configured files are missing or do not
+  form a pair, HTTPS stays on with a temporary self-signed certificate:
+  the browser warns, the log names the reason, and the right certificate
+  can be uploaded in the web interface. In the Home Assistant add-on the
+  sidebar keeps working either way: the Supervisor, and only it, is served
+  over plain HTTP, on the network inside the host.
 - Or put a reverse proxy (Traefik, Caddy, nginx) in front, and set
   `north.rest.csrf_secure: true` so the CSRF cookie carries the
   `Secure` flag.
@@ -207,6 +214,14 @@ callback) verify the ID token before issuing a session:
   enforced (with a small clock-skew leeway; `nbf` too when present).
 - **Code exchange** — PKCE (`S256`) protects the authorization-code
   exchange.
+- **Role** — a valid token alone opens nothing. The claim named by
+  `role_claim` has to give a role, by its own name or through
+  `role_mapping`; `allow_without_role: true` lets everybody of the provider
+  in as `viewer`. The session subject starts with `oidc:`, so it is never
+  the one of a local account.
+- **Addresses** — the login page and every address of the provider are
+  followed on `https` only (`http` on localhost), and its answers have a
+  size limit.
 
 !!! note "Transport trust still matters"
     Verification relies on reaching the IdP's JWKS over a trustworthy

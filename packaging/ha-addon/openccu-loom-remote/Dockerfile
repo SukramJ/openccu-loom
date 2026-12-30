@@ -2,21 +2,22 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (C) 2026 The openccu-loom Authors.
 #
-# (BuildKit can't see that BUILD_FROM / OPENCCU_LOOM_IMAGE / BUILD_VERSION are
-# always supplied as --build-args by the HA builder and script/build_ha_addon.sh;
+# (BuildKit can't see that OPENCCU_LOOM_IMAGE / BUILD_VERSION are
+# always supplied as --build-args by the release workflow and script/build_ha_addon.sh;
 # the FROM lines are never actually empty. Silences the static-analysis warning.)
 #
 # Same thin-image strategy as the main add-on: copy the pre-built static
 # proxy binary out of the upstream release image instead of rebuilding
 # from source. The HA base image provides s6-overlay + bashio.
 
-ARG BUILD_FROM
 ARG OPENCCU_LOOM_IMAGE
 ARG BUILD_VERSION
 
 FROM ${OPENCCU_LOOM_IMAGE}:${BUILD_VERSION} AS upstream
 
-FROM ${BUILD_FROM}
+# Alpine with s6-overlay and bashio, for amd64 and aarch64. Dependabot raises
+# the version and the digest.
+FROM ghcr.io/home-assistant/base:3.23@sha256:fff0417b114a0cdb90048b57dbd5b9c00ed99d009d9d08a2b4f3c3820988850b
 
 COPY --from=upstream /app/openccu-loom-remote /usr/bin/openccu-loom-remote
 COPY --from=upstream /app/LICENSE /app/NOTICE /app/THIRD-PARTY-NOTICES.md /usr/share/doc/openccu-loom-remote/

@@ -4,6 +4,8 @@
 package ui
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -99,5 +101,19 @@ func TestSPAHandlerRoutesIndexRequestsToServeIndex(t *testing.T) {
 				t.Fatalf("%s: Cache-Control = %q, want no-store (should fall through to serveIndex)", path, cc)
 			}
 		})
+	}
+}
+
+// TestIndexRunsOnlyItsOwnScripts pins the policy of the page: the daemon's
+// files and the script written in the page, by its hash.
+func TestIndexRunsOnlyItsOwnScripts(t *testing.T) {
+	t.Parallel()
+	page := "<!doctype html><script>\n  boot();\n</script><script type=\"module\" src=\"assets/x.js\"></script>"
+	rec := httptest.NewRecorder()
+	serveIndex(fstest.MapFS{"index.html": {Data: []byte(page)}}, rec, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+	sum := sha256.Sum256([]byte("\n  boot();\n"))
+	want := "script-src 'self' 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; object-src 'none'; base-uri 'self'"
+	if got := rec.Header().Get("Content-Security-Policy"); got != want {
+		t.Errorf("policy = %q, want %q", got, want)
 	}
 }

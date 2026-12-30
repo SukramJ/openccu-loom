@@ -130,6 +130,7 @@ func NewOutbound(reg *central.Registry, cfg config.NorthWebhook, logger *slog.Lo
 	for _, opt := range opts {
 		opt(o)
 	}
+	o.client = httpx.WithoutRedirects(o.client)
 	return o
 }
 
@@ -716,7 +717,7 @@ func (o *Outbound) deliver(d delivery) {
 }
 
 // post performs a single signed POST. A nil error means the endpoint took
-// the event, which only a 2xx says; retry reports whether another attempt can
+// the event, which only a 2xx says, not a redirect; retry reports whether another attempt can
 // help (transport error or 5xx).
 func (o *Outbound) post(d delivery) (retry bool, err error) {
 	req, err := http.NewRequestWithContext(o.baseCtx, http.MethodPost, o.cfg.URL, bytes.NewReader(d.body))

@@ -246,7 +246,7 @@ func TestExtendedCommandsStubEveryOptionalProviderCommandWhenUnwired(t *testing.
 	r := NewRouter()
 	RegisterExtendedCommands(r, ExtendedCommandsConfig{})
 	for _, cmd := range commands {
-		res := r.Dispatch(opCtx(), cmd, nil)
+		res := r.Dispatch(adminCtx(), cmd, nil)
 		if res.Error == nil {
 			t.Errorf("%s: expected an error with no provider wired, got a result", cmd)
 			continue

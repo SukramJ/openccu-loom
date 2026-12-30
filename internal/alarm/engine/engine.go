@@ -824,6 +824,17 @@ func (e *Engine) resolveCode(
 		}
 		return "", false, err
 	}
+	if code == "" && policy.insists(verb) {
+		// The validator lets an empty code pass when the zone has no code
+		// at all. The operator asked for one in any case.
+		if _, err := e.journal.Append(ctx, JournalEntry{
+			ZoneID: zoneID, Class: hmenum.AlarmJournalClassFault, Event: "code_missing",
+			Source: source, Coalesce: true,
+		}); err != nil {
+			e.log.Error("alarm journal append failed", "zone", zoneID, "event", "code_missing", "error", err)
+		}
+		return "", false, ErrInvalidCode
+	}
 	return identity, duress, nil
 }
 
@@ -1154,11 +1165,14 @@ func (e *Engine) silenceLocked(ctx context.Context, a *zone, by, source string) 
 		return
 	}
 	if err := e.outputs.StopAll(ctx, a.id, 0); err != nil {
-		e.journalFault(ctx, a, "output_stop_failed", err, 0)
+		e.journalEntry(ctx, a, JournalEntry{
+			Class: hmenum.AlarmJournalClassFault, Event: "output_stop_failed",
+			Details: map[string]any{"error": err.Error()}, Coalesce: true,
+		})
 	}
 	e.journalEntry(ctx, a, JournalEntry{
 		Class: hmenum.AlarmJournalClassSilence, Event: "silence_requested",
-		Actor: by, Source: source,
+		Actor: by, Source: source, Coalesce: true,
 	})
 }
 

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -145,5 +146,33 @@ func TestHTTPBackupRestorerHonorsContext(t *testing.T) {
 	_, err := restorer.Restore(ctx, "id", strings.NewReader("x"))
 	if err == nil {
 		t.Fatal("expected error from context timeout")
+	}
+}
+
+// TestHTTPBackupRestorerKeepsTheSessionOnTheCCU pins that the archive and the
+// session id are not sent to an address a redirect names, and that no error
+// repeats the session id, not even from the CCU's answer.
+func TestHTTPBackupRestorerKeepsTheSessionOnTheCCU(t *testing.T) {
+	t.Parallel()
+	var foreign atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { foreign.Add(1) }))
+	defer other.Close()
+	redirect := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusTemporaryRedirect))
+	defer redirect.Close()
+	echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(r.URL.String())) }))
+	defer echo.Close()
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	for name, base := range map[string]string{
+		"redirect": redirect.URL, "answer": echo.URL, "refused": closed.URL, "unusable address": "http://ccu:port",
+	} {
+		r := &HTTPBackupRestorer{BaseURL: base, Session: fakeSession{id: "SECRETSID"}}
+		_, err := r.Restore(t.Context(), "id", strings.NewReader("x"))
+		if err == nil || strings.Contains(err.Error(), "SECRETSID") {
+			t.Errorf("%s: err=%v, want one without the session id", name, err)
+		}
+	}
+	if foreign.Load() != 0 {
+		t.Error("the archive was sent to the address of the redirect")
 	}
 }

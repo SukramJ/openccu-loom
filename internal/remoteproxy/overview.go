@@ -95,15 +95,15 @@ func (p *instanceProxy) authWallData(loc locale, pairURL string) authWallPage {
 	return d
 }
 
-// serveUnreachable is the browser-facing 502 for a dead upstream.
-func serveUnreachable(w http.ResponseWriter, r *http.Request, instance string) {
+// serveMessage answers a request that never got to its instance with 502.
+func serveMessage(w http.ResponseWriter, r *http.Request, message func(locale) string) {
 	loc := localeFor(r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusBadGateway)
 	_ = errorTmpl.Execute(w, errorData{
 		Locale:  loc,
-		Message: fmt.Sprintf(loc.unreachable, instance),
+		Message: message(loc),
 	})
 }
 
@@ -117,6 +117,7 @@ type locale struct {
 	UptimeLabel  string
 	CheckedLabel string
 	unreachable  string
+	unencrypted  string
 	statusLabels map[string]string
 
 	// Box pairing (docs/adr/0091-remote-addon-box-pairing.md).
@@ -162,12 +163,16 @@ var (
 		UptimeLabel:  "Uptime",
 		CheckedLabel: "Last checked",
 		unreachable:  "The instance %q is currently unreachable.",
+		unencrypted: "The add-on does not connect to the instance %q, because its address starts with http:// and the connection " +
+			"would not be encrypted. Change the address to https:// in the add-on options, or set allow_http there if you trust " +
+			"every device in between.",
 		statusLabels: map[string]string{
 			"healthy":      "Healthy",
 			"degraded":     "Degraded",
 			"unhealthy":    "Unhealthy",
 			"unreachable":  "Unreachable",
 			"unauthorized": "Login required",
+			"unencrypted":  "Not connected: http:// needs allow_http",
 			"unknown":      "Checking…",
 		},
 		PairButton:   "Pair with box",
@@ -196,6 +201,7 @@ var (
 			"fingerprint":    "Pairing aborted: the certificate the box reports differs from the one seen (possible interception).",
 			"unsupported":    "The target offers no openccu-lite pairing. Pairing works only for an instance reached through the box.",
 			"unreachable":    "The box cannot be reached.",
+			"unencrypted":    "Not connected: the address starts with http://. Change it to https://, or set allow_http in the add-on options.",
 			"no-addon-scope": "The box approved the pairing without the OpenCCU-Loom add-on.",
 			"state-write":    "The paired token could not be stored.",
 			"failed":         "Pairing failed.",
@@ -215,12 +221,16 @@ var (
 		UptimeLabel:  "Laufzeit",
 		CheckedLabel: "Zuletzt geprüft",
 		unreachable:  "Die Instanz %q ist derzeit nicht erreichbar.",
+		unencrypted: "Das Add-on verbindet sich nicht mit der Instanz %q, weil ihre Adresse mit http:// beginnt und die Verbindung " +
+			"nicht verschlüsselt wäre. In den Add-on-Optionen die Adresse auf https:// ändern, oder dort allow_http einschalten, " +
+			"wenn Sie jedem Gerät dazwischen vertrauen.",
 		statusLabels: map[string]string{
 			"healthy":      "In Ordnung",
 			"degraded":     "Beeinträchtigt",
 			"unhealthy":    "Gestört",
 			"unreachable":  "Nicht erreichbar",
 			"unauthorized": "Anmeldung nötig",
+			"unencrypted":  "Nicht verbunden: http:// braucht allow_http",
 			"unknown":      "Prüfe…",
 		},
 		PairButton:   "Mit Box koppeln",
@@ -249,6 +259,7 @@ var (
 			"fingerprint":    "Kopplung abgebrochen: Das Zertifikat, das die Box meldet, ist nicht das gesehene (mögliches Abfangen).",
 			"unsupported":    "Das Ziel bietet keine openccu-lite-Kopplung. Gekoppelt werden kann nur eine Instanz, die über die Box erreicht wird.",
 			"unreachable":    "Die Box ist nicht erreichbar.",
+			"unencrypted":    "Nicht verbunden: Die Adresse beginnt mit http://. Auf https:// ändern oder in den Add-on-Optionen allow_http einschalten.",
 			"no-addon-scope": "Die Box hat die Kopplung ohne das OpenCCU-Loom-Add-on bestätigt.",
 			"state-write":    "Das gekoppelte Token konnte nicht gespeichert werden.",
 			"failed":         "Die Kopplung ist fehlgeschlagen.",
@@ -342,7 +353,7 @@ a.card:hover { border-color: light-dark(#0b57d0, #8ab4f8); }
 .dot.healthy { background: light-dark(#1e8e3e, #6dd58c); }
 .dot.degraded { background: light-dark(#f9ab00, #fdd663); }
 .dot.unhealthy, .dot.unreachable { background: light-dark(#d93025, #f28b82); }
-.dot.unauthorized { background: light-dark(#f9ab00, #fdd663); }
+.dot.unauthorized, .dot.unencrypted { background: light-dark(#f9ab00, #fdd663); }
 .tile { display: flex; flex-direction: column; gap: .4rem; }
 .pair { font-size: .85rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .pair[hidden], .pair [hidden] { display: none; }

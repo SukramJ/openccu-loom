@@ -717,9 +717,11 @@ func authRestartRules() []RestartRule {
 				"north.rest.auth.oidc.client_secret",
 				"north.rest.auth.oidc.redirect_url",
 				"north.rest.auth.oidc.role_claim",
+				"north.rest.auth.oidc.role_mapping",
+				"north.rest.auth.oidc.allow_without_role",
 			},
 			Differs: func(b, e *Config) bool {
-				return b.North.REST.Auth.OIDC != e.North.REST.Auth.OIDC
+				return !reflect.DeepEqual(b.North.REST.Auth.OIDC, e.North.REST.Auth.OIDC)
 			},
 		},
 	}

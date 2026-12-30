@@ -303,17 +303,14 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 		return len(d.visibilityAdapter.Names())
 	}
 	// TLS: when cert+key are configured, build a hot-reloading cert
-	// provider. A load failure logs and falls back to plain HTTP rather
-	// than refusing to boot, so a bad cert never locks the operator out.
+	// provider. A pair that does not load is replaced by a temporary
+	// certificate there, so a bad one neither locks the operator out nor
+	// turns HTTPS off.
 	var tlsReloader *rest.CertReloader
 	var tlsCertSvc handlers.TLSCertService
 	if cfg.North.REST.TLSEnabled() {
-		if rl, err := rest.NewCertReloader(cfg.North.REST.TLSCertFile, cfg.North.REST.TLSKeyFile, logger); err != nil {
-			logger.Error("rest.tls.disabled", slog.String("err", err.Error()))
-		} else {
-			tlsReloader = rl
-			tlsCertSvc = rl
-		}
+		tlsReloader = rest.NewCertReloader(cfg.North.REST.TLSCertFile, cfg.North.REST.TLSKeyFile, logger)
+		tlsCertSvc = tlsReloader
 	}
 	// One per-IP budget for every credential-verification path: the login
 	// POST, and the Basic verification the resolver runs on any route. The
@@ -594,6 +591,9 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 	restServer.RegisterOnShutdown(sync.OnceFunc(func() { close(nodeStreamsDone) }))
 	if tlsReloader != nil {
 		restServer.EnableTLS(tlsReloader)
+		if ingressTrust.Active() {
+			restServer.ServePlainTo(ingressTrust.TrustedCIDR)
+		}
 	}
 	// The REST/HTTP surface is a PhaseLate bridge.Service: it starts last
 	// (after the router — incl. the MCP mount — is assembled) and, being
@@ -884,6 +884,7 @@ func mountMCP(cfg *config.Config, d restMountDeps, router http.Handler, loginLim
 		Links:      d.linksDomain,
 		Schedules:  d.schedulesDomain,
 	}))
+	mcpInner = refuseCrossSite(mcpInner)
 	// Rebuild the same two request-volume guards rest.NewRouter mounts —
 	// see the doc comment above for why the MCP path needs its own copy.
 	// Order mirrors the router: RateLimit closest to the handler,
@@ -1018,4 +1019,19 @@ func mcpDiagnosticReportsFrom(svc *diagnosis.Reports) mcp.DiagnosticReports {
 		return nil
 	}
 	return svc
+}
+
+// refuseCrossSite answers 403 to a request a browser sends for a page of
+// another site, unless an API token signed it in: a browser attaches no token
+// by itself. The MCP mount needs it, as it lies outside the router and its
+// CSRF check.
+func refuseCrossSite(next http.Handler) http.Handler {
+	guarded := http.NewCrossOriginProtection().Handler(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if nodeTokenAuthenticated(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		guarded.ServeHTTP(w, r)
+	})
 }

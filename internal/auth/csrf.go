@@ -82,7 +82,7 @@ func CSRFMiddleware(secure bool, exempt ...func(*http.Request) bool) func(http.H
 					Value:    token,
 					Path:     "/",
 					HttpOnly: false,
-					Secure:   secure,
+					Secure:   secure && !viaIngress(r),
 					SameSite: http.SameSiteLaxMode,
 				})
 			}
@@ -93,20 +93,14 @@ func CSRFMiddleware(secure bool, exempt ...func(*http.Request) bool) func(http.H
 				next.ServeHTTP(w, r)
 				return
 			}
+			// The credential that signed the request in decides. A bearer header
+			// that signed nobody in is exempt only when nothing else did: the
+			// inbound-webhook token is checked by its own route, and a request
+			// without an identity has nothing to forge with. Next to a session
+			// cookie it says nothing about the request.
 			//nolint:contextcheck // r carries a context derived from r.Context() via WithValue above; reading it back is not a new detached context
-			if id, ok := IdentityFrom(r.Context()); ok && csrfExempt(r, id.Scheme) {
-				next.ServeHTTP(w, r)
-				return
-			}
-			// A raw `Authorization: Bearer` header is exempt even when it did
-			// not resolve to a known identity (e.g. the inbound-webhook token,
-			// which is validated by a route-scoped middleware rather than the
-			// global token store). The double-submit defence is about ambient
-			// cookie credentials; a browser cannot set the Authorization header
-			// on a cross-origin form/simple request, so a Bearer request is not
-			// a CSRF vector. An invalid token still fails auth downstream (401),
-			// so skipping the CSRF check here grants nothing.
-			if hasBearerAuthHeader(r) {
+			id, signedIn := IdentityFrom(r.Context())
+			if signedIn && csrfExempt(r, id.Scheme) || !signedIn && hasBearerAuthHeader(r) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -124,7 +118,8 @@ func CSRFMiddleware(secure bool, exempt ...func(*http.Request) bool) func(http.H
 				// any legitimate CSRF-protected form sends.
 				r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 				_ = r.ParseForm()
-				submitted = r.FormValue(CSRFFormField)
+				// The body only: a URL ends up in logs, histories and links.
+				submitted = r.PostForm.Get(CSRFFormField)
 			}
 			if submitted == "" || subtle.ConstantTimeCompare([]byte(token), []byte(submitted)) != 1 {
 				problem.Write(w, http.StatusForbidden,
@@ -134,6 +129,14 @@ func CSRFMiddleware(secure bool, exempt ...func(*http.Request) bool) func(http.H
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// viaIngress reports whether Home Assistant signed r in. The browser then talks
+// to Home Assistant, often over http, whatever scheme this daemon is set up for,
+// and would drop a Secure cookie; without the token it could change nothing.
+func viaIngress(r *http.Request) bool {
+	id, ok := IdentityFrom(r.Context())
+	return ok && id.Scheme == SchemeIngress
 }
 
 // hasBearerAuthHeader reports whether the request carries a non-empty
@@ -172,9 +175,10 @@ func csrfExempt(r *http.Request, s Scheme) bool {
 	case SchemeBasic:
 		return !csrfBrowserCrossSite(r)
 	case SchemeIngress:
-		// Per-request, proxy-trusted (network + X-Ingress-Path), not a
-		// browser-ambient cookie — the double-submit defence does not apply.
-		return true
+		// Home Assistant lets a request through its ingress by the session
+		// cookie the browser attaches, so the credential is browser-ambient
+		// like the box's.
+		return false
 	case SchemeSession, SchemeOIDC:
 		// Both ride the browser-ambient session cookie, whichever authority
 		// minted the identity — the double-submit defence applies to both.
@@ -183,8 +187,6 @@ func csrfExempt(r *http.Request, s Scheme) bool {
 		// The box's gate attaches the session header to every request its
 		// session cookie authorizes, a cross-site-initiated one included, so
 		// the credential is browser-ambient exactly like a session cookie.
-		// Unlike SchemeIngress its trust is not anchored per request in the
-		// network path — the double-submit defence applies.
 		return false
 	case SchemeOcculiteToken:
 		// The gate takes a box token only from the request's own

@@ -1,16 +1,16 @@
 !# openccu-loom — update_system_variable
 !# SPDX-License-Identifier: Apache-2.0
 !# Copyright (C) 2026 The openccu-loom Authors.
-!# Params: ##name##  (target sysvar name)
-!#         ##newname## (optional new name; "" leaves the name unchanged)
-!#         ##unit##  (optional unit string; "" leaves untouched)
-!#         ##min##   / ##max## (FLOAT/INTEGER bounds; "" untouched — see below)
-!#         ##values## (semicolon-separated ENUM keys; "" untouched)
-!#         ##description## (optional description text; "" untouched)
-!#         ##valuename0## / ##valuename1## (BOOL/ALARM false/true labels; "" untouched)
-!#         ##visible## / ##logged## ("true"/"false" set the WebUI-visibility and
+!# Params: name  (target sysvar name)
+!#         newname (optional new name; "" leaves the name unchanged)
+!#         unit  (optional unit string; "" leaves untouched)
+!#         min   / max (FLOAT/INTEGER bounds; "" untouched — see below)
+!#         values (semicolon-separated ENUM keys; "" untouched)
+!#         description (optional description text; "" untouched)
+!#         valuename0 / valuename1 (BOOL/ALARM false/true labels; "" untouched)
+!#         visible / logged ("true"/"false" set the WebUI-visibility and
 !#           archive (DPArchive) flags; "" leaves each flag untouched)
-!#         ##channel## (channel ise id for the "Kanalzuordnung"; "" leaves the
+!#         channel (channel ise id for the "Kanalzuordnung"; "" leaves the
 !#           assignment untouched, "-1" clears it, a positive id assigns it)
 !# Output: "ok" once the metadata patch landed, "" otherwise.
 !#

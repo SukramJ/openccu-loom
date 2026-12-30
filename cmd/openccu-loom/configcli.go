@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -29,15 +30,32 @@ import (
 // and `config export` opens them (the export's own redaction / the
 // --include-secrets flag then decide what actually leaves). Mirrors the
 // daemon's wiring so the CLI and the running daemon agree on the key.
-func wireConfigStoreCrypto(sectionStore *sqlite.ConfigSectionStore, centralsStore *sqlite.CentralsStore, dataDir string) {
-	cipher, err := secret.Load(dataDir, os.Getenv, nil)
-	if err != nil {
+//
+// It never creates a key: the daemon may take its key from an environment
+// variable this shell does not have, and could not open what is sealed under
+// another one. Without a key it fails when the database holds sealed values,
+// and otherwise warns; the daemon seals clear values at its next start.
+func wireConfigStoreCrypto(ctx context.Context, db *sql.DB, sectionStore *sqlite.ConfigSectionStore, centralsStore *sqlite.CentralsStore, dataDir string, stderr io.Writer) error {
+	cipher, err := secret.LoadExisting(dataDir, os.Getenv)
+	switch {
+	case errors.Is(err, secret.ErrNoKey):
+		sealed, serr := holdsSealedSecrets(ctx, db)
+		if serr != nil {
+			return serr
+		}
+		if sealed {
+			return fmt.Errorf("the stored secrets are encrypted: set %s as the daemon has it: %w", secret.EnvKeyVar, err)
+		}
+		_, _ = fmt.Fprintf(stderr, "WARNING: no at-rest master key found; secrets are stored in the clear until the daemon starts with one (%s or <data_dir>/%s)\n", secret.EnvKeyVar, secret.KeyFileName)
 		cipher = &secret.Cipher{}
+	case err != nil:
+		return err
 	}
 	centralsStore.SetCipher(cipher)
 	sectionStore.SetSecretTransform(func(section string, value []byte, seal bool) ([]byte, error) {
 		return configstore.TransformSectionJSON(cipher, configstore.Section(section), value, seal)
 	})
+	return nil
 }
 
 // runConfigCLI is the entry point for the `config` subcommand family.
@@ -114,6 +132,23 @@ func exportedSections(rows []sqlite.SectionRow, includeSecrets bool) map[string]
 	return out
 }
 
+// exportedCentrals lists the centrals, without their credentials unless
+// includeSecrets is set.
+func exportedCentrals(ctx context.Context, store *sqlite.CentralsStore, includeSecrets bool) ([]sqlite.CentralRow, error) {
+	centrals, err := store.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("config export: list centrals: %w", err)
+	}
+	if !includeSecrets {
+		for i := range centrals {
+			for _, secret := range centrals[i].Credentials() {
+				*secret = ""
+			}
+		}
+	}
+	return centrals, nil
+}
+
 func configExport(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("config export", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -139,7 +174,9 @@ func configExport(args []string, stdout, stderr io.Writer) error {
 
 	sectionStore := sqlite.NewConfigSectionStore(db)
 	centralsStore := sqlite.NewCentralsStore(db)
-	wireConfigStoreCrypto(sectionStore, centralsStore, bc.DataDir)
+	if err := wireConfigStoreCrypto(ctx, db, sectionStore, centralsStore, bc.DataDir, stderr); err != nil {
+		return fmt.Errorf("config export: %w", err)
+	}
 	userStore := sqlite.NewUserStore(db)
 	tokenStore := sqlite.NewTokenStore(db)
 
@@ -151,16 +188,9 @@ func configExport(args []string, stdout, stderr io.Writer) error {
 	sections := exportedSections(sectionRows, *includeSecrets)
 
 	// Collect centrals — optionally redact plaintext passwords.
-	centrals, err := centralsStore.List(ctx)
+	centrals, err := exportedCentrals(ctx, centralsStore, *includeSecrets)
 	if err != nil {
-		return fmt.Errorf("config export: list centrals: %w", err)
-	}
-	if !*includeSecrets {
-		for i := range centrals {
-			for _, secret := range centrals[i].Credentials() {
-				*secret = ""
-			}
-		}
+		return err
 	}
 
 	// Collect users (subject + role only).
@@ -203,7 +233,15 @@ func configExport(args []string, stdout, stderr io.Writer) error {
 		_, err = stdout.Write(data)
 		return err
 	}
-	if err := os.WriteFile(*outPath, data, 0o600); err != nil {
+	out, err := createPrivateFile(*outPath)
+	if err != nil {
+		return fmt.Errorf("config export: write %s: %w", *outPath, err)
+	}
+	defer out.Abort()
+	if _, err := out.Write(data); err != nil {
+		return fmt.Errorf("config export: write %s: %w", *outPath, err)
+	}
+	if err := out.Commit(); err != nil {
 		return fmt.Errorf("config export: write %s: %w", *outPath, err)
 	}
 	_, _ = fmt.Fprintf(stderr, "config exported to %s\n", *outPath)
@@ -294,7 +332,9 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 
 	sectionStore := sqlite.NewConfigSectionStore(db)
 	centralsStore := sqlite.NewCentralsStore(db)
-	wireConfigStoreCrypto(sectionStore, centralsStore, bc.DataDir)
+	if err := wireConfigStoreCrypto(ctx, db, sectionStore, centralsStore, bc.DataDir, stderr); err != nil {
+		return fmt.Errorf("config import: %w", err)
+	}
 
 	// A redacted document carries JSON null for every secret leaf and an empty
 	// credential per central; the stored values are the only place those credentials

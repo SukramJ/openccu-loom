@@ -17,7 +17,6 @@ ha-addon/
 ├── README.md                     this file
 ├── openccu-loom/                 the daemon add-on (runs OpenCCU-Loom on the HA host)
 │   ├── config.yaml               HA add-on manifest (name, slug, ports, options, …)
-│   ├── build.yaml                HA builder config (base images, build args)
 │   ├── Dockerfile                copies daemon + spec from the release image
 │   ├── DOCS.md                   shown in the HA add-on UI
 │   ├── CHANGELOG.md              per-add-on release notes

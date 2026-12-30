@@ -35,27 +35,13 @@ OUT="${OUT:-$ROOT/dist}"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
-# write_sha256 <path> — writes "<path>.sha256" next to path in the
-# `sha256sum`-format line "<hash>  <basename>" (two spaces; the
-# filename is the bare basename, not the full staged path, since
-# `sha256sum -c` resolves it relative to its own working directory —
-# i.e. wherever the tarball was unpacked to). ADR 0057 decision 2: the
-# daemon's own downloader already verifies the whole tarball against
-# the GitHub release's checksums.txt before staging it; these
-# per-file sidecars are the firmware installer's OWN second check
-# after unpacking, so a corrupted or truncated extraction is caught
-# even if the outer tarball hash matched.
-write_sha256() {
-  local path="$1"
-  local dir base hash
-  dir="$(dirname "$path")"
-  base="$(basename "$path")"
+# hash_line <path relative to the stage> — one line in `sha256sum` format.
+hash_line() {
   if command -v sha256sum >/dev/null 2>&1; then
-    hash="$(sha256sum "$path" | awk '{print $1}')"
+    ( cd "$STAGE" && sha256sum "$1" )
   else
-    hash="$(shasum -a 256 "$path" | awk '{print $1}')"
+    ( cd "$STAGE" && shasum -a 256 "$1" )
   fi
-  printf '%s  %s\n' "$hash" "$base" > "$dir/$base.sha256"
 }
 
 # build_bin <goarch> <goarm> <out-path> <prebuilt-env-var>
@@ -94,10 +80,14 @@ chmod 755 "$STAGE/update_script" "$STAGE/rc.d/"* "$STAGE/www/"*.cgi
 chmod 755 "$STAGE/addon/openccu-loom.amd64" \
           "$STAGE/addon/openccu-loom.arm64"
 
-# Embed a *.sha256 sidecar for every staged binary + asset (ADR 0057).
-write_sha256 "$STAGE/addon/openccu-loom.amd64"
-write_sha256 "$STAGE/addon/openccu-loom.arm64"
-write_sha256 "$STAGE/addon/assets/openapi.yaml"
+# The firmware installer runs `sha256sum -c` on every *.sha256 at the top level
+# of the unpacked archive, from there, and refuses the install on a mismatch
+# (OpenCCU overlay/base/bin/install_addon). So a damaged unpacking is caught even
+# though the daemon's downloader already checked the archive as a whole
+# (ADR 0057). The installer looks into no subdirectory.
+for f in addon/openccu-loom.amd64 addon/openccu-loom.arm64 addon/assets/openapi.yaml update_script; do
+  hash_line "$f"
+done > "$STAGE/openccu-loom.sha256"
 
 mkdir -p "$OUT"
 TARBALL="$OUT/openccu-loom-ccu-${VERSION}.tar.gz"

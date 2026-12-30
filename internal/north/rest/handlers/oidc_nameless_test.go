@@ -68,7 +68,7 @@ func TestOIDCCallbackIssuesNoSessionForANamelessPrincipal(t *testing.T) {
 			}))
 			t.Cleanup(srv.Close)
 			client, err := oidc.New(t.Context(), oidc.Config{
-				Issuer: srv.URL, ClientID: "test-client", RedirectURL: "http://localhost/callback",
+				Issuer: srv.URL, ClientID: "test-client", RedirectURL: "http://localhost/callback", AllowWithoutRole: true,
 			}, srv.Client())
 			if err != nil {
 				t.Fatalf("oidc.New: %v", err)
@@ -92,7 +92,7 @@ func TestOIDCCallbackIssuesNoSessionForANamelessPrincipal(t *testing.T) {
 			if signedIn != tc.signsIn || strings.Contains(location, "error=id_token_invalid") == tc.signsIn {
 				t.Errorf("session cookie = %v, redirect %q; want signed in = %v", signedIn, location, tc.signsIn)
 			}
-			want := audit.Entry{User: "alice", Action: audit.ActionLogin, Note: "method=oidc"}
+			want := audit.Entry{User: "oidc:alice", Action: audit.ActionLogin, Note: "method=oidc"}
 			if !tc.signsIn {
 				want = audit.Entry{Action: audit.ActionLoginFailed, Note: "unknown account, method=oidc"}
 			}

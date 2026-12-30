@@ -315,7 +315,9 @@ func checkURLLoginRoundTrip(t *testing.T, section, format, url string) {
 	}
 	defer func() { _ = db.Close() }()
 	store := sqlite.NewConfigSectionStore(db)
-	wireConfigStoreCrypto(store, sqlite.NewCentralsStore(db), dir)
+	if err := wireConfigStoreCrypto(t.Context(), db, store, sqlite.NewCentralsStore(db), dir, io.Discard); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.Put(t.Context(), section, fmt.Appendf(nil, format, url), "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +345,7 @@ func checkURLLoginRoundTrip(t *testing.T, section, format, url string) {
 		t.Fatal(err)
 	}
 	doc := exported.String()
-	if strings.Contains(doc, "h00k-pass") || !strings.Contains(doc, "https://***@hook.example/in") {
+	if strings.Contains(doc, "h00k-pass") || !strings.Contains(doc, config.RedactURL(section+".url", url)) {
 		t.Fatalf("the export does not mask the login: %s", doc)
 	}
 	if err := importDoc(doc); err != nil {
@@ -525,7 +527,9 @@ func TestConfigExportImportRoundTripKeepsStoredSecrets(t *testing.T) {
 
 	ss := sqlite.NewConfigSectionStore(db)
 	cs := sqlite.NewCentralsStore(db)
-	wireConfigStoreCrypto(ss, cs, dir)
+	if err := wireConfigStoreCrypto(t.Context(), db, ss, cs, dir, io.Discard); err != nil {
+		t.Fatal(err)
+	}
 
 	row, err := ss.Get(ctx, "north.mqtt")
 	if err != nil {
@@ -581,7 +585,9 @@ func TestConfigImportNonRedactedDocumentClearsSecrets(t *testing.T) {
 
 	ss := sqlite.NewConfigSectionStore(db)
 	cs := sqlite.NewCentralsStore(db)
-	wireConfigStoreCrypto(ss, cs, dir)
+	if err := wireConfigStoreCrypto(t.Context(), db, ss, cs, dir, io.Discard); err != nil {
+		t.Fatal(err)
+	}
 
 	row, err := ss.Get(ctx, "north.mqtt")
 	if err != nil {
@@ -614,7 +620,9 @@ func importEditedExport(t *testing.T, edit func(doc *configExportDoc)) (central 
 	}
 	defer func() { _ = db.Close() }()
 	ss, cs := sqlite.NewConfigSectionStore(db), sqlite.NewCentralsStore(db)
-	wireConfigStoreCrypto(ss, cs, dir)
+	if err := wireConfigStoreCrypto(t.Context(), db, ss, cs, dir, io.Discard); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := ss.Put(ctx, "north.mqtt", []byte(`{"broker_url":"tcp://broker.example:1883","password":"mqtt-s3cret","topic_base":"a"}`), "test"); err != nil {
 		t.Fatal(err)
 	}

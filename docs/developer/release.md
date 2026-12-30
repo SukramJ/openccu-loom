@@ -83,9 +83,13 @@ Never tag before both add-on versions match.
 
 Pushing a `v*` tag runs [`.github/workflows/release.yml`](https://github.com/SukramJ/openccu-loom/blob/main/.github/workflows/release.yml):
 
-- **goreleaser** — builds the SPA bundle and the SBOM first, then the binaries and the amd64 images, and publishes the GitHub release with the changelog section as its body.
+- **SBOM** — generates the bill of materials in a job that can only read the repository.
+- **goreleaser** — the only job with write rights. It builds the SPA bundle, takes over the SBOM, then builds the binaries and the amd64 images, and publishes the GitHub release with the changelog section as its body.
 - **Home Assistant add-ons** — after the version check above, builds and publishes both add-on images.
+- **Image scan** — Trivy checks the published image in a job without write rights. A critical finding stops the client regeneration, not the release, which is already out.
 - **Client regeneration** — the `notify-client-repo` job dispatches a `daemon-release` event to [openccu-loom-client](https://github.com/SukramJ/openccu-loom-client). It marks the release as breaking when the `APIVersion` major is higher than at the previous tag. The receiving workflow regenerates the wire bindings and opens a pull request there; it does not bump, merge or tag. Whether the hand-written layer of the client must follow is a separate decision — see that repository's [`daemon-update` skill](https://github.com/SukramJ/openccu-loom-client/blob/main/.claude/skills/daemon-update/SKILL.md). Without the `TYPES_REPO_DISPATCH_TOKEN` secret the job warns and skips the dispatch.
 - **Node-RED** — not automated. [node-red-contrib-openccu-loom](https://github.com/SukramJ/node-red-contrib-openccu-loom) pins `SUPPORTED_API_MAJOR` in `lib/client.js`; after an `APIVersion` major bump every server node warns until it is raised there.
+
+The versions of the release tools are fixed: goreleaser, BuildKit and Trivy in the workflow, `cyclonedx-gomod` in the Makefile. Dependabot does not raise them; raise them in a pull request of their own, and try goreleaser with `make release` first (it runs the goreleaser on your `PATH`, so install that version).
 
 The release is finished when those follow-ups are handled, not at the tag.

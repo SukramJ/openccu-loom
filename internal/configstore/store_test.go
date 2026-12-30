@@ -941,7 +941,7 @@ func TestWebhookURLLoginExportRoundTrip(t *testing.T) {
 	t.Parallel()
 	stored := []byte(`{"url":"https://anna:h00k-pass@hook.example/in?to=me@home"}`)
 	exported := RedactSectionSecrets(SectionWebhook, stored)
-	if want := `{"url":"https://***@hook.example/in?to=me@home"}`; string(exported) != want {
+	if want := `{"url":"https://***@hook.example/***"}`; string(exported) != want {
 		t.Errorf("exported section = %s, want %s", exported, want)
 	}
 	if got := restoreRedactedSecrets(SectionWebhook, exported, stored); !bytes.Equal(got, stored) {

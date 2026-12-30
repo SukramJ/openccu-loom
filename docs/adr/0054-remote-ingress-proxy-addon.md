@@ -119,3 +119,12 @@ Two statements above held only for requests that really came through Ingress.
   returned to it either. This limits what is sent, not what the remote's pages
   can do: they run in Home Assistant's origin, so a remote instance is trusted
   like a Home Assistant administrator.
+
+**An unencrypted instance has to be allowed.** "`http://` (the LAN default)" in
+decision 4 no longer holds. Whoever sits between Home Assistant and an
+`http://` instance reads the injected token and can put pages of their own into
+Home Assistant's origin, which is what a remote instance is trusted for above.
+The proxy therefore does not connect to such an instance unless its option
+`allow_http` is set; the overview, the instance's page and the pairing say what
+to do. Existing installations with `http://` addresses have to set the option
+once. The probes for the tiles and the pairing calls follow no redirect.

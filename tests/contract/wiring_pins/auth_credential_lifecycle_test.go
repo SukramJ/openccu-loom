@@ -162,7 +162,7 @@ func TestLogoutRevokesTheSessionItWasPresentedWith(t *testing.T) {
 				t.Fatalf("issue session: %v", err)
 			}
 			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, rig.server.URL+"/api/v1/auth/logout", http.NoBody)
-			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
+			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.Cookie})
 			resp, err := rig.server.Client().Do(req)
 			if err != nil {
 				t.Fatalf("logout: %v", err)
@@ -171,7 +171,7 @@ func TestLogoutRevokesTheSessionItWasPresentedWith(t *testing.T) {
 			if resp.StatusCode != http.StatusNoContent {
 				t.Fatalf("logout status=%d, want 204", resp.StatusCode)
 			}
-			if rig.sessions.Lookup(sess.ID) != nil {
+			if rig.sessions.Lookup(sess.Cookie) != nil {
 				t.Fatal("session still resolvable after logout")
 			}
 		})
@@ -193,11 +193,11 @@ func TestLogoutClosesTheCallersOpenSocket(t *testing.T) {
 			if err != nil {
 				t.Fatalf("issue session: %v", err)
 			}
-			rig.dialEvents(t, "Cookie", auth.SessionCookieName+"="+sess.ID)
+			rig.dialEvents(t, "Cookie", auth.SessionCookieName+"="+sess.Cookie)
 			rig.waitForClients(t, 1)
 
 			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, rig.server.URL+"/api/v1/auth/logout", http.NoBody)
-			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
+			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.Cookie})
 			resp, err := rig.server.Client().Do(req)
 			if err != nil {
 				t.Fatalf("logout: %v", err)
@@ -251,14 +251,14 @@ func TestExpiredSessionSocketIsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("issue session: %v", err)
 	}
-	rig.dialEvents(t, "Cookie", auth.SessionCookieName+"="+sess.ID)
+	rig.dialEvents(t, "Cookie", auth.SessionCookieName+"="+sess.Cookie)
 	rig.waitForClients(t, 1)
 	rig.waitForClients(t, 0)
 
 	// The control: REST refuses the same credential, which is the state the
 	// socket had been diverging from.
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, rig.server.URL+"/api/v1/auth/me", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.Cookie})
 	resp, err := rig.server.Client().Do(req)
 	if err != nil {
 		t.Fatalf("auth/me: %v", err)

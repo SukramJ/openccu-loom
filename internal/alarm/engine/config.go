@@ -102,6 +102,11 @@ type CodePolicy struct {
 	// empty code against an zone with no codes is permitted, so the
 	// requirement can never lock everyone out). It gates a change of the
 	// mode of a zone that is not disarmed as well; see [Engine.Arm].
+	//
+	// An explicit true asks for a code whether or not one exists. A zone
+	// that has none, because the last guest code ran out for example, is
+	// then disarmed by an operator session, a keypad slot or a remote key
+	// only.
 	RequireDisarm *bool `json:"require_disarm,omitempty"`
 	// RequireSilence gates silence per source surface (default off per
 	// S3; keyed by the source string, e.g. "mqtt").
@@ -140,6 +145,12 @@ func (p CodePolicy) requires(verb, source string) bool {
 	default:
 		return false
 	}
+}
+
+// insists reports whether verb needs a code even while the zone has none that
+// could be entered.
+func (p CodePolicy) insists(verb string) bool {
+	return verb == CodeVerbDisarm && p.RequireDisarm != nil && *p.RequireDisarm
 }
 
 // ModeConfig configures one protection level of an zone.

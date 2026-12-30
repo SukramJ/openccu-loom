@@ -5,6 +5,7 @@ package rest
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -13,9 +14,15 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"io"
+	"log"
+	"log/slog"
 	"math/big"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -68,10 +75,7 @@ func TestNewCertReloader_ValidPaths_LoadsWithoutError(t *testing.T) {
 	certPEM, keyPEM := selfSignedPEM(t)
 	certPath, keyPath := writePair(t, dir, certPEM, keyPEM)
 
-	r, err := NewCertReloader(certPath, keyPath, nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	r := NewCertReloader(certPath, keyPath, nil)
 	c, err := r.GetCertificate(nil)
 	if err != nil {
 		t.Fatalf("GetCertificate error: %v", err)
@@ -81,16 +85,78 @@ func TestNewCertReloader_ValidPaths_LoadsWithoutError(t *testing.T) {
 	}
 }
 
-func TestNewCertReloader_MissingFile_ReturnsError(t *testing.T) {
+// TestNewCertReloader_WithoutAPairServesATemporaryOne pins that HTTPS stays on
+// when the configured pair does not load, and that the right one takes over
+// as soon as it is there: uploaded, into a directory that does not exist yet,
+// or put in place on disk.
+func TestNewCertReloader_WithoutAPairServesATemporaryOne(t *testing.T) {
+	t.Parallel()
+	for _, way := range []string{"upload", "disk"} {
+		dir := filepath.Join(t.TempDir(), "not-there")
+		certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+		if way == "disk" {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			writePair(t, dir, []byte("no certificate"), []byte("no key"))
+		}
+		r := NewCertReloader(certPath, keyPath, nil)
+		ln, err := tls.Listen("tcp", "127.0.0.1:0", r.TLSConfig())
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv := &http.Server{Handler: http.NotFoundHandler(), ReadHeaderTimeout: time.Minute, ErrorLog: log.New(io.Discard, "", 0)}
+		go func() { _ = srv.Serve(ln) }()
+		t.Cleanup(func() { _ = srv.Close() })
+		served := func() []byte {
+			conn, err := tls.Dial("tcp", ln.Addr().String(), &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // the certificate is what the test looks at
+			if err != nil {
+				t.Fatalf("%s: handshake: %v", way, err)
+			}
+			defer func() { _ = conn.Close() }()
+			return conn.ConnectionState().PeerCertificates[0].Raw
+		}
+		temporary := served()
+		if len(temporary) == 0 || len(r.LeafFingerprint()) != sha256.Size {
+			t.Fatalf("%s: no temporary certificate", way)
+		}
+		certPEM, keyPEM := selfSignedPEM(t)
+		if way == "upload" {
+			if err := r.SaveAndReload(certPEM, keyPEM); err != nil {
+				t.Fatalf("SaveAndReload: %v", err)
+			}
+		} else {
+			writePair(t, dir, certPEM, keyPEM)
+		}
+		block, _ := pem.Decode(certPEM)
+		if got := served(); !bytes.Equal(got, block.Bytes) {
+			t.Errorf("%s: the right certificate is not served", way)
+		}
+	}
+}
+
+// TestSaveAndReload_TwoAtOnceLeaveAWholePair pins that uploads do not mix.
+func TestSaveAndReload_TwoAtOnceLeaveAWholePair(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	_, err := NewCertReloader(
-		filepath.Join(dir, "no-cert.pem"),
-		filepath.Join(dir, "no-key.pem"),
-		nil,
-	)
-	if err == nil {
-		t.Fatal("expected error for missing files, got nil")
+	r := NewCertReloader(filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem"), slog.New(slog.DiscardHandler))
+	var pairs [4][2][]byte
+	for i := range pairs {
+		pairs[i][0], pairs[i][1] = selfSignedPEM(t)
+	}
+	for range 25 {
+		var wg sync.WaitGroup
+		for _, p := range pairs {
+			wg.Go(func() {
+				if err := r.SaveAndReload(p[0], p[1]); err != nil {
+					t.Errorf("SaveAndReload: %v", err)
+				}
+			})
+		}
+		wg.Wait()
+		if _, err := tls.LoadX509KeyPair(r.certPath, r.keyPath); err != nil {
+			t.Fatalf("the files are no pair: %v", err)
+		}
 	}
 }
 
@@ -100,10 +166,7 @@ func TestSaveAndReload_NewPair_SwapsCertificate(t *testing.T) {
 	cert1PEM, key1PEM := selfSignedPEM(t)
 	certPath, keyPath := writePair(t, dir, cert1PEM, key1PEM)
 
-	r, err := NewCertReloader(certPath, keyPath, nil)
-	if err != nil {
-		t.Fatalf("setup: %v", err)
-	}
+	r := NewCertReloader(certPath, keyPath, nil)
 
 	before, _ := r.GetCertificate(nil)
 
@@ -138,10 +201,7 @@ func TestSaveAndReload_InvalidPEM_RejectsAndPreservesExisting(t *testing.T) {
 	certPEM, keyPEM := selfSignedPEM(t)
 	certPath, keyPath := writePair(t, dir, certPEM, keyPEM)
 
-	r, err := NewCertReloader(certPath, keyPath, nil)
-	if err != nil {
-		t.Fatalf("setup: %v", err)
-	}
+	r := NewCertReloader(certPath, keyPath, nil)
 	before, _ := r.GetCertificate(nil)
 
 	if err := r.SaveAndReload([]byte("not a pem"), []byte("x")); err == nil {
@@ -170,10 +230,7 @@ func TestTLSConfig_HasGetCertificateAndMinTLS12(t *testing.T) {
 	certPEM, keyPEM := selfSignedPEM(t)
 	certPath, keyPath := writePair(t, dir, certPEM, keyPEM)
 
-	r, err := NewCertReloader(certPath, keyPath, nil)
-	if err != nil {
-		t.Fatalf("setup: %v", err)
-	}
+	r := NewCertReloader(certPath, keyPath, nil)
 
 	cfg := r.TLSConfig()
 	if cfg.GetCertificate == nil {
@@ -193,10 +250,7 @@ func TestLeafFingerprint_MatchesTheServedLeafDER(t *testing.T) {
 	dir := t.TempDir()
 	certPEM, keyPEM := selfSignedPEM(t)
 	certPath, keyPath := writePair(t, dir, certPEM, keyPEM)
-	r, err := NewCertReloader(certPath, keyPath, nil)
-	if err != nil {
-		t.Fatalf("NewCertReloader: %v", err)
-	}
+	r := NewCertReloader(certPath, keyPath, nil)
 
 	block, _ := pem.Decode(certPEM)
 	want := sha256.Sum256(block.Bytes)
@@ -233,12 +287,47 @@ func TestNewCertReloader_CombinedPEM_OneFileForBoth(t *testing.T) {
 	if err := os.WriteFile(combined, append(append([]byte{}, keyPEM...), certPEM...), 0o600); err != nil {
 		t.Fatalf("write combined pem: %v", err)
 	}
-	r, err := NewCertReloader(combined, combined, nil)
-	if err != nil {
-		t.Fatalf("NewCertReloader with a combined PEM: %v", err)
-	}
+	r := NewCertReloader(combined, combined, nil)
 	got, err := r.GetCertificate(nil)
 	if err != nil || got == nil || len(got.Certificate) == 0 {
 		t.Fatalf("GetCertificate: cert=%v err=%v", got, err)
+	}
+}
+
+// TestServePlainToAnswersTheNamedPeersWithoutTLS pins that an HTTPS listener
+// speaks plain HTTP with the named network alone, and HTTP/2 with the others.
+func TestServePlainToAnswersTheNamedPeersWithoutTLS(t *testing.T) {
+	t.Parallel()
+	for network, plainWorks := range map[string]bool{"127.0.0.1/32": true, "172.30.32.2/32": false} {
+		_, cidr, err := net.ParseCIDR(network)
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv := NewServer("127.0.0.1:0", http.NotFoundHandler(), slog.New(slog.DiscardHandler))
+		srv.EnableTLS(NewCertReloader(filepath.Join(t.TempDir(), "none"), "none", slog.New(slog.DiscardHandler)))
+		srv.ServePlainTo(cidr)
+		go func() { _ = srv.Start() }()
+		t.Cleanup(func() { _ = srv.Shutdown(context.Background()) })
+		for srv.Addr() == "127.0.0.1:0" {
+			time.Sleep(time.Millisecond)
+		}
+		get := func(scheme string) (int, int) {
+			tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, ForceAttemptHTTP2: true} //nolint:gosec // the temporary certificate
+			defer tr.CloseIdleConnections()
+			resp, err := (&http.Client{Transport: tr}).Get(scheme + "://" + srv.Addr()) //nolint:noctx // local
+			if err != nil {
+				return 0, 0
+			}
+			_ = resp.Body.Close()
+			return resp.StatusCode, resp.ProtoMajor
+		}
+		plain, _ := get("http")
+		secure, proto := get("https")
+		if (plain == http.StatusNotFound) != plainWorks || (secure == http.StatusNotFound) == plainWorks {
+			t.Errorf("%s: http %d, https %d", network, plain, secure)
+		}
+		if !plainWorks && proto != 2 {
+			t.Errorf("%s: HTTP/%d over TLS, want 2", network, proto)
+		}
 	}
 }

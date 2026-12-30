@@ -56,6 +56,7 @@ func (o *occuliteRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func occuliteRequest(sid string) *http.Request {
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/devices", http.NoBody)
+	r.RemoteAddr = "127.0.0.1:40000" // the web server of the box
 	if sid != "" {
 		r.Header.Set(OcculiteSessionHeader, sid)
 	}
@@ -334,11 +335,32 @@ func TestOcculiteSchemeIsFederated(t *testing.T) {
 func TestOcculiteSchemeNotCSRFExempt(t *testing.T) {
 	t.Parallel()
 	r := httptest.NewRequest(http.MethodPost, "/api/v1/something", http.NoBody)
+	r.RemoteAddr = "127.0.0.1:40000" // the web server of the box
 	if csrfExempt(r, SchemeOcculite) {
 		t.Error("SchemeOcculite is browser-ambient and must not be CSRF-exempt")
 	}
 	rr, called := applyCSRFAs(r, Identity{Subject: "occulite:alice", Scheme: SchemeOcculite, Role: RoleAdmin})
 	if called || rr.Code != http.StatusForbidden {
 		t.Errorf("tokenless write as SchemeOcculite: status %d, handler called %v; want 403, not called", rr.Code, called)
+	}
+}
+
+// TestOcculiteHeaderCountsOnlyFromThisHost pins that the header is believed
+// only where the box's web server connects from, and that the box is not asked
+// about one from elsewhere.
+func TestOcculiteHeaderCountsOnlyFromThisHost(t *testing.T) {
+	t.Parallel()
+	for peer, want := range map[string]bool{
+		"127.0.0.1:1": true, "[::1]:1": true, "192.168.1.20:1": false, "[fd00::20]:1": false, "": false,
+	} {
+		v := &fakeOcculiteVerifier{sess: tokenAnswer("ha", "*")}
+		rec := &occuliteRecorder{}
+		h := OcculiteSSOPassthrough(OcculiteSSOTrust{Enabled: true, Verifier: v, AddonScope: "addon:openccu-loom"}, nil)(rec)
+		r := occuliteRequest(validToken)
+		r.RemoteAddr = peer
+		serveOcculite(t, h, r)
+		if rec.hasID != want || (v.count() > 0) != want {
+			t.Errorf("peer %q: identity = %t, box asked %d times, want %t", peer, rec.hasID, v.count(), want)
+		}
 	}
 }

@@ -107,7 +107,7 @@ func (e *Engine) StoredAlarm(ctx context.Context, zoneID string) (alarming bool,
 func (e *Engine) silenceLeftOut(ctx context.Context, zoneID, by, source string) {
 	entry := JournalEntry{
 		ZoneID: zoneID, Class: hmenum.AlarmJournalClassSilence, Event: "silence_requested",
-		Actor: by, Source: source,
+		Actor: by, Source: source, Coalesce: true,
 	}
 	if by == "" {
 		by = source

@@ -1248,6 +1248,7 @@ func TestLiveBackupStatusError(t *testing.T) {
 
 	c := dialWS(t, server)
 	waitForRegistered(t, hub)
+	grantIdentity(hub, testAdminIdentity) // backup.status is admin-tier
 
 	res := c.call("r1", "backup.status", map[string]any{})
 	if res.Error == nil || res.Error.Code != CommandErrorInternal {

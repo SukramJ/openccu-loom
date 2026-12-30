@@ -1895,3 +1895,23 @@ func TestNamePathForIDSitsBesideItsArchive(t *testing.T) {
 		t.Fatalf("sidecar = %q, want %q", name, want)
 	}
 }
+
+// TestRestoreOfAnUploadCountsEveryCentral pins that an uploaded archive, which
+// names no central, is not sent to the one that is connected while another one
+// is configured: it may be the other one's.
+func TestRestoreOfAnUploadCountsEveryCentral(t *testing.T) {
+	t.Parallel()
+	const id = "upload-20261230-120000.000"
+	for names, want := range map[string]error{"alpha": nil, "alpha beta": hmerr.ErrRestoreTargetAmbiguous} {
+		a := NewBackupAdapter(newMultiCentralRegistryForBackupTest(t, strings.Fields(names)...))
+		a.SetStorage(&stubBackupStorage{content: map[string]string{id: validBackupArchive(t)}})
+		alpha := &stubBackupRestorer{jobID: "job"}
+		a.SetRestorerForCentral("alpha", alpha)
+		if _, err := a.Restore(t.Context(), id); !errors.Is(err, want) {
+			t.Errorf("configured %q: restore = %v, want %v", names, err, want)
+		}
+		if sent := alpha.capturedID != ""; sent != (want == nil) {
+			t.Errorf("configured %q: archive sent to alpha: %t", names, sent)
+		}
+	}
+}

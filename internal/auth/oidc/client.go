@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -47,7 +46,17 @@ type Config struct {
 	// RoleClaim is the claim in the ID token that maps to [auth.Role].
 	// Defaults to "role" when empty.
 	RoleClaim string
+	// RoleMapping gives values of the claim a role, beside the role names
+	// the daemon knows itself. Compared without regard to case.
+	RoleMapping map[string]auth.Role
+	// AllowWithoutRole signs a principal whose claim gives no role in as a
+	// viewer. Without it such a principal is refused with [ErrNoRole].
+	AllowWithoutRole bool
 }
+
+// ErrNoRole says that the provider vouched for the principal, but that its
+// role claim gives it no role here.
+var ErrNoRole = errors.New("oidc: the role claim gives no role")
 
 // discoveryRetryInterval is how long a failed discovery is remembered
 // before the next call contacts the provider again. It keeps a login
@@ -116,7 +125,10 @@ func NewDeferred(cfg Config, httpClient *http.Client) (*Client, error) {
 	if httpClient == nil {
 		httpClient = defaultHTTPClient()
 	}
-	return &Client{cfg: cfg, http: httpClient, retryInterval: discoveryRetryInterval}, nil
+	// The client's own rule for redirects would follow one to plain HTTP.
+	bounded := *httpClient
+	bounded.CheckRedirect = refuseInsecureRedirect
+	return &Client{cfg: cfg, http: &bounded, retryInterval: discoveryRetryInterval}, nil
 }
 
 // resolve returns the provider metadata, discovering it when the client
@@ -247,13 +259,9 @@ func (c *Client) Exchange(ctx context.Context, code, verifier string) (*TokenRes
 		return nil, fmt.Errorf("oidc.Exchange: %w", err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // teardown after JSON decode
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("oidc.Exchange: status=%d body=%s", resp.StatusCode, body)
-	}
 	var tr TokenResponse
-	if err := json.NewDecoder(resp.Body).Decode(&tr); err != nil {
-		return nil, err
+	if err := decodeResponse(resp, &tr); err != nil {
+		return nil, fmt.Errorf("oidc.Exchange: %w", err)
 	}
 	return &tr, nil
 }
@@ -381,6 +389,9 @@ func (c *Client) VerifyIDToken(ctx context.Context, rawIDToken string, expectedN
 	if c.IdentityFrom(claims).Subject == "" {
 		return nil, errors.New("oidc: ID token names no subject")
 	}
+	if _, ok := c.roleFromClaims(claims); !ok && !c.cfg.AllowWithoutRole {
+		return nil, fmt.Errorf("%w (claim %q)", ErrNoRole, c.cfg.RoleClaim)
+	}
 	return claims, nil
 }
 
@@ -389,14 +400,16 @@ func (c *Client) VerifyIDToken(ctx context.Context, rawIDToken string, expectedN
 // raw claim set so it supports a plain string, a string array, and a dotted
 // path into nested objects (e.g. Keycloak's "realm_access.roles"). When the
 // claim yields several role names the highest-privilege match wins
-// (admin > operator > viewer); an unmapped or absent claim yields Viewer.
+// (admin > operator > viewer). A claim that gives no role yields Viewer here;
+// [Client.VerifyIDToken] has refused such a token already, unless
+// [Config.AllowWithoutRole] is set.
 // The subject is normally "preferred_username", which OpenID Connect Core
 // §5.1 declares neither stable nor unique — providers emit whatever casing
 // the directory holds, so the same person can sign in twice and end up with
 // two subjects, splitting the audit trail and every subject-keyed lookup.
 // It is therefore folded to the single spelling the rest of the daemon uses.
-// The identity is marked federated so a local account whose name folds to
-// the same string stays a separate principal.
+// The subject carries [subjectPrefix], so that a local account of the same
+// name stays a separate principal wherever something is kept by subject.
 func (c *Client) IdentityFrom(claims *IDClaims) auth.Identity {
 	subject := auth.CanonicalSubject(claims.PreferredUser)
 	if subject == "" {
@@ -408,25 +421,28 @@ func (c *Client) IdentityFrom(claims *IDClaims) auth.Identity {
 			subject = ""
 		}
 	}
-	return auth.Identity{
-		Subject: subject,
-		Scheme:  auth.SchemeOIDC,
-		Role:    c.roleFromClaims(claims),
+	if subject != "" {
+		subject = subjectPrefix + subject
 	}
+	role, _ := c.roleFromClaims(claims)
+	return auth.Identity{Subject: subject, Scheme: auth.SchemeOIDC, Role: role}
 }
 
-// roleFromClaims resolves the auth.Role from the configured RoleClaim. It
-// reads the raw claim set first; when that yields nothing (a caller built
-// IDClaims without the raw map, or a provider populated only the typed
-// fields) it falls back to the well-known top-level "role" string and
-// "roles" array so pre-existing behaviour is preserved.
-func (c *Client) roleFromClaims(claims *IDClaims) auth.Role {
+// subjectPrefix marks the subjects of this scheme.
+const subjectPrefix = "oidc:"
+
+// roleFromClaims resolves the auth.Role from the configured RoleClaim; ok
+// says whether the claim gave one. Without a raw claim set, which a caller
+// that built IDClaims itself has not, it reads the typed "role" and "roles"
+// fields. With one, no other claim than the configured one counts: the
+// operator did not name it.
+func (c *Client) roleFromClaims(claims *IDClaims) (role auth.Role, ok bool) {
 	claim := c.cfg.RoleClaim
 	if claim == "" {
 		claim = "role"
 	}
 	names := claimStrings(claims.Raw, claim)
-	if len(names) == 0 {
+	if claims.Raw == nil {
 		if claims.Role != "" {
 			names = append(names, claims.Role)
 		}
@@ -436,22 +452,41 @@ func (c *Client) roleFromClaims(claims *IDClaims) auth.Role {
 			}
 		}
 	}
-	return highestRole(names)
+	return c.highestRole(names)
 }
 
 // highestRole maps role names to the most-privileged [auth.Role] they denote,
-// so a user carrying several roles is granted the strongest one.
-func highestRole(names []string) auth.Role {
-	best := auth.RoleViewer
+// so a user carrying several roles is granted the strongest one. known is
+// false when none of the names denotes a role.
+func (c *Client) highestRole(names []string) (best auth.Role, known bool) {
+	best = auth.RoleViewer
 	for _, n := range names {
-		switch strings.ToLower(strings.TrimSpace(n)) {
-		case "admin", "administrator":
-			return auth.RoleAdmin // highest — nothing can beat it
-		case "operator":
-			best = auth.RoleOperator
+		role, ok := c.roleNamed(strings.TrimSpace(n))
+		known = known || ok
+		if ok && (auth.Identity{Role: role}).HasRole(best) {
+			best = role
 		}
 	}
-	return best
+	return best, known
+}
+
+// roleNamed returns the role a value of the claim denotes. The mapping of the
+// configuration wins over the names the daemon knows itself.
+func (c *Client) roleNamed(name string) (auth.Role, bool) {
+	for mapped, role := range c.cfg.RoleMapping {
+		if strings.EqualFold(strings.TrimSpace(mapped), name) {
+			return role, true
+		}
+	}
+	switch strings.ToLower(name) {
+	case "admin", "administrator":
+		return auth.RoleAdmin, true
+	case "operator":
+		return auth.RoleOperator, true
+	case "viewer":
+		return auth.RoleViewer, true
+	}
+	return "", false
 }
 
 // claimStrings returns the string value(s) at a dotted path in the raw claim

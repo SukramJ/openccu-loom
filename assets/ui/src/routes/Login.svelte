@@ -20,6 +20,9 @@
   // Stays false until /info answers, and when it fails, so the SSO link
   // never leads into an unconfigured flow.
   let oidcAuth = $state(false);
+  // The daemon sends the browser back with `?error=` when a single sign-on
+  // did not work out. The value picks a text and is never shown itself.
+  const ssoError = new URLSearchParams(window.location.search).get("error");
 
   onMount(() => {
     api
@@ -86,6 +89,26 @@
         class="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-base focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 sm:text-sm dark:border-slate-700 dark:bg-slate-900"
       />
     </label>
+
+    {#if authStore.logoutFailed}
+      <div role="alert" class="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+        <p>{t("auth.logout_failed")}</p>
+        <button
+          type="button"
+          class="mt-1 min-h-9 font-medium underline disabled:opacity-50"
+          disabled={authStore.loggingOut}
+          onclick={() => void authStore.logout()}
+        >
+          {t("auth.logout_retry")}
+        </button>
+      </div>
+    {/if}
+
+    {#if ssoError && !authStore.error}
+      <div role="alert" class="mb-3 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+        {ssoError === "no_role" ? t("login.sso_no_role") : t("login.sso_failed")}
+      </div>
+    {/if}
 
     {#if authStore.error}
       <div class="mb-3 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">

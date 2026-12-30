@@ -85,8 +85,10 @@ cp -af etc/* ${ETC_DIR}/
 chmod 755 ${RCD_DIR}/${ADDON_ID}
 
 # Persistent data dir for the SQLite DB + filesystem state.
+# Only root lists it; other users may pass through, because the add-on page
+# reads var/public_url and need not run as root.
 mkdir -p ${ADDON_DIR}/var
-chmod 755 ${ADDON_DIR}/var
+chmod 711 ${ADDON_DIR}/var
 
 # Register the add-on's control-panel tile ("Systemsteuerung"). The WebUI
 # renders one button per entry of /etc/config/hm_addons.cfg; entries are

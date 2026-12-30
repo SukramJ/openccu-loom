@@ -6,6 +6,7 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
@@ -22,7 +23,7 @@ func TestUserStorePutNew(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "alice", "s3cr3t", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "alice", "s3cr3t-pass", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 	rows, err := s.List(ctx)
@@ -46,10 +47,10 @@ func TestUserStorePutReplace(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "bob", "pass1", auth.RoleViewer); err != nil {
+	if err := s.Put(ctx, "bob", "password-1", auth.RoleViewer); err != nil {
 		t.Fatalf("first Put: %v", err)
 	}
-	if err := s.Put(ctx, "bob", "pass2", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "bob", "password-2", auth.RoleAdmin); err != nil {
 		t.Fatalf("second Put: %v", err)
 	}
 
@@ -64,7 +65,7 @@ func TestUserStorePutReplace(t *testing.T) {
 		t.Errorf("Role=%q want admin after replace", rows[0].Role)
 	}
 	// Verify the new password is effective.
-	id, err := s.AuthenticateBasic(ctx, "bob", "pass2")
+	id, err := s.AuthenticateBasic(ctx, "bob", "password-2")
 	if err != nil {
 		t.Fatalf("AuthenticateBasic with new password: %v", err)
 	}
@@ -72,7 +73,7 @@ func TestUserStorePutReplace(t *testing.T) {
 		t.Errorf("authenticated role=%q want admin", id.Role)
 	}
 	// Old password must no longer work.
-	if _, err := s.AuthenticateBasic(ctx, "bob", "pass1"); !errors.Is(err, auth.ErrUnauthenticated) {
+	if _, err := s.AuthenticateBasic(ctx, "bob", "password-1"); !errors.Is(err, auth.ErrUnauthenticated) {
 		t.Errorf("old password: want ErrUnauthenticated got %v", err)
 	}
 }
@@ -84,7 +85,7 @@ func TestUserStorePutEmptySubject(t *testing.T) {
 	ctx := context.Background()
 
 	for _, sub := range []string{"", "  ", "\t"} {
-		if err := s.Put(ctx, sub, "pw", auth.RoleViewer); err == nil {
+		if err := s.Put(ctx, sub, "password", auth.RoleViewer); err == nil {
 			t.Errorf("Put(%q): expected error, got nil", sub)
 		}
 	}
@@ -107,10 +108,10 @@ func TestUserStoreAuthenticateBasicHappyPath(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "dave", "hunter2", auth.RoleOperator); err != nil {
+	if err := s.Put(ctx, "dave", "hunter2-pass", auth.RoleOperator); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
-	id, err := s.AuthenticateBasic(ctx, "dave", "hunter2")
+	id, err := s.AuthenticateBasic(ctx, "dave", "hunter2-pass")
 	if err != nil {
 		t.Fatalf("AuthenticateBasic: %v", err)
 	}
@@ -133,7 +134,7 @@ func TestUserStoreAuthenticateBasicWrongPassword(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "eve", "correct", auth.RoleViewer); err != nil {
+	if err := s.Put(ctx, "eve", "correct-one", auth.RoleViewer); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 	_, err := s.AuthenticateBasic(ctx, "eve", "wrong")
@@ -152,7 +153,7 @@ func TestUserStoreAuthenticateBasicUnknownSubject(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	_, err := s.AuthenticateBasic(ctx, "ghost", "pw")
+	_, err := s.AuthenticateBasic(ctx, "ghost", "password")
 	if !errors.Is(err, auth.ErrUnauthenticated) {
 		t.Errorf("unknown subject: want ErrUnauthenticated, got %v", err)
 	}
@@ -165,12 +166,12 @@ func TestUserStoreAuthenticateBasicCaseInsensitive(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert with mixed case — Put will lowercase to "frank".
-	if err := s.Put(ctx, "Frank", "pw", auth.RoleViewer); err != nil {
+	if err := s.Put(ctx, "Frank", "password", auth.RoleViewer); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 	// Auth with different casing must succeed.
 	for _, username := range []string{"frank", "Frank", "FRANK", "fRaNk"} {
-		if _, err := s.AuthenticateBasic(ctx, username, "pw"); err != nil {
+		if _, err := s.AuthenticateBasic(ctx, username, "password"); err != nil {
 			t.Errorf("AuthenticateBasic(%q): %v", username, err)
 		}
 	}
@@ -186,11 +187,11 @@ func TestUserStoreAuthenticateBasicReturnsStoredSubject(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "Frank", "pw", auth.RoleViewer); err != nil {
+	if err := s.Put(ctx, "Frank", "password", auth.RoleViewer); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 	for _, username := range []string{"frank", "Frank", "FRANK", " fRaNk "} {
-		id, err := s.AuthenticateBasic(ctx, username, "pw")
+		id, err := s.AuthenticateBasic(ctx, username, "password")
 		if err != nil {
 			t.Fatalf("AuthenticateBasic(%q): %v", username, err)
 		}
@@ -208,14 +209,14 @@ func TestUserStorePutRefusesToDemoteLastAdmin(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "onlyadmin", "pw", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "onlyadmin", "password", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put admin: %v", err)
 	}
-	if err := s.Put(ctx, "viewer", "pw", auth.RoleViewer); err != nil {
+	if err := s.Put(ctx, "viewer", "password", auth.RoleViewer); err != nil {
 		t.Fatalf("Put viewer: %v", err)
 	}
 
-	if err := s.Put(ctx, "OnlyAdmin", "newpw", auth.RoleViewer); !errors.Is(err, ErrLastAdmin) {
+	if err := s.Put(ctx, "OnlyAdmin", "new-password", auth.RoleViewer); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("Put demoting last admin: want ErrLastAdmin, got %v", err)
 	}
 	rows, err := s.List(ctx)
@@ -229,13 +230,13 @@ func TestUserStorePutRefusesToDemoteLastAdmin(t *testing.T) {
 	}
 	// The same account may still have its password reset while keeping
 	// the admin role, and a second admin unblocks the demotion.
-	if err := s.Put(ctx, "onlyadmin", "newpw", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "onlyadmin", "new-password", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put same role: %v", err)
 	}
-	if err := s.Put(ctx, "second", "pw", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "second", "password", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put second admin: %v", err)
 	}
-	if err := s.Put(ctx, "onlyadmin", "newpw", auth.RoleViewer); err != nil {
+	if err := s.Put(ctx, "onlyadmin", "new-password", auth.RoleViewer); err != nil {
 		t.Fatalf("Put demoting with a second admin present: %v", err)
 	}
 }
@@ -248,10 +249,10 @@ func TestUserStoreRoleUpdateKeepsThePassword(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "keeper", "pw", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "keeper", "password", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put admin: %v", err)
 	}
-	if err := s.Put(ctx, "bob", "bobpw", auth.RoleOperator); err != nil {
+	if err := s.Put(ctx, "bob", "bob-password", auth.RoleOperator); err != nil {
 		t.Fatalf("Put bob: %v", err)
 	}
 
@@ -261,7 +262,7 @@ func TestUserStoreRoleUpdateKeepsThePassword(t *testing.T) {
 		t.Fatalf("Update: %v", err)
 	}
 
-	id, err := s.AuthenticateBasic(ctx, "bob", "bobpw")
+	id, err := s.AuthenticateBasic(ctx, "bob", "bob-password")
 	if err != nil {
 		t.Fatalf("the old password stopped working after a role change: %v", err)
 	}
@@ -278,10 +279,10 @@ func TestUserStoreRoleUpdateRefusesToDemoteLastAdmin(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "onlyadmin", "pw", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "onlyadmin", "password", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put admin: %v", err)
 	}
-	if err := s.Put(ctx, "viewer", "pw", auth.RoleViewer); err != nil {
+	if err := s.Put(ctx, "viewer", "password", auth.RoleViewer); err != nil {
 		t.Fatalf("Put viewer: %v", err)
 	}
 
@@ -298,7 +299,7 @@ func TestUserStoreRoleUpdateRefusesToDemoteLastAdmin(t *testing.T) {
 		}
 	}
 	// A second admin unblocks the demotion.
-	if err := s.Put(ctx, "second", "pw", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "second", "password", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put second admin: %v", err)
 	}
 	if _, err := s.Update(ctx, "onlyadmin", UserChange{Role: auth.RoleViewer}); err != nil {
@@ -312,7 +313,7 @@ func TestUserStoreUpdateUnknownSubject(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if _, err := s.Update(ctx, "ghost", UserChange{Password: "pw", Role: auth.RoleViewer}); !errors.Is(err, ErrUserNotFound) {
+	if _, err := s.Update(ctx, "ghost", UserChange{Password: "password", Role: auth.RoleViewer}); !errors.Is(err, ErrUserNotFound) {
 		t.Fatalf("Update unknown subject: want ErrUserNotFound, got %v", err)
 	}
 	n, err := s.Count(ctx)
@@ -330,10 +331,10 @@ func TestUserStoreDeleteHappyPath(t *testing.T) {
 	ctx := context.Background()
 
 	// Need two admins so deleting one is not "last admin".
-	if err := s.Put(ctx, "admin1", "pw", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "admin1", "password", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put admin1: %v", err)
 	}
-	if err := s.Put(ctx, "admin2", "pw", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "admin2", "password", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put admin2: %v", err)
 	}
 
@@ -369,7 +370,7 @@ func TestUserStoreDeleteLastAdmin(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "onlyadmin", "pw", auth.RoleAdmin); err != nil {
+	if err := s.Put(ctx, "onlyadmin", "password", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 	err := s.Delete(ctx, "onlyadmin")
@@ -429,7 +430,7 @@ func TestUserStoreListSortedBySubject(t *testing.T) {
 	ctx := context.Background()
 
 	for _, u := range []string{"zara", "alice", "mike"} {
-		if err := s.Put(ctx, u, "pw", auth.RoleViewer); err != nil {
+		if err := s.Put(ctx, u, "password", auth.RoleViewer); err != nil {
 			t.Fatalf("Put %s: %v", u, err)
 		}
 	}
@@ -459,7 +460,7 @@ func TestUserStoreCount(t *testing.T) {
 	}
 
 	for _, u := range []string{"u1", "u2", "u3"} {
-		if err := s.Put(ctx, u, "pw", auth.RoleViewer); err != nil {
+		if err := s.Put(ctx, u, "password", auth.RoleViewer); err != nil {
 			t.Fatalf("Put %s: %v", u, err)
 		}
 	}
@@ -478,7 +479,7 @@ func TestUserStoreLastSeenUpdatedOnAuth(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.Put(ctx, "greta", "pw", auth.RoleViewer); err != nil {
+	if err := s.Put(ctx, "greta", "password", auth.RoleViewer); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 	// Before any auth, last_seen_at is NULL.
@@ -490,7 +491,7 @@ func TestUserStoreLastSeenUpdatedOnAuth(t *testing.T) {
 		t.Errorf("LastSeenAt before auth: want nil, got %v", rows[0].LastSeenAt)
 	}
 
-	if _, err := s.AuthenticateBasic(ctx, "greta", "pw"); err != nil {
+	if _, err := s.AuthenticateBasic(ctx, "greta", "password"); err != nil {
 		t.Fatalf("AuthenticateBasic: %v", err)
 	}
 	rows, err = s.List(ctx)
@@ -499,5 +500,33 @@ func TestUserStoreLastSeenUpdatedOnAuth(t *testing.T) {
 	}
 	if rows[0].LastSeenAt == nil {
 		t.Error("LastSeenAt after auth: want non-nil, got nil")
+	}
+}
+
+// TestNewPasswordLength pins the bounds on every way an account gets a
+// password.
+func TestNewPasswordLength(t *testing.T) {
+	t.Parallel()
+	for length, ok := range map[int]bool{7: false, 8: true, 72: true, 73: false} {
+		s := newUserStore(t)
+		if err := s.Put(t.Context(), "root", "password", auth.RoleAdmin); err != nil {
+			t.Fatal(err)
+		}
+		password := strings.Repeat("x", length)
+		created := s.Create(t.Context(), "anna", password, auth.RoleViewer)
+		_, updated := s.Update(t.Context(), "root", UserChange{Password: password})
+		if updated == nil {
+			if err := s.Put(t.Context(), "root", "password", auth.RoleAdmin); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for way, err := range map[string]error{
+			"put": s.Put(t.Context(), "bert", password, auth.RoleViewer), "create": created, "update": updated,
+			"own": s.ChangePassword(t.Context(), "root", "password", password),
+		} {
+			if (err == nil) != ok || !ok && !errors.Is(err, ErrPasswordLength) {
+				t.Errorf("%s with %d bytes: %v", way, length, err)
+			}
+		}
 	}
 }

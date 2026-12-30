@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: 73feef77d
-HEAD: 73feef77d
+Generated: 601ac6f58
+HEAD: 601ac6f58
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6311 |
-| Reachable | 4281 |
-| Whitelisted | 1977 |
+| Total Exported | 6325 |
+| Reachable | 4292 |
+| Whitelisted | 1980 |
 | **Unreachable** | **53** |
 
 ## What these numbers cannot see

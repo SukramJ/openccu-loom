@@ -11,6 +11,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/sync/semaphore"
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/backup/sbk"
@@ -356,6 +357,25 @@ func acceptsEncrypted(svc BackupUploader) bool {
 // unvalidated file first would leave junk behind on every bad upload.
 const maxUploadedBackupBytes = 512 << 20
 
+// multipartOverheadBytes is what a form may have around the file it carries:
+// the boundaries, the headers and small further fields.
+const multipartOverheadBytes = 1 << 20
+
+// beginUpload takes the only slot of an upload that is held in memory and
+// limits the whole body, parts with another name included, which are read past.
+// It answers 429 and returns false while another upload runs; otherwise the
+// caller releases the slot.
+func beginUpload(w http.ResponseWriter, r *http.Request, running *semaphore.Weighted, maxFile int64) bool {
+	if !running.TryAcquire(1) {
+		w.Header().Set("Retry-After", "10")
+		problem.Write(w, http.StatusTooManyRequests,
+			problem.New(problem.TypeRateLimited, r, "Another upload is running", "upload one file after the other"))
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxFile+multipartOverheadBytes)
+	return true
+}
+
 // UploadBackup handles `POST /api/v1/backups/upload`: a multipart form
 // with a single `file` part carrying a CCU `.sbk` archive. The archive is
 // inspected before it is stored, so an operator who picks the wrong file
@@ -372,13 +392,20 @@ const maxUploadedBackupBytes = 512 << 20
 // An age-encrypted openccu-lite archive cannot be inspected at all. It is
 // accepted only when an openccu-lite central is configured to restore it
 // on, stored as received, and answered without firmware details.
+//
+// The archive is held in memory, so one upload runs at a time.
 func UploadBackup(svc BackupUploader, rec audit.Recorder) http.HandlerFunc {
+	running := semaphore.NewWeighted(1)
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
 				problem.New(problem.TypeServiceUnready, r, "Backup storage unavailable", ""))
 			return
 		}
+		if !beginUpload(w, r, running, maxUploadedBackupBytes) {
+			return
+		}
+		defer running.Release(1)
 		reader, err := r.MultipartReader()
 		if err != nil {
 			problem.Write(w, http.StatusBadRequest,
@@ -395,7 +422,7 @@ func UploadBackup(svc BackupUploader, rec audit.Recorder) http.HandlerFunc {
 				break
 			}
 			if partErr != nil {
-				problem.Write(w, http.StatusBadRequest,
+				problem.Write(w, DecodeJSONStatus(partErr),
 					problem.New(problem.TypeBadRequest, r, "Malformed multipart body", partErr.Error()))
 				return
 			}
@@ -407,7 +434,7 @@ func UploadBackup(svc BackupUploader, rec audit.Recorder) http.HandlerFunc {
 			data, err = io.ReadAll(io.LimitReader(part, maxUploadedBackupBytes+1))
 			_ = part.Close()
 			if err != nil {
-				problem.Write(w, http.StatusBadRequest,
+				problem.Write(w, DecodeJSONStatus(err),
 					problem.New(problem.TypeBadRequest, r, "Upload failed", err.Error()))
 				return
 			}

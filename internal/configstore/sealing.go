@@ -96,19 +96,29 @@ func TransformSectionJSON(c *secret.Cipher, sec Section, raw []byte, seal bool) 
 	if tgt == nil || len(raw) == 0 {
 		return raw, nil
 	}
-	paths := secretPaths(tgt)
-	if len(paths) == 0 {
-		return raw, nil
-	}
-
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return raw, nil //nolint:nilerr // non-object/foreign payloads pass through untouched
 	}
 	changed := false
-	for _, p := range paths {
+	for _, p := range secretPaths(tgt) {
 		if err := applyAtPath(m, p, c, seal, &changed); err != nil {
 			return nil, err
+		}
+	}
+	// A URL is sealed when it has a part that no answer shows.
+	for path, rel := range sectionLoginURLs(sec) {
+		v := stringAtPath(m, rel)
+		if v == "" || seal && config.RedactURL(path, v) == v {
+			continue
+		}
+		out, err := transform(c, seal, v)
+		if err != nil {
+			return nil, err
+		}
+		if out != v {
+			setPath(m, rel, out)
+			changed = true
 		}
 	}
 	if !changed {
@@ -292,7 +302,8 @@ func applyNumber(cur map[string]any, key string, v any, c *secret.Cipher, seal b
 	}
 	n, perr := strconv.ParseInt(out, 10, 64)
 	if perr != nil {
-		return fmt.Errorf("configstore: decoded numeric secret %q: %w", key, perr)
+		// The parser's error quotes its input, which is the opened secret.
+		return fmt.Errorf("configstore: decoded secret %q is not a number", key)
 	}
 	cur[key] = float64(n)
 	*changed = true

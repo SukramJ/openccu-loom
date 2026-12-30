@@ -209,7 +209,7 @@ func TestClientAuthURLAndExchange(t *testing.T) {
 	// The ID-token contents (signature + claims) are covered by the
 	// VerifyIDToken tests; here we only assert the role/subject mapping.
 	id := c.IdentityFrom(&IDClaims{Subject: "alice", Role: "operator"})
-	if id.Subject != "alice" || id.Role != auth.RoleOperator {
+	if id.Subject != "oidc:alice" || id.Role != auth.RoleOperator {
 		t.Fatalf("identity: %+v", id)
 	}
 	if tokenCalled != 1 {

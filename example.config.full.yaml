@@ -215,6 +215,13 @@ north:
         # Name of the claim in the ID token that carries the user's role.
         # Empty defaults to the "role" claim (it does NOT disable mapping).
         role_claim: "groups"
+        # Further claim values and the role they give, beside the names
+        # admin, operator and viewer themselves.
+        role_mapping: {}
+        #   "loom-admins": admin
+        #   "family": viewer
+        # Lets somebody without a role sign in as a viewer.  [default: false]
+        allow_without_role: false
 
       # ─── CCU-delegated login (DB section: north.rest.auth.ccu, ADR 0043) ─
       # Delegate login to the CCU's own user database: operators sign in

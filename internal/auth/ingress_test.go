@@ -291,13 +291,3 @@ func TestIngressPassthrough_ExistingIdentityWins(t *testing.T) {
 		t.Errorf("Role=%q, want viewer (prior identity must not be elevated)", gotID.Role)
 	}
 }
-
-// TestIngressSchemeCSRFExempt verifies that SchemeIngress is classified as
-// CSRF-exempt (per-request proxy-trusted, not a browser-ambient cookie).
-func TestIngressSchemeCSRFExempt(t *testing.T) {
-	t.Parallel()
-	r := httptest.NewRequest(http.MethodPost, "/api/v1/something", http.NoBody)
-	if !csrfExempt(r, SchemeIngress) {
-		t.Error("SchemeIngress must be CSRF-exempt")
-	}
-}

@@ -45,7 +45,7 @@ func TestHandlerAnswersOnlyTheSupervisorByDefault(t *testing.T) {
 		upstream, capture := newProxyUpstreamFixture(t, nil)
 		var opts Options
 		for _, n := range instances {
-			opts.Instances = append(opts.Instances, Instance{Name: n, URL: upstream.URL, Token: "tok"})
+			opts.Instances = append(opts.Instances, Instance{Name: n, URL: upstream.URL, Token: "tok", AllowHTTP: true})
 		}
 		srv, err := New(opts, quietProxyLogger())
 		if err != nil {
@@ -129,8 +129,8 @@ func TestRemoteInstanceSeesNothingOfHomeAssistant(t *testing.T) {
 	for _, token := range []string{"", "tok"} {
 		upstream, capture := newProxyUpstreamFixture(t, nil)
 		proxy := newProxyServerFixture(t, []Instance{
-			{Name: "alpha", URL: upstream.URL, Token: token},
-			{Name: "beta", URL: upstream.URL},
+			{Name: "alpha", URL: upstream.URL, Token: token, AllowHTTP: true},
+			{Name: "beta", URL: upstream.URL, AllowHTTP: true},
 		})
 		resp := proxyGet(t, proxy.URL+"/i/alpha/x", map[string]string{
 			"Cookie":                     "ingress_session=live; " + auth.CSRFCookieName + "=c; other=y",

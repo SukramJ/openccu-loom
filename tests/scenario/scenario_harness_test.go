@@ -30,6 +30,13 @@ import (
 	"thingfabric.dev/go-fabric/transport/mrp"
 )
 
+// openedExchange names an exchange as Matter does: by its id and by the side
+// that opened it.
+type openedExchange struct {
+	id       datatype.ExchangeID
+	byBridge bool
+}
+
 // scenarioHarness drives a single scenario file end-to-end against a
 // real Bridge + real CASE session pair on UDP loopback. The bridge is
 // driven exclusively through go-fabric's published API: everything the
@@ -68,7 +75,7 @@ type scenarioHarness struct {
 	// seenExchanges are the exchange ids this scenario has met so far —
 	// the peer's subscribe exchanges and every exchange of an outbound
 	// datagram — against which exchange_id_fresh holds a new one.
-	seenExchanges map[datatype.ExchangeID]bool
+	seenExchanges map[openedExchange]bool
 
 	// t0 anchors deterministic engine ticks; captured immediately
 	// before the subscriptions are established, so engine_tick_at
@@ -877,20 +884,23 @@ func (h *scenarioHarness) expectTX(ctx string, st scenarioStep) {
 	// included, as matter.js's ExchangeCounter
 	// (packages/protocol/src/protocol/ExchangeManager.ts) and chip's
 	// ExchangeManager allocate it: no id is out of range, and a fresh one
-	// is one this scenario has not met before.
+	// is one this scenario has not met before. An id says nothing without
+	// the side that opened the exchange: the bridge's counter may well
+	// reach a number the peer uses.
+	exchange := openedExchange{id: proto.ExchangeID, byBridge: proto.Initiator}
 	if h.seenExchanges == nil {
-		h.seenExchanges = map[datatype.ExchangeID]bool{}
+		h.seenExchanges = map[openedExchange]bool{}
 		for _, sp := range h.s.Given.Subscriptions {
-			h.seenExchanges[sp.PeerSubscribeExchangeID] = true
+			h.seenExchanges[openedExchange{id: sp.PeerSubscribeExchangeID}] = true
 		}
 	}
-	if st.ExchangeIDFresh && h.seenExchanges[proto.ExchangeID] {
+	if st.ExchangeIDFresh && h.seenExchanges[exchange] {
 		h.t.Errorf("%s: proto.ExchangeID = %d was met earlier in this scenario — the bridge reused an exchange instead of opening a new one", ctx, proto.ExchangeID)
 	}
-	h.seenExchanges[proto.ExchangeID] = true
+	h.seenExchanges[exchange] = true
 	if st.ExchangeIDNeqSubscribe {
 		for _, sp := range h.s.Given.Subscriptions {
-			if proto.ExchangeID == sp.PeerSubscribeExchangeID {
+			if exchange == (openedExchange{id: sp.PeerSubscribeExchangeID}) {
 				h.t.Errorf("%s: proto.ExchangeID = %d equals subscription[session=%d] subscribe-exchange — an ongoing report reused the peer-opened exchange",
 					ctx, proto.ExchangeID, sp.SessionID)
 				break

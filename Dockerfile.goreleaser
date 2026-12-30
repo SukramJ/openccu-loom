@@ -6,7 +6,7 @@
 # build before goreleaser) — into a distroless base. goreleaser copies the
 # cross-compiled `openccu-loom` binary into the build context; the
 # source-build path for local `make docker` lives in ./Dockerfile.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 WORKDIR /app
 COPY openccu-loom /app/openccu-loom
 # Ingress proxy for remote instances; carried in this image only so the

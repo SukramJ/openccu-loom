@@ -1,7 +1,7 @@
 !# openccu-loom — rename_function
 !# SPDX-License-Identifier: Apache-2.0
 !# Copyright (C) 2026 The openccu-loom Authors.
-!# Params: ##oldname## (current function name), ##newname## (new name)
+!# Params: oldname (current function name), newname (new name)
 !# Output: 1 on success, 0 when the function was not found.
 !#
 !# Subsection counterpart to rename_room: finds the function by name in

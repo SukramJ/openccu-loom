@@ -44,7 +44,7 @@ func TestFetchAllDeviceDataV25Safeguards(t *testing.T) {
 	}
 	norm := regexp.MustCompile(`\s+`).ReplaceAllString(body, " ")
 
-	if !strings.Contains(norm, `(!oDP.LastTimestamp()) && (sUse_Interface == "VirtualDevices")`) {
+	if !strings.Contains(norm, `(!oDP.LastTimestamp()) && (sUse_interface == "VirtualDevices")`) {
 		t.Fatal("VirtualDevices data points must be gated on a valid LastTimestamp()")
 	}
 	if !strings.Contains(norm, "vDP_Value.VarType()") {

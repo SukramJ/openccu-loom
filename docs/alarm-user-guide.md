@@ -229,9 +229,12 @@ key.
 - **Require code to arm** — off by default; arming is the safe
   direction.
 - **Require code to disarm** — *Automatic* (default) requires a code as
-  soon as the zone has an enabled code; a zone without codes never
-  demands one, so you cannot lock yourself out. *Always* / *Never*
-  override in either direction. The rule also holds for **changing the mode
+  soon as the zone has an enabled PIN code; a zone without one never
+  demands one, so you cannot lock yourself out. *Always* requires one even
+  then: while the zone has no valid PIN, because the last guest code has
+  expired for example, MQTT, a CCU system variable and the MCP server cannot
+  disarm it at all. A logged-in session, `hmcli`, a keypad slot and a remote
+  key still can. *Never* asks for no code. The rule also holds for **changing the mode
   of a zone that is not disarmed**, for example from full to perimeter,
   because that can take protection away; the code then needs the arm and the
   disarm permission. Arming a disarmed zone and the arm schedules do not need
@@ -298,6 +301,11 @@ Alarm codes are separate from Loom login accounts — household members
 who never see this UI still get arm/disarm PINs. PINs are stored as
 salted hashes and never shown again.
 
+A new PIN needs at least four characters, and two codes of the same zone
+cannot share one. Older, shorter PINs go on working until you change them. If
+two older codes share a PIN and one of them is a duress code, the duress code
+counts.
+
 - **Type**: *PIN* (typed on the PIN pad or anonymous surfaces),
   *Keypad slot* and *Remote key* (bind a hardware keypad user slot or a
   radio remote, so its actions are attributed to this name).
@@ -322,13 +330,18 @@ long press), the action (an arm mode or disarm) and, optionally, the
 zone it applies to. Raw JSON binding remains available as an expert
 fallback, and is the only way to bind a virtual remote channel.
 
-After five wrong codes a source (MQTT, one keypad) is locked out for a
+After five wrong codes for a zone a source is locked out of that zone for a
 minute, and for twice as long each further time, up to 15 minutes. A
 correct code in between does not clear the count, and neither does a
 restart; an hour without a wrong code does, and after a day the next
 lockout is a short one again. A code that belongs to another zone does not
 count as wrong. Operator sessions are exempt from the lockout (an attacker spamming a
 wall keypad cannot lock you out of your own panel).
+
+MQTT is one source, whoever sends the command: Loom cannot tell the clients of
+the broker apart. Anybody who may publish there can therefore block code entry
+over MQTT for a zone. The other zones and the web interface are not affected.
+Protect the broker with a login.
 
 ## 9. Walk test
 
@@ -351,6 +364,10 @@ event class and time range; *Export CSV* downloads the current view.
 The journal is the anti-silent-failure surface: every degradation the
 engine accepts (an unreachable siren, a failed stop verification, a
 restart-restored incident) lands here instead of being swallowed.
+
+Refused codes and silence requests that change nothing are stored once per
+quarter of an hour if they repeat unchanged. The next entry carries the number
+of the ones left out as `repeated` in its details.
 
 ## 11. Integrations
 

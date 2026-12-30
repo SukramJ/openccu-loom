@@ -123,7 +123,7 @@ func ChangeOwnPassword(svc SelfPasswordService, rec audit.Recorder, revoker Sess
 		if revoker != nil {
 			keepSID := ""
 			if c, err := r.Cookie(auth.SessionCookieName); err == nil {
-				keepSID = c.Value
+				keepSID = auth.SessionID(c.Value)
 			}
 			revoker.RevokeBySubjectExcept(ident.Subject, keepSID)
 		}

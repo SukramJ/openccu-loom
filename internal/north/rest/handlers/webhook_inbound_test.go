@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -144,7 +145,7 @@ func TestWebhookInboundValue_HappyPath_Returns202(t *testing.T) {
 	body := strings.NewReader(`{"address":"ABC:1","parameter":"STATE","value":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	WebhookInboundValue(writer, nil).ServeHTTP(w, req)
+	WebhookInboundValue(writer, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("want 202, got %d body=%s", w.Code, w.Body.String())
@@ -166,7 +167,7 @@ func TestWebhookInboundValue_MissingAddress_Returns400(t *testing.T) {
 	body := strings.NewReader(`{"parameter":"STATE","value":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	WebhookInboundValue(writer, nil).ServeHTTP(w, req)
+	WebhookInboundValue(writer, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("want 400, got %d body=%s", w.Code, w.Body.String())
@@ -179,7 +180,7 @@ func TestWebhookInboundValue_MissingParameter_Returns400(t *testing.T) {
 	body := strings.NewReader(`{"address":"ABC:1","value":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	WebhookInboundValue(writer, nil).ServeHTTP(w, req)
+	WebhookInboundValue(writer, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("want 400, got %d body=%s", w.Code, w.Body.String())
@@ -191,7 +192,7 @@ func TestWebhookInboundValue_NilWriter_Returns503(t *testing.T) {
 	body := strings.NewReader(`{"address":"ABC:1","parameter":"STATE","value":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	WebhookInboundValue(nil, nil).ServeHTTP(w, req)
+	WebhookInboundValue(nil, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("want 503, got %d", w.Code)
@@ -204,7 +205,7 @@ func TestWebhookInboundValue_WriterError_Returns502(t *testing.T) {
 	body := strings.NewReader(`{"address":"ABC:1","parameter":"STATE","value":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	WebhookInboundValue(writer, nil).ServeHTTP(w, req)
+	WebhookInboundValue(writer, nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("want 502, got %d body=%s", w.Code, w.Body.String())
@@ -307,5 +308,33 @@ func TestWebhookInboundProgram_ExecuteError_Returns502(t *testing.T) {
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("want 502, got %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+// TestInboundWebhookWritesAreRecorded pins the change-log row of a value that
+// came in with the webhook token, and that a failed write leaves none.
+func TestInboundWebhookWritesAreRecorded(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []bool{false, true} {
+		writer := &stubDataPointWriter{}
+		if fails {
+			writer.err = errors.New("no")
+		}
+		log := audit.NewBuffer(4)
+		h := InboundWebhookAuth("a-long-enough-token")(WebhookInboundValue(writer, nil, log))
+		r := httptest.NewRequest(http.MethodPost, "/webhook/value", strings.NewReader(`{"address":"ABC0000001:1","parameter":"STATE","value":true}`))
+		r.Header.Set("Authorization", "Bearer a-long-enough-token")
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		rows := log.List(4)
+		if fails {
+			if len(rows) != 0 {
+				t.Errorf("a failed write is recorded: %+v", rows)
+			}
+			continue
+		}
+		if len(rows) != 1 || rows[0].User != "webhook" || rows[0].Action != audit.ActionDataPointWrite ||
+			rows[0].DeviceAddress != "ABC0000001:1" || rows[0].Parameter != "STATE" || !strings.Contains(rows[0].Note, "true") {
+			t.Errorf("rows = %+v", rows)
+		}
 	}
 }

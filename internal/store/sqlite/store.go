@@ -7,8 +7,10 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,6 +45,33 @@ const (
 	// resource leaks in tests and long-running daemons.
 	DefaultConnMaxLifetime = 30 * time.Minute
 )
+
+// KeepPrivate makes the database file at path readable for its owner only. It
+// creates a missing one, because SQLite would create it readable for every
+// user of the host; the -wal and -shm files take the mode of the database. A
+// file that is already closed to others keeps its mode, a group the packaging
+// gave it included. A missing directory is not an error here: opening the
+// database reports it.
+func KeepPrivate(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // the daemon's own data directory
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("sqlite: open %q: %w", path, err)
+	}
+	_ = f.Close()
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		info, err := os.Stat(name)
+		if err != nil || info.Mode().Perm()&0o007 == 0 {
+			continue
+		}
+		if err := os.Chmod(name, 0o600); err != nil {
+			return fmt.Errorf("sqlite: restrict %q: %w", name, err)
+		}
+	}
+	return nil
+}
 
 // Open initialises a database at dsn and applies all embedded
 // migrations. Use ":memory:" (or "file::memory:?cache=shared") for

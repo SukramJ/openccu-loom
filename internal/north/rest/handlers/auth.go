@@ -420,7 +420,7 @@ func Logout(d *AuthDeps, revoker SessionRevoker) http.HandlerFunc {
 			if sess := d.Sessions.Lookup(c.Value); sess != nil { //nolint:contextcheck // as the revoke below
 				ended = sess.Identity
 			}
-			d.Sessions.Revoke(c.Value) //nolint:contextcheck // session persist detaches from the request ctx by design (best-effort durability); see ADR 0041
+			d.Sessions.Revoke(auth.SessionID(c.Value)) //nolint:contextcheck // session persist detaches from the request ctx by design (best-effort durability); see ADR 0041
 		}
 		id, ok := auth.IdentityFrom(r.Context())
 		if _, session := auth.SessionIDFrom(r.Context()); ok && session && ended.Subject == "" {

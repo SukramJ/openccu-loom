@@ -89,13 +89,14 @@ func TestBuildAlarmPanelDiscovery_MasterPanelHonorsCodePolicyToo(t *testing.T) {
 
 // TestAlarmMQTTPublisher_AreaCodePolicyEffectiveRequirement covers
 // [AlarmMQTTPublisher.zoneCodePolicy]: the discovery flags advertised for a
-// zone must reflect BOTH halves of the effective requirement — the zone's
+// zone must reflect BOTH halves of the effective default requirement — the zone's
 // engine.CodePolicy AND whether an applicable enabled pin code actually exists
 // (internal/alarm/codes.Facade.HasPINCodes) — never the policy alone.
 // Advertising the policy half without an existing code would leave HA prompting
 // for a code the engine can never demand; the reverse leaves an existing code
 // unadvertised and HA sends a bare, code-less command the engine refuses
-// (notes/concepts/alarm-concept.md §11/§13.3).
+// (notes/concepts/alarm-concept.md §11/§13.3). An explicit disarm requirement
+// is the exception: the engine enforces it without a code too.
 func TestAlarmMQTTPublisher_AreaCodePolicyEffectiveRequirement(t *testing.T) {
 	t.Parallel()
 
@@ -129,6 +130,11 @@ func TestAlarmMQTTPublisher_AreaCodePolicyEffectiveRequirement(t *testing.T) {
 			requireDisarm: new(false),
 			codes:         []seedCode{{id: "c1", enabled: true}},
 			wantDisarmReq: false,
+		},
+		{
+			name:          "explicit_require_disarm_without_pin_still_requires_disarm_code",
+			requireDisarm: new(true),
+			wantDisarmReq: true,
 		},
 		{
 			name:          "require_arm_with_pin_requires_arm_code",

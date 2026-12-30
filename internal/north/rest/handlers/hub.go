@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 	"github.com/SukramJ/openccu-loom/internal/restapi"
@@ -1408,14 +1410,30 @@ type InterfaceState = hmapi.InterfaceState
 // InterfaceIndex is an alias for the canonical interface in internal/restapi.
 type InterfaceIndex = restapi.InterfaceIndex
 
+// InterfacesFor returns the interfaces as the caller of ctx may see them: the
+// address of the CCU is for administrators, as on every other route.
+func InterfacesFor(ctx context.Context, all []InterfaceState) []InterfaceState {
+	if all == nil {
+		return []InterfaceState{} // the contract names a list, not null
+	}
+	if id, ok := auth.IdentityFrom(ctx); ok && id.HasRole(auth.RoleAdmin) {
+		return all
+	}
+	out := slices.Clone(all)
+	for i := range out {
+		out[i].Host = ""
+	}
+	return out
+}
+
 // ListInterfaces renders every configured CCU interface.
 func ListInterfaces(idx InterfaceIndex) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if idx == nil {
 			JSON(w, http.StatusOK, []InterfaceState{})
 			return
 		}
-		JSON(w, http.StatusOK, idx.Interfaces())
+		JSON(w, http.StatusOK, InterfacesFor(r.Context(), idx.Interfaces()))
 	}
 }
 
@@ -1433,7 +1451,7 @@ func GetInterface(idx InterfaceIndex) http.HandlerFunc {
 				problem.New(problem.TypeNotFound, r, "Interface not found", chi.URLParam(r, "id")))
 			return
 		}
-		JSON(w, http.StatusOK, iface)
+		JSON(w, http.StatusOK, InterfacesFor(r.Context(), []InterfaceState{iface})[0])
 	}
 }
 

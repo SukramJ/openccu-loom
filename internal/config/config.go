@@ -1388,6 +1388,8 @@ type NorthREST struct {
 	// POST /admin/tls/certificate) without a daemon restart; the PATHS
 	// are not — the reloader and the TLS listener are built at boot, so
 	// switching HTTPS on or off is restart-required (see restart.go).
+	// A pair that does not load is replaced by a temporary self-signed
+	// certificate; it never turns HTTPS off.
 	// Empty (the default) keeps plain HTTP — correct behind a
 	// TLS-terminating reverse proxy (see PublicURL / CSRFSecure).
 	TLSCertFile string `yaml:"tls_cert_file" json:"tls_cert_file" cfg:"basic"`
@@ -2012,6 +2014,12 @@ type OIDCConfig struct {
 	ClientSecret string `yaml:"client_secret" json:"client_secret" cfg:"secret"`
 	RedirectURL  string `yaml:"redirect_url" json:"redirect_url" cfg:"basic"`
 	RoleClaim    string `yaml:"role_claim" json:"role_claim" cfg:"expert"`
+	// RoleMapping gives values of the claim a role ("admin", "operator",
+	// "viewer"), beside those three names themselves.
+	RoleMapping map[string]string `yaml:"role_mapping" json:"role_mapping" cfg:"expert"`
+	// AllowWithoutRole signs somebody the provider vouches for in as a viewer
+	// when their claim gives no role. Off, they are refused.
+	AllowWithoutRole bool `yaml:"allow_without_role" json:"allow_without_role" cfg:"expert"`
 }
 
 // CentralConfig describes one configured CCU.
@@ -3185,6 +3193,7 @@ const (
 
 	urlLoginMask        = "***"
 	redactedUserInfo    = urlLoginMask + "@"
+	maskedURLPath       = "/" + urlLoginMask
 	unparsableURLPrefix = "<unparsable "
 )
 
@@ -3232,8 +3241,30 @@ func RedactBrokerURL(rawURL string) string { return RedactURL(brokerURLPath, raw
 // rest as an opaque part; everything up to its last `@` is masked. A URL
 // with an `@` that does not parse is replaced whole by a placeholder that
 // names the field: there is no telling which part of it is the secret.
+//
+// A receiver may know its sender by the webhook URL alone, so of that one only
+// scheme and host are shown.
 func RedactURL(path, rawURL string) string {
-	if !strings.Contains(rawURL, "@") || URLIsRedacted(rawURL) {
+	if URLIsRedacted(rawURL) {
+		return rawURL
+	}
+	out := redactURLLogin(path, rawURL)
+	if path != webhookURLPath {
+		return out
+	}
+	u, err := url.Parse(out)
+	if err != nil || u.Host == "" || u.Path+u.RawQuery+u.Fragment == "" || out == u.Scheme+"://"+u.Host+"/" {
+		return out
+	}
+	head, behind, _ := strings.Cut(out, "//")
+	if end := strings.IndexAny(behind, "/?#"); end >= 0 {
+		behind = behind[:end]
+	}
+	return head + "//" + behind + maskedURLPath
+}
+
+func redactURLLogin(path, rawURL string) string {
+	if !strings.Contains(rawURL, "@") {
 		return rawURL
 	}
 	u, err := url.Parse(rawURL)
@@ -3255,7 +3286,7 @@ func RedactURL(path, rawURL string) string {
 // withheld. Such a value names no endpoint and is not stored. An `@` behind
 // the host does not count: `https://***@host/hook?to=a@b` is a masked URL.
 func URLIsRedacted(rawURL string) bool {
-	if strings.HasPrefix(rawURL, unparsableURLPrefix) {
+	if strings.HasPrefix(rawURL, unparsableURLPrefix) || strings.HasSuffix(rawURL, maskedURLPath) {
 		return true
 	}
 	before, rest, found := strings.Cut(rawURL, redactedUserInfo)
@@ -3305,8 +3336,46 @@ func (c *Config) ValidateURLsForSave(section string) error {
 				return ErrMQTTBrokerURLCredentials
 			}
 		case urlCarriesMask(rawURL):
-			return fmt.Errorf("config: %s: *** stands for the user name and password of the stored URL and "+
-				"cannot be used in another one; enter them again (https://user:password@host/...)", path)
+			return fmt.Errorf("config: %s: *** stands for a part of the stored URL that is not shown "+
+				"and cannot be used in another one; enter the whole URL again (https://user:password@host/...)", path)
+		}
+	}
+	return nil
+}
+
+// MinTokenLength is the least length of a token somebody chooses for the
+// daemon to accept. Wrong tokens are not counted, so it has to be long enough
+// that guessing leads nowhere.
+const MinTokenLength = 16
+
+// ShortTokens names the settings that hold a token shorter than
+// [MinTokenLength], without the tokens.
+func (c *Config) ShortTokens() []string {
+	var out []string
+	if t := c.North.Webhook.Inbound.Token; t != "" && len(t) < MinTokenLength {
+		out = append(out, "north.webhook.inbound.token")
+	}
+	for t := range c.North.REST.Auth.Tokens {
+		if len(t) < MinTokenLength {
+			return append(out, "north.rest.auth.tokens")
+		}
+	}
+	return out
+}
+
+// ValidateTokensForSave refuses a token that is too short and that prev, the
+// configuration in effect, does not hold. One that is in use stays in use:
+// refusing it would keep every other setting of its section from being saved.
+func (c *Config) ValidateTokensForSave(prev *Config) error {
+	short := func(path string) error {
+		return fmt.Errorf("config: %s: a token needs at least %d characters", path, MinTokenLength)
+	}
+	if t := c.North.Webhook.Inbound.Token; t != "" && len(t) < MinTokenLength && t != prev.North.Webhook.Inbound.Token {
+		return short("north.webhook.inbound.token")
+	}
+	for t := range c.North.REST.Auth.Tokens {
+		if _, known := prev.North.REST.Auth.Tokens[t]; len(t) < MinTokenLength && !known {
+			return short("north.rest.auth.tokens")
 		}
 	}
 	return nil

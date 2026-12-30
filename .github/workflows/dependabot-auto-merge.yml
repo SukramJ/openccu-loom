@@ -4,18 +4,30 @@ name: Dependabot auto-merge
 on: pull_request_target
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   auto-merge:
-    if: github.actor == 'dependabot[bot]'
+    if: >-
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Fetch Dependabot metadata
         id: meta
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
-      - name: Enable auto-merge for non-major updates
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Enable auto-merge for minor and patch updates
+        # Only a type that is known to be minor or patch: the metadata step
+        # answers with an empty type when it cannot tell.
+        #
+        # Actions and base images are merged by hand. Actions run with the
+        # rights of the workflow that uses them, the release included, and
+        # a base image ends up in every container; no check here looks at
+        # either.
+        #
         # go-ha-catalog is excluded deliberately. It is generated from Home
         # Assistant and released unattended, and it stays in v0.x because Go
         # cannot express a SemVer major without a /vN import-path change. A
@@ -23,7 +35,10 @@ jobs:
         # *minor* bump — semver-major would never catch it, and the compile
         # error would land on main unreviewed. See openccu-loom ADR 0070.
         if: >-
-          steps.meta.outputs.update-type != 'version-update:semver-major' &&
+          (steps.meta.outputs.update-type == 'version-update:semver-minor' ||
+           steps.meta.outputs.update-type == 'version-update:semver-patch') &&
+          steps.meta.outputs.package-ecosystem != 'github_actions' &&
+          steps.meta.outputs.package-ecosystem != 'docker' &&
           !contains(steps.meta.outputs.dependency-names, 'go-ha-catalog')
         run: gh pr merge --auto --squash "$PR_URL"
         env:

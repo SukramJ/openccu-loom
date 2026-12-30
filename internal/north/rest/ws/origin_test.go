@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/middleware"
 )
 
@@ -239,5 +240,25 @@ func TestWSHandlerBasicAuthDoesNotExemptOriginCheck(t *testing.T) {
 	if got := wsHandshakeStatusWithHeaders(t, server, "http://"+u.Host,
 		map[string]string{"Authorization": "Basic dXNlcjpwYXNz"}); got != http.StatusSwitchingProtocols {
 		t.Fatalf("same-origin basic handshake: status = %d, want %d", got, http.StatusSwitchingProtocols)
+	}
+}
+
+// TestWSHandlerOriginCheckFollowsTheLogin pins that a login that came from a
+// cookie is held to the Origin check whatever header is next to it.
+func TestWSHandlerOriginCheckFollowsTheLogin(t *testing.T) {
+	t.Parallel()
+	for scheme, want := range map[auth.Scheme]int{
+		auth.SchemeBearer: http.StatusSwitchingProtocols, auth.SchemeSession: http.StatusForbidden, auth.SchemeIngress: http.StatusForbidden,
+	} {
+		hub, _, _, _, _, _ := newTestHub(t)
+		h := Handler(hub, nil, []string{"http://localhost:9999"})
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h.ServeHTTP(w, r.WithContext(auth.ContextWithIdentity(r.Context(), auth.Identity{Subject: "anna", Scheme: scheme})))
+		}))
+		t.Cleanup(server.Close)
+		got := wsHandshakeStatusWithHeaders(t, server, "https://evil.example", map[string]string{"Authorization": "Bearer junk"})
+		if got != want {
+			t.Errorf("signed in by %s: status = %d, want %d", scheme, got, want)
+		}
 	}
 }

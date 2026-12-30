@@ -5,6 +5,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -107,8 +108,12 @@ type listBackupsOut struct {
 func registerListBackups(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name:        "list_backups",
-		Description: "List locally-stored CCU backup archives, optionally scoped to one central via central_name. Returns each archive's id, owning central, size, creation time and download filename.",
+		Description: "List locally-stored CCU backup archives, optionally scoped to one central via central_name. Returns each archive's id, owning central, size, creation time and download filename. Requires an admin identity.",
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in listBackupsIn) (*mcpsdk.CallToolResult, listBackupsOut, error) {
+		// REST mounts GET /backups With(admin).
+		if !callerIsAdmin(ctx) {
+			return nil, listBackupsOut{}, errors.New("the backup list is admin-only")
+		}
 		out := listBackupsOut{Backups: []backupSummary{}}
 		want := strings.TrimSpace(in.CentralName)
 		if want != "" && !centralKnown(d, want) {

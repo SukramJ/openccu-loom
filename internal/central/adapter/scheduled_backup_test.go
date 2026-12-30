@@ -408,7 +408,7 @@ func TestCreateBackupForCentralIsSynchronous(t *testing.T) {
 
 	reg := newRegistryWith(t, "alpha")
 	wireCreateBackup(t, reg, "alpha", func(context.Context) ([]byte, error) {
-		return []byte("payload"), nil
+		return validSbkArchive(t), nil
 	})
 	dir := t.TempDir()
 	storage, err := NewFilesystemBackupStorage(dir)
@@ -448,7 +448,7 @@ func TestScheduledCreateThenPruneKeepsExactlyKeepLast(t *testing.T) {
 
 	reg := newRegistryWith(t, "alpha")
 	wireCreateBackup(t, reg, "alpha", func(context.Context) ([]byte, error) {
-		return []byte("payload"), nil
+		return validSbkArchive(t), nil
 	})
 	dir := t.TempDir()
 	storage, err := NewFilesystemBackupStorage(dir)
@@ -556,7 +556,7 @@ func TestPruneWaitsForInFlightCreateOfSameCentral(t *testing.T) {
 	wireCreateBackup(t, reg, "alpha", func(context.Context) ([]byte, error) {
 		close(started)
 		<-release
-		return []byte("payload"), nil
+		return validSbkArchive(t), nil
 	})
 
 	st := &createObservingStorage{entries: makeAlphaEntries(3)}
@@ -601,7 +601,7 @@ func TestConcurrentCreateAndPruneKeepsACompleteBackup(t *testing.T) {
 
 	ctx := context.Background()
 	reg := newRegistryWith(t, "alpha")
-	payload := []byte("fresh backup payload")
+	payload := validSbkArchive(t)
 	wireCreateBackup(t, reg, "alpha", func(context.Context) ([]byte, error) {
 		return payload, nil
 	})
@@ -673,7 +673,7 @@ func TestCreateBackupForCentralSerializesPerCentral(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 		inFlight.Add(-1)
-		return []byte("payload"), nil
+		return validSbkArchive(t), nil
 	})
 	dir := t.TempDir()
 	storage, err := NewFilesystemBackupStorage(dir)
@@ -720,6 +720,33 @@ func TestBackupRejectsEmptyArchive(t *testing.T) {
 	for _, e := range entries {
 		if filepath.Ext(e.Name()) == ".sbk" {
 			t.Errorf("an empty archive was stored as %s", e.Name())
+		}
+	}
+}
+
+// TestCreateBackupRefusesWhatNoRestoreTakes pins that an answer that is no
+// archive is not stored: the rotation would count it and delete a good one. An
+// encrypted archive, which the daemon cannot look into, is stored.
+func TestCreateBackupRefusesWhatNoRestoreTakes(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		data   string
+		stored bool
+	}{
+		"damaged":   {strings.Repeat("no archive ", 200), false},
+		"encrypted": {"age-encryption.org/v1\nrest", true},
+	} {
+		reg := newRegistryWith(t, "alpha")
+		wireCreateBackup(t, reg, "alpha", func(context.Context) ([]byte, error) { return []byte(tc.data), nil })
+		dir := t.TempDir()
+		storage, err := NewFilesystemBackupStorage(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = NewBackupAdapter(reg).SetStorage(storage).CreateBackupForCentral(t.Context(), "alpha")
+		files, _ := storage.List(t.Context())
+		if (err == nil) != tc.stored || (len(files) == 1) != tc.stored {
+			t.Errorf("%s: error %v, %d file(s) stored", name, err, len(files))
 		}
 	}
 }

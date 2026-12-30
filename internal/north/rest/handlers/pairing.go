@@ -51,20 +51,28 @@ type pairingApproveRequest struct {
 	Code string `json:"code"`
 }
 
-// StartPairing serves POST /pairing. A nil s means pairing is off.
-func StartPairing(s PairingService) http.HandlerFunc {
-	return pairingRoute(s, func(w http.ResponseWriter, r *http.Request) {
-		// The asking side is a program, never a page, yet any page a local
-		// browser visits can make it send requests here. The Origin rule
-		// stops pages, the one whose name was rebound to this daemon's
-		// address included, which is same-origin to the browser and needs
-		// no CORS answer. The content type stops forms and plain-text
-		// bodies on its own, a missing type included.
+// RefuseWebPages answers 403 to a request a web page sent.
+//
+// The asking side of a pairing is a program, never a page, yet any page a
+// local browser visits can make it send requests here. The Origin rule stops
+// pages, the one whose name was rebound to this daemon's address included,
+// which is same-origin to the browser and needs no CORS answer.
+func RefuseWebPages(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if len(r.Header.Values("Origin")) > 0 {
 			problem.Write(w, http.StatusForbidden,
 				problem.New(problem.TypeForbidden, r, "Not for web pages", "a request with an Origin header cannot ask for a token"))
 			return
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// StartPairing serves POST /pairing behind [RefuseWebPages]. A nil s means pairing is off.
+func StartPairing(s PairingService) http.HandlerFunc {
+	return pairingRoute(s, func(w http.ResponseWriter, r *http.Request) {
+		// The content type stops forms and plain-text bodies on its own, a
+		// missing type included; see also [RefuseWebPages].
 		if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 			problem.Write(w, http.StatusUnsupportedMediaType,
 				problem.New(problem.TypeUnsupported, r, "Unsupported content type", "send application/json"))

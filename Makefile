@@ -85,6 +85,10 @@ help: ## show this help
 GOFUMPT_VERSION       ?= v0.12.0
 GOLANGCI_LINT_VERSION ?= v2.16.0
 
+# Pinned because the release workflow runs it (make sbom): what a release
+# ships must not depend on what was published that morning.
+CYCLONEDX_GOMOD_VERSION := v1.12.0
+
 .PHONY: setup
 setup: ## install developer tooling and the pre-commit hook
 	$(GO) install mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
@@ -473,7 +477,7 @@ secrets: ## scan the repo for committed secrets (gitleaks; allowlist in .gitleak
 
 .PHONY: sbom
 sbom: ## generate the merged CycloneDX SBOM (Go + npm) -> sbom.json + the internal/sbom embed
-	$(GO) run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@latest app -json -output sbom-go.json -main ./cmd/openccu-loom .
+	$(GO) run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$(CYCLONEDX_GOMOD_VERSION) app -json -output sbom-go.json -main ./cmd/openccu-loom .
 	cd assets/ui && npm sbom --sbom-format cyclonedx > ../../sbom-npm.json
 	python3 script/merge_sbom.py sbom-go.json sbom-npm.json internal/sbom/gen/sbom.cdx.json.gz sbom.json
 	rm -f sbom-go.json sbom-npm.json

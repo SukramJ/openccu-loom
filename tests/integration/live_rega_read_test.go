@@ -230,6 +230,9 @@ var liveReadScripts = []struct {
 	{file: "get_program_descriptions.fn"},
 	{file: "get_system_variable_descriptions.fn"},
 	{file: "get_inbox_devices.fn"},
+	{file: "fetch_all_device_data.fn", params: []liveScriptParam{
+		{placeholder: "##interface##", env: "OPENCCU_LOOM_LIVE_INTERFACE", fallback: "HmIP-RF"},
+	}},
 	{file: "usage_by_sysvar.fn", params: []liveScriptParam{
 		{placeholder: "##name##", env: "OPENCCU_LOOM_LIVE_SYSVAR"},
 	}, behaviourChanged: "reads the program rules instead of the variable's usage index, which is empty on some CCUs"},

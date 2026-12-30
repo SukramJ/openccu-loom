@@ -3,7 +3,7 @@
 
 // Package codes is the domain facade over the alarm_codes store
 // (notes/concepts/alarm-concept.md §11, migration 028): argon2id PIN hashing,
-// code authentication with per-source rate limiting, and the parsed
+// code authentication with rate limiting per source and zone, and the parsed
 // row projection consumed by keypad/remote intent routing. Facade
 // implements the engine's CodeValidator port directly; it deliberately
 // does not import package alarm (which constructs it) — the intent
@@ -95,7 +95,7 @@ type Store interface {
 // Deps wires a Facade.
 type Deps struct {
 	Store Store
-	// Attempts keeps the wrong codes per source across a restart. Nil keeps
+	// Attempts keeps the wrong codes per source and zone across a restart. Nil keeps
 	// them in memory only.
 	Attempts AttemptStore
 	// Journal receives invalid-code and lockout fault entries via the
@@ -113,7 +113,7 @@ type Facade struct {
 	journal engine.Journal
 	log     *slog.Logger
 	limiter *rateLimiter
-	// probes bounds the work MatchDuress does per source. It is a
+	// probes bounds the work MatchDuress does per source and zone. It is a
 	// separate ledger from limiter on purpose: a duress probe must
 	// never move the code plane's lockout, and a locked-out code plane
 	// must never mute the covert channel.
@@ -170,6 +170,7 @@ type pinCandidate struct {
 // codes exist.
 func (f *Facade) Validate(ctx context.Context, zoneID, verb, code, source string) (identity string, duress bool, err error) {
 	now := time.Now()
+	key := attemptKey{source: source, zone: zoneID}
 	// Operator (break-glass) sources are exempt from rate limiting: the
 	// session is already the authenticated factor, so a lockout protects
 	// nothing — and short-circuiting here would silently suppress duress
@@ -180,8 +181,8 @@ func (f *Facade) Validate(ctx context.Context, zoneID, verb, code, source string
 		if err := f.limiter.restore(ctx, now); err != nil {
 			return "", false, fmt.Errorf("codes: validate: %w", err)
 		}
-		if allowed, remaining := f.limiter.allow(source, now); !allowed {
-			f.journalFault(ctx, zoneID, source, "code_locked_out", map[string]any{
+		if allowed, remaining := f.limiter.allow(key, now); !allowed {
+			f.journalRefusal(ctx, zoneID, source, "code_locked_out", map[string]any{
 				"remaining_s": int(remaining.Seconds()),
 			})
 			return "", false, engine.ErrInvalidCode
@@ -214,9 +215,9 @@ func (f *Facade) Validate(ctx context.Context, zoneID, verb, code, source string
 		return "", false, engine.ErrInvalidCode
 	}
 
-	if c := matchCandidate(f.memo, candidates, code); c != nil {
+	if c := matchCandidate(f.memo, duressFirst(candidates, verb), code); c != nil {
 		if !permits(c.perms, verb) {
-			f.journalFault(ctx, zoneID, source, "code_permission_denied", map[string]any{
+			f.journalRefusal(ctx, zoneID, source, "code_permission_denied", map[string]any{
 				"code_id": c.id, "verb": verb,
 			})
 			return "", false, engine.ErrInvalidCode
@@ -246,7 +247,7 @@ func (f *Facade) Validate(ctx context.Context, zoneID, verb, code, source string
 // verb is a no-op whatever the code is, so a wrong code must not be
 // able to lock the plane out or fill the journal.
 //
-// The work it does per source is still bounded, through its own probe
+// The work it does per source and zone is still bounded, through its own probe
 // ledger: verifying an argon2id hash is deliberately expensive, and
 // this path is reachable by anyone who can publish a disarm. An
 // installation without a duress code does no hashing here at all — the
@@ -286,8 +287,9 @@ func (f *Facade) MatchDuress(ctx context.Context, zoneID, verb, code, source str
 	// authenticated factor, and throttling it would suppress duress
 	// detection exactly when it matters.
 	limited := !engine.IsOperatorSource(source)
+	key := attemptKey{source: source, zone: zoneID}
 	if limited {
-		if allowed, _ := f.probes.allow(source, now); !allowed {
+		if allowed, _ := f.probes.allow(key, now); !allowed {
 			return "", false
 		}
 	}
@@ -306,7 +308,7 @@ func (f *Facade) MatchDuress(ctx context.Context, zoneID, verb, code, source str
 		}
 		if VerifyPIN(c.hash, code) {
 			if limited {
-				f.probes.clear(source)
+				f.probes.clear(key)
 			}
 			return c.name, true
 		}
@@ -323,9 +325,9 @@ func (f *Facade) MatchDuress(ctx context.Context, zoneID, verb, code, source str
 	}
 	if limited {
 		if knownCode {
-			f.probes.clear(source)
+			f.probes.clear(key)
 		} else {
-			_, _ = f.probes.recordFailure(ctx, source, now) // never stored
+			_, _ = f.probes.recordFailure(ctx, key, now) // never stored
 		}
 	}
 	return "", false
@@ -340,7 +342,7 @@ func (f *Facade) MatchDuress(ctx context.Context, zoneID, verb, code, source str
 // REST panel model. Resolving them here keeps them identical to what the
 // engine enforces — a policy default resolves to required only while
 // such a code exists, so a client prompts for a code precisely when one
-// is needed.
+// is needed. An explicit disarm requirement does not ask for it.
 func (f *Facade) HasPINCodes(ctx context.Context, zoneID string) bool {
 	cands, err := f.pinCandidates(ctx, zoneID, time.Now().UnixMilli())
 	return err == nil && len(cands) > 0
@@ -367,6 +369,29 @@ func (f *Facade) Rows(ctx context.Context) ([]Row, error) {
 	return out, nil
 }
 
+// SharesPIN reports whether a stored PIN code other than id has the PIN pin and
+// applies to one of zones; no zones means every zone, on both sides. Disabled
+// codes and codes outside their validity count as well, because they can come
+// back without their PIN being entered again.
+func SharesPIN(rows []sqlitestore.AlarmCodeRow, id, pin string, zones []string) bool {
+	for i := range rows {
+		r := &rows[i]
+		if r.ID == id || r.Kind != string(KindPIN) {
+			continue
+		}
+		other, err := parseZones(r.ZonesJSON)
+		if err != nil {
+			continue // a row nobody can read never authenticates either
+		}
+		overlap := len(zones) == 0 || len(other) == 0 ||
+			slices.ContainsFunc(zones, func(z string) bool { return slices.Contains(other, z) })
+		if overlap && VerifyPIN(r.Hash, pin) {
+			return true
+		}
+	}
+	return false
+}
+
 // knownNowhere reports whether code is no enabled PIN of any zone.
 func (f *Facade) knownNowhere(ctx context.Context, code string, now time.Time) (bool, error) {
 	all, err := f.loadPINs(ctx, now.UnixMilli(), func([]string) bool { return true })
@@ -374,6 +399,23 @@ func (f *Facade) knownNowhere(ctx context.Context, code string, now time.Time) (
 		return false, err
 	}
 	return matchCandidate(f.memoAll, all, code) == nil, nil
+}
+
+// duressFirst orders the duress codes that may run verb before all others. Two
+// codes stored with the same PIN are told apart by nothing else, and the call
+// for help must not depend on which of them was created first.
+func duressFirst(candidates []pinCandidate, verb string) []pinCandidate {
+	out := slices.Clone(candidates)
+	slices.SortStableFunc(out, func(a, b pinCandidate) int {
+		rank := func(c pinCandidate) int {
+			if c.duress && permits(c.perms, verb) {
+				return 0
+			}
+			return 1
+		}
+		return rank(a) - rank(b)
+	})
+	return out
 }
 
 // matchCandidate returns the first candidate whose stored hash the
@@ -475,11 +517,14 @@ func (f *Facade) loadPINs(ctx context.Context, nowMS int64, applies func(zones [
 // attempts must never accumulate toward a lockout that would later
 // suppress duress detection.
 func (f *Facade) recordInvalid(ctx context.Context, zoneID, source, event string, operatorSource, chargeLimiter bool) {
-	f.journalFault(ctx, zoneID, source, event, nil)
 	if operatorSource || !chargeLimiter {
+		// Nothing slows these attempts down, so their entries have to be
+		// counted together.
+		f.journalRefusal(ctx, zoneID, source, event, nil)
 		return
 	}
-	lockout, err := f.limiter.recordFailure(ctx, source, time.Now())
+	f.journalFault(ctx, zoneID, source, event, nil)
+	lockout, err := f.limiter.recordFailure(ctx, attemptKey{source: source, zone: zoneID}, time.Now())
 	if err != nil {
 		f.log.Error("alarm code attempt not stored, it counts until the next restart", "source", source, "error", err)
 	}
@@ -495,14 +540,22 @@ func (f *Facade) recordInvalid(ctx context.Context, zoneID, source, event string
 // journalFault appends a fault-class journal entry, logging (never
 // blocking on) a journal failure. A nil Journal is a silent no-op.
 func (f *Facade) journalFault(ctx context.Context, zoneID, source, event string, details map[string]any) {
+	f.journalEntry(ctx, engine.JournalEntry{ZoneID: zoneID, Source: source, Event: event, Details: details})
+}
+
+// journalRefusal is journalFault for a refusal its source can repeat as fast
+// as it can send.
+func (f *Facade) journalRefusal(ctx context.Context, zoneID, source, event string, details map[string]any) {
+	f.journalEntry(ctx, engine.JournalEntry{ZoneID: zoneID, Source: source, Event: event, Details: details, Coalesce: true})
+}
+
+func (f *Facade) journalEntry(ctx context.Context, entry engine.JournalEntry) {
 	if f.journal == nil {
 		return
 	}
-	if _, err := f.journal.Append(ctx, engine.JournalEntry{
-		ZoneID: zoneID, Class: hmenum.AlarmJournalClassFault, Event: event,
-		Source: source, Details: details,
-	}); err != nil {
-		f.log.Error("alarm code journal append failed", "event", event, "error", err)
+	entry.Class = hmenum.AlarmJournalClassFault
+	if _, err := f.journal.Append(ctx, entry); err != nil {
+		f.log.Error("alarm code journal append failed", "event", entry.Event, "error", err)
 	}
 }
 

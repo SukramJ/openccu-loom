@@ -4,8 +4,12 @@
 package hmlog
 
 import (
+	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
+	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -347,5 +351,39 @@ func TestLiveLog_ErrorAttrRendersAsString(t *testing.T) {
 	}
 	if s != io.ErrUnexpectedEOF.Error() {
 		t.Fatalf("error attr = %q, want %q", s, io.ErrUnexpectedEOF.Error())
+	}
+}
+
+// TestLiveLogIsBoundedByBytes pins the size of the ring against records of any
+// size, that the newest ones stay in order, and that small ones are untouched.
+func TestLiveLogIsBoundedByBytes(t *testing.T) {
+	t.Parallel()
+	l := NewLiveLog(0)
+	tee := NewTeeHandler(slog.NewTextHandler(io.Discard, nil)) //nolint:sloglint // TeeHandler needs an enabled inner handler; DiscardHandler is always disabled
+	tee.AttachLive(l)
+	log := slog.New(tee)
+	big := strings.Repeat("x", 1<<20)
+	for i := range 400 {
+		log.Info("m"+big, "n", i, "text", big, slog.Group("g", "inner", big), "list", []string{big}, "err", errors.New(big))
+	}
+	log.Info("last", "list", []string{"a"}, "ok", true)
+	recs := l.Snapshot(0, slog.LevelDebug)
+	total := 0
+	for i, r := range recs {
+		raw, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total += len(raw)
+		if i > 0 && r.Seq != recs[i-1].Seq+1 {
+			t.Fatalf("record %d follows %d", r.Seq, recs[i-1].Seq)
+		}
+	}
+	if len(recs) < 10 || total > maxLiveLogBytes*5/4 {
+		t.Errorf("%d records with %d bytes", len(recs), total)
+	}
+	last := recs[len(recs)-1]
+	if last.Seq != 401 || last.Msg != "last" || !slices.Equal(last.Attrs["list"].([]string), []string{"a"}) || last.Attrs["ok"] != true {
+		t.Errorf("last = %+v", last)
 	}
 }
