@@ -98,7 +98,7 @@ func pollTNewInstanceProxy(t *testing.T, name, url, token string) *instanceProxy
 // giving a test access to the unexported poller and instanceProxy fields.
 func pollTNewServer(t *testing.T, instances []Instance) *Server {
 	t.Helper()
-	srv, err := New(Options{Instances: instances}, pollTLogger())
+	srv, err := New(Options{Instances: instances, TrustedPeer: anyTestPeer}, pollTLogger())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -28,6 +29,9 @@ type Options struct {
 	// StateFile is where paired box tokens are kept (the --state flag,
 	// never part of the options file). Empty keeps them in memory only.
 	StateFile string `json:"-"`
+	// TrustedPeer is who may connect (the --trusted-peer flag, never part of
+	// the options file). The zero value admits only the Supervisor.
+	TrustedPeer netip.Prefix `json:"-"`
 }
 
 // Instance describes one remote OpenCCU-Loom daemon reachable from the

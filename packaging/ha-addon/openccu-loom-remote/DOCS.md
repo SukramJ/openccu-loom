@@ -91,6 +91,10 @@ use the manual token then.
 - The Ingress panel is restricted to **HA administrators**
   (`panel_admin`), and that gate is what authorizes the token
   injection — the add-on has no other authentication layer of its own.
+  It therefore answers only the Home Assistant Supervisor; other add-ons
+  and programs on the host get "403 Forbidden".
+- A remote instance receives only OpenCCU-Loom's own cookies, not the
+  session or the user name of Home Assistant.
 - For connections across the internet use `https://` or a VPN;
   `tls_insecure` is meant for self-signed certificates on your own LAN.
 - MQTT and Matter of the remote instance are **not** proxied — this

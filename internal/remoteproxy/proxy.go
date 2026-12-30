@@ -300,6 +300,10 @@ func (p *instanceProxy) rewrite(pr *httputil.ProxyRequest) {
 	} else {
 		pr.Out.Header.Del(ingressPathHeader)
 	}
+	for _, name := range homeAssistantHeaders {
+		pr.Out.Header.Del(name)
+	}
+	tokenMode := false
 	if token := p.authToken(); token != "" && pr.In.Header.Get("Authorization") == "" {
 		pr.Out.Header.Set("Authorization", "Bearer "+token)
 		// The injected token is the sole intended credential in token mode.
@@ -307,33 +311,44 @@ func (p *instanceProxy) rewrite(pr *httputil.ProxyRequest) {
 		// with (and, on the daemon, override) the token — a stale lower-role
 		// session would otherwise downgrade the request. No-token mode keeps the
 		// cookie: there the proxied login session IS the credential.
-		stripSessionCookie(pr.Out)
+		tokenMode = true
 	}
+	keepDaemonCookies(pr.Out, tokenMode)
 }
 
-// sessionCookieName mirrors auth.SessionCookieName (the daemon session cookie).
-// It is duplicated rather than imported so the lean remote-proxy binary does
-// not pull in the auth package's transitive dependencies.
-const sessionCookieName = "openccu_loom_session"
+// homeAssistantHeaders are the headers Home Assistant and its Supervisor add
+// to an Ingress request that no remote instance reads: who the user is
+// (../supervisor/supervisor/const.py:114-117), and a second copy of the panel's
+// path, which lacks the instance prefix and so is wrong for the remote
+// (../core/homeassistant/components/hassio/const.py:70-73).
+var homeAssistantHeaders = []string{
+	"X-Remote-User-Id",
+	"X-Remote-User-Name",
+	"X-Remote-User-Display-Name",
+	"X-Remote-User-Groups",
+	"X-Hass-Source",
+	"X-Forwarded-Prefix",
+}
 
-// stripSessionCookie removes the daemon session cookie from req's Cookie header
-// while preserving every other cookie, rebuilding the header from the parsed
-// cookies. A token-mode request must never forward a competing session.
-func stripSessionCookie(req *http.Request) {
+// The daemon's cookie names (auth.SessionCookieName, auth.CSRFCookieName and
+// the OIDC state cookie) share a prefix. They are duplicated rather than
+// imported so the lean remote-proxy binary does not pull in the auth
+// package's transitive dependencies; TestCookieNamesMatchTheDaemon and
+// TestOIDCStateCookieKeepsTheDaemonPrefix compare them.
+const (
+	daemonCookiePrefix = "openccu_loom_"
+	sessionCookieName  = "openccu_loom_session"
+)
+
+// keepDaemonCookies reduces req's Cookie header to the daemon's own cookies.
+// The panel shares its origin with Home Assistant, so the browser also sends
+// cookies that are none of the remote's business, first of all the Ingress
+// session that opens the panel. dropSession also removes the daemon session.
+func keepDaemonCookies(req *http.Request, dropSession bool) {
 	cookies := req.Cookies()
-	hasSession := false
-	for _, c := range cookies {
-		if c.Name == sessionCookieName {
-			hasSession = true
-			break
-		}
-	}
-	if !hasSession {
-		return
-	}
 	req.Header.Del("Cookie")
 	for _, c := range cookies {
-		if c.Name == sessionCookieName {
+		if !strings.HasPrefix(c.Name, daemonCookiePrefix) || (dropSession && c.Name == sessionCookieName) {
 			continue
 		}
 		req.AddCookie(c)
