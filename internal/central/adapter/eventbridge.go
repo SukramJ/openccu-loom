@@ -1736,6 +1736,9 @@ func (b *EventBridge) publishValueChangedMQTT(ctx context.Context, centralName s
 	model, name := lookupDevice(b.registry, centralName, deviceAddr)
 
 	ev, ch, ok, discoveryEligible := b.buildPublishEvent(centralName, iface, deviceAddr, channel, channelNo, model, name, e.Key, e.NewValue.Unwrap(), e.Key.ParamsetKey)
+	if e.Key.Parameter == string(hmenum.ParameterChannelOperationMode) {
+		b.republishOperationModeHosts(ctx, centralName, deviceAddr, e.Key)
+	}
 	if !ok {
 		// Globally suppressed (operator's ignoredParameters
 		// hiddenParameters / un-ignore overrides) — drop every
@@ -1846,6 +1849,24 @@ func (b *EventBridge) publishValueChangedMQTT(ctx context.Context, centralName s
 		b.publishCustomDPConfig(ctx, centralName, hostIface, hostAddr, host.Number, host)
 	}
 	return true
+}
+
+// republishOperationModeHosts announces and publishes the custom data points
+// whose shape follows the operation mode in key: a blind actuator switched
+// between roller shutter and blind loses or gains its slats. It runs ahead of
+// the visibility filter, which hides the parameter itself, and it has to reach
+// for the discovery config, because the mode sits on another channel than the
+// custom data point and that channel's own events are not due.
+func (b *EventBridge) republishOperationModeHosts(ctx context.Context, centralName, deviceAddr string, key hmtypes.DataPointKey) {
+	for _, host := range customDPHostChannels(b.registry, centralName, deviceAddr, key) {
+		dev := host.Device()
+		if dev == nil {
+			continue
+		}
+		b.publishCustomDPDiscoverySnapshot(ctx, centralName, dev.InterfaceID, dev, host)
+		b.publishCustomDPState(ctx, centralName, dev.InterfaceID, dev.Address, host.Number, host)
+		b.publishCustomDPConfig(ctx, centralName, dev.InterfaceID, dev.Address, host.Number, host)
+	}
 }
 
 // refreshDeviceAvailability re-evaluates a device's effective availability

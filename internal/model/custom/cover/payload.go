@@ -525,7 +525,10 @@ func (b *Blind) HADiscoveryEntity() hamodel.Entity {
 		variant = VariantBlind
 	}
 	entity.Description.DeviceClass = hamodel.DeviceClass(VariantString(variant))
-	entity.tilt = true
+	// An actuator set to roller shutter has no slats: it is announced as the
+	// plain cover Homematic(IP) Local shows for it. A mode the CCU has not
+	// reported keeps the tilt.
+	entity.tilt = !b.drivesShutter()
 	return entity
 }
 

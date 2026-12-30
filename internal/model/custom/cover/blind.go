@@ -41,6 +41,10 @@ const commandLockTimeout = 5 * time.Second
 // the resolution limit while guarding against floating-point noise.
 const tiltEpsilon = 1e-9
 
+// operationModeShutter is the CHANNEL_OPERATION_MODE of a blind actuator that
+// drives a roller shutter.
+const operationModeShutter = "SHUTTER"
+
 // tiltChanged returns true when |a-b| > tiltEpsilon.
 func tiltChanged(a, b float64) bool {
 	return math.Abs(a-b) > tiltEpsilon
@@ -173,9 +177,9 @@ func NewBlind(cfg BlindConfig) *Blind {
 // inherit the empty postfix; subtypes can override.
 func (b *Blind) NamePostfix() string { return "" }
 
-// SubDataPointKeys extends [Cover.SubDataPointKeys] with the tilt slots the
-// blind's state is read from: its own LEVEL_2 and, while the blind follows
-// the group channel, the group LEVEL_2.
+// SubDataPointKeys extends [Cover.SubDataPointKeys] with the slots the
+// blind's state is read from: its own LEVEL_2, the group LEVEL_2 while the
+// blind follows the group channel, and the operation mode of the actuator.
 func (b *Blind) SubDataPointKeys() []hmtypes.DataPointKey {
 	if b.Cover == nil {
 		return nil
@@ -186,6 +190,11 @@ func (b *Blind) SubDataPointKeys() []hmtypes.DataPointKey {
 	}
 	if b.useGroupChannelForState && b.groupLevel2 != nil {
 		keys = append(keys, b.groupLevel2.DataPointKey())
+	}
+	if b.modeChannel != nil {
+		if dp := b.modeChannel.MasterParameter(hmenum.ParameterChannelOperationMode); dp != nil {
+			keys = append(keys, dp.DataPointKey())
+		}
 	}
 	return keys
 }
@@ -544,6 +553,10 @@ func (b *Blind) OperationMode() string {
 	}
 	return b.modeChannel.OperationMode()
 }
+
+// drivesShutter reports whether the actuator is set to drive a roller
+// shutter, which has no slats to tilt.
+func (b *Blind) drivesShutter() bool { return b.OperationMode() == operationModeShutter }
 
 // CurrentChannelTiltPosition returns the raw per-channel LEVEL_2 value
 // regardless of any group-channel override.
