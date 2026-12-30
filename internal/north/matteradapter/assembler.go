@@ -226,6 +226,10 @@ type Endpoint struct {
 	// moment it is asked. A new device starts reachable, so the reconciler
 	// states this on it before the node binds it.
 	Available func() bool
+	// Observed is the source whose unread state keeps the device
+	// unreachable ([interfaces.MatterObservedSource]); nil when the source
+	// does not ask for that.
+	Observed interfaces.MatterObservedSource
 }
 
 // Spec is the endpoint the node assembles from the device.
@@ -1197,7 +1201,8 @@ func (a *Assembler) declaredDeviceSpec(ctx context.Context, in specInput, src in
 		return Endpoint{}, false
 	}
 	a.findings.clear(in.key.String())
-	return Endpoint{Device: d, Kept: true, Available: in.dev.Available}, true
+	observed, _ := src.(interfaces.MatterObservedSource)
+	return Endpoint{Device: d, Kept: true, Available: in.dev.Available, Observed: observed}, true
 }
 
 // makeMeasurementSpec describes one standalone sensor endpoint. Its

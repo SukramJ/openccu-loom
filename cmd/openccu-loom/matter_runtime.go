@@ -48,7 +48,9 @@ type matterNodeAttachment func(*node.Node) (detach func())
 // The calls the device model drives (Sync, Retire, QueueForget,
 // SetReachable) are skipped while an erase runs: the old node is going
 // down, and the erase syncs the new one from the model once it runs, which
-// covers every change they carried. Skipping them keeps the event bus that
+// covers every change they carried. A source's first observation needs no
+// such skip: the reconciler hears it itself and is closed with its node
+// (matteradapter.Reconciler.Close). Skipping them keeps the event bus that
 // drives them from waiting for an erase.
 type matterRuntime struct {
 	// mu guards gen, erasing and the attachments' detach functions. It is
@@ -238,6 +240,9 @@ func (rt *matterRuntime) Erase(ctx context.Context) error {
 		d()
 	}
 	rt.detach = rt.detach[:0]
+	// The device model outlives the erased node; its reconciler must not
+	// go on hearing it beside the new one.
+	rt.gen.reconciler.Close()
 	rt.gen = matterGeneration{node: n, reconciler: rec}
 	for _, a := range rt.attachments {
 		if d := a(n); d != nil {
@@ -311,8 +316,8 @@ func (rt *matterRuntime) warnings(catalogs *i18n.Catalogs, locale string) []fabr
 	return append(out, fabricui.Warning{Code: code, Message: msg, Since: rt.scrubSince})
 }
 
-// release takes the attachments off the node that runs now; the daemon's
-// teardown runs it.
+// release takes the attachments off the node that runs now and closes its
+// reconciler; the daemon's teardown runs it.
 func (rt *matterRuntime) release() {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
@@ -320,6 +325,9 @@ func (rt *matterRuntime) release() {
 		d()
 	}
 	rt.detach = nil
+	if rt.gen.reconciler != nil {
+		rt.gen.reconciler.Close()
+	}
 }
 
 // matterControllerRTT is the controller round-trip statistics of the bridge

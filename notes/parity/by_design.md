@@ -3124,6 +3124,33 @@ selection or a repeat count for a Speaker-class device — or a device type whos
 requirements cover them — retires this entry: the two data points then get
 projected, the verdict becomes full, and the ADR 0012 row goes with it.
 
+### BD-Matter-UnreadSmokeDetectorUnreachable — a smoke detector nobody has read is unreachable, not Normal
+
+**Decision.** A bridged `SmokeSiren` (HmIP-SWSD) serves
+BridgedDeviceBasicInformation `Reachable` = false until its
+`SMOKE_DETECTOR_ALARM_STATUS` was observed once, and then follows the physical
+device's availability like every other bridged device
+(`interfaces.MatterObservedSource`, `Reconciler.SetReachable` in
+`internal/north/matteradapter/reconciler.go`).
+
+**What the reference does.** matter.js has no such rule. Its SmokeCoAlarm server
+starts an unset `smokeState` and `expressedState` at `Normal`
+(`packages/node/src/behaviors/smoke-co-alarm/SmokeCoAlarmServer.ts:20-25`), and
+its bridged device starts reachable
+(`packages/node/src/behaviors/bridged-device-basic-information/BridgedDeviceBasicInformationServer.ts:131`).
+Both attributes are non-nullable
+(`packages/model/src/standard/elements/smoke-co-alarm-cluster.element.ts:28-30`),
+so "not known" has no value of its own there.
+
+**Why.** `Normal` from a detector nobody has read tells the operator that there
+is no smoke. The cluster still serves `Normal`, as the reference does;
+`Reachable` is the one attribute that can say the value does not count.
+go-hamapping takes the same decision for a Home Assistant binary sensor whose
+state is `unknown`.
+
+**Guard.** `TestReconcilerServesAnUnreadSmokeDetectorUnreachable` and its
+neighbours (`internal/north/matteradapter/reconciler_observed_test.go`).
+
 ### BD-Visibility-HiddenAliasesIgnored — IsParameterHidden returns the ignore decision
 
 The reference `parameter_decider.py:parameter_is_hidden` computes

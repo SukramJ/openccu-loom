@@ -106,6 +106,9 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **The Config UI shows a HmIP blind actuator set to roller shutter as one**:
   its channels are named "Rollladenaktor" instead of "Jalousieaktor", and the
   tile has no slats any more.
+- **Matter: a smoke detector whose state is not known yet is shown as not
+  reachable.** It read as "no smoke" before. It becomes reachable with the first
+  state Loom gets from the CCU.
 - **Matter: a HmIP blind actuator set to roller shutter has no slats any more.**
   A shutter that is already paired loses its tilt control in the controller;
   position, open, close and stop stay. A change of the setting on the CCU is
