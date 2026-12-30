@@ -5,6 +5,7 @@ package rest
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log/slog"
 	"net"
@@ -27,6 +28,34 @@ type Server struct {
 	// resolved per-handshake through the reloader so it can rotate
 	// without a restart.
 	tls *CertReloader
+	// plainPeers are the addresses served without TLS on an HTTPS listener;
+	// nil for none. See [Server.ServePlainTo].
+	plainPeers *net.IPNet
+}
+
+// ServePlainTo makes an HTTPS listener speak plain HTTP with the peers in
+// network. It is for the Supervisor of Home Assistant, which reaches the web
+// interface over http only, on the network inside the host: the sidebar would
+// be gone, and with it the login of whoever has no account of their own.
+func (s *Server) ServePlainTo(network *net.IPNet) { s.plainPeers = network }
+
+// mixedListener wraps every connection in TLS except those of plain.
+type mixedListener struct {
+	net.Listener
+	config *tls.Config
+	plain  *net.IPNet
+}
+
+// Accept implements [net.Listener].
+func (l mixedListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	if a, ok := c.RemoteAddr().(*net.TCPAddr); ok && l.plain.Contains(a.IP) {
+		return c, nil
+	}
+	return tls.Server(c, l.config), nil
 }
 
 // EnableTLS switches the listener to HTTPS, resolving the certificate
@@ -68,6 +97,15 @@ func (s *Server) Start() error {
 	s.srv.Addr = bound
 	if s.tls != nil {
 		s.logger.Info("rest.listen", slog.String("addr", bound), slog.String("scheme", "https"))
+		if s.plainPeers != nil {
+			// ServeTLS adds these itself; Serve offers HTTP/2 only when they
+			// are in the server's own configuration.
+			s.srv.TLSConfig.NextProtos = []string{"h2", "http/1.1"}
+			if err := s.srv.Serve(mixedListener{Listener: ln, config: s.srv.TLSConfig, plain: s.plainPeers}); !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
+			return nil
+		}
 		// Cert + key are supplied through TLSConfig.GetCertificate, so
 		// the file arguments stay empty.
 		if err := s.srv.ServeTLS(ln, "", ""); !errors.Is(err, http.ErrServerClosed) {

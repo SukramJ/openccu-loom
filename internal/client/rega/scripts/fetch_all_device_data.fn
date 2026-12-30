@@ -14,25 +14,26 @@
 !# modified by: SukramJ https://github.com/SukramJ && Baxxy13 https://github.com/Baxxy13
 !# v2.6 - 12/2026
 !#
-!# Das Interface wird durch die Integration an 'sUse_Interface' übergeben.
+!# Das Interface wird durch die Integration an 'sUse_interface' übergeben.
+!# The CCU simulator of the tests reads it from that assignment, so the name keeps the lower-case "interface".
 !# Nutzbare Interfaces: BidCos-RF, BidCos-Wired, HmIP-RF, VirtualDevices, CUxD, CCU-Jack
-!# Zum Testen direkt auf der Homematic-Zentrale muss das Interface wie folgt eingetragen werden: sUse_Interface = "HmIP-RF";
+!# Zum Testen direkt auf der Homematic-Zentrale muss das Interface wie folgt eingetragen werden: sUse_interface = "HmIP-RF";
 !#
 !# Params for session recorder
 !#
 
-string sUse_Interface = "##interface##";
+string sUse_interface = "##interface##";
 string sDevId; string sChnId; string sDPId; string sAllDevices; string sDP_Namestring;
 object oDevice; object oChannel; object oDP;
 integer iInterface_ID; integer iDP_Value_Type; integer iDP_Value_VarType;
 idarray iChnDPs_Array;
 var vDP_Value;
 boolean bDPFirst = true; boolean bDPisValid;
-object oInterface = interfaces.Get(sUse_Interface);
+object oInterface = interfaces.Get(sUse_interface);
 
 Write('{');
 if (oInterface) {
-  iInterface_ID = interfaces.Get(sUse_Interface).ID();
+  iInterface_ID = interfaces.Get(sUse_interface).ID();
   sAllDevices = dom.GetObject(ID_DEVICES).EnumUsedIDs();
   foreach (sDevId, sAllDevices) {
     oDevice = dom.GetObject(sDevId);
@@ -48,7 +49,7 @@ if (oInterface) {
               if (oDP && oDP.Timestamp()) {
                 !# DP muss validen Timestamp() haben
                 bDPisValid = true;
-                if ((!oDP.LastTimestamp()) && (sUse_Interface == "VirtualDevices")) {
+                if ((!oDP.LastTimestamp()) && (sUse_interface == "VirtualDevices")) {
                   !# Sonderbehandlung VirtualDevices, DP muss validen LastTimestamp() haben
                   bDPisValid = false;
                 }

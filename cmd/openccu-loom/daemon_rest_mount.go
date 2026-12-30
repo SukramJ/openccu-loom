@@ -591,6 +591,9 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 	restServer.RegisterOnShutdown(sync.OnceFunc(func() { close(nodeStreamsDone) }))
 	if tlsReloader != nil {
 		restServer.EnableTLS(tlsReloader)
+		if ingressTrust.Active() {
+			restServer.ServePlainTo(ingressTrust.TrustedCIDR)
+		}
 	}
 	// The REST/HTTP surface is a PhaseLate bridge.Service: it starts last
 	// (after the router — incl. the MCP mount — is assembled) and, being

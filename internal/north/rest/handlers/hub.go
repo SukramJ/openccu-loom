@@ -1413,6 +1413,9 @@ type InterfaceIndex = restapi.InterfaceIndex
 // InterfacesFor returns the interfaces as the caller of ctx may see them: the
 // address of the CCU is for administrators, as on every other route.
 func InterfacesFor(ctx context.Context, all []InterfaceState) []InterfaceState {
+	if all == nil {
+		return []InterfaceState{} // the contract names a list, not null
+	}
 	if id, ok := auth.IdentityFrom(ctx); ok && id.HasRole(auth.RoleAdmin) {
 		return all
 	}

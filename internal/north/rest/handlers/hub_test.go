@@ -3138,4 +3138,8 @@ func TestInterfaceHostIsForAdministrators(t *testing.T) {
 	if got := InterfacesFor(t.Context(), all); got[0].Host != "" || all[0].Host == "" {
 		t.Errorf("without a login: %+v, source %+v", got, all)
 	}
+	admin := auth.ContextWithIdentity(t.Context(), auth.Identity{Subject: "x", Role: auth.RoleAdmin})
+	if InterfacesFor(admin, nil) == nil {
+		t.Error("no interfaces are answered as null, not as an empty list")
+	}
 }

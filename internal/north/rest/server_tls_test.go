@@ -5,6 +5,7 @@ package rest
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -17,6 +18,7 @@ import (
 	"log"
 	"log/slog"
 	"math/big"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -289,5 +291,43 @@ func TestNewCertReloader_CombinedPEM_OneFileForBoth(t *testing.T) {
 	got, err := r.GetCertificate(nil)
 	if err != nil || got == nil || len(got.Certificate) == 0 {
 		t.Fatalf("GetCertificate: cert=%v err=%v", got, err)
+	}
+}
+
+// TestServePlainToAnswersTheNamedPeersWithoutTLS pins that an HTTPS listener
+// speaks plain HTTP with the named network alone, and HTTP/2 with the others.
+func TestServePlainToAnswersTheNamedPeersWithoutTLS(t *testing.T) {
+	t.Parallel()
+	for network, plainWorks := range map[string]bool{"127.0.0.1/32": true, "172.30.32.2/32": false} {
+		_, cidr, err := net.ParseCIDR(network)
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv := NewServer("127.0.0.1:0", http.NotFoundHandler(), slog.New(slog.DiscardHandler))
+		srv.EnableTLS(NewCertReloader(filepath.Join(t.TempDir(), "none"), "none", slog.New(slog.DiscardHandler)))
+		srv.ServePlainTo(cidr)
+		go func() { _ = srv.Start() }()
+		t.Cleanup(func() { _ = srv.Shutdown(context.Background()) })
+		for srv.Addr() == "127.0.0.1:0" {
+			time.Sleep(time.Millisecond)
+		}
+		get := func(scheme string) (int, int) {
+			tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, ForceAttemptHTTP2: true} //nolint:gosec // the temporary certificate
+			defer tr.CloseIdleConnections()
+			resp, err := (&http.Client{Transport: tr}).Get(scheme + "://" + srv.Addr()) //nolint:noctx // local
+			if err != nil {
+				return 0, 0
+			}
+			_ = resp.Body.Close()
+			return resp.StatusCode, resp.ProtoMajor
+		}
+		plain, _ := get("http")
+		secure, proto := get("https")
+		if (plain == http.StatusNotFound) != plainWorks || (secure == http.StatusNotFound) == plainWorks {
+			t.Errorf("%s: http %d, https %d", network, plain, secure)
+		}
+		if !plainWorks && proto != 2 {
+			t.Errorf("%s: HTTP/%d over TLS, want 2", network, proto)
+		}
 	}
 }

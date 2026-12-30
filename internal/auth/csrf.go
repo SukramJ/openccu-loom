@@ -82,7 +82,7 @@ func CSRFMiddleware(secure bool, exempt ...func(*http.Request) bool) func(http.H
 					Value:    token,
 					Path:     "/",
 					HttpOnly: false,
-					Secure:   secure,
+					Secure:   secure && !viaIngress(r),
 					SameSite: http.SameSiteLaxMode,
 				})
 			}
@@ -129,6 +129,14 @@ func CSRFMiddleware(secure bool, exempt ...func(*http.Request) bool) func(http.H
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// viaIngress reports whether Home Assistant signed r in. The browser then talks
+// to Home Assistant, often over http, whatever scheme this daemon is set up for,
+// and would drop a Secure cookie; without the token it could change nothing.
+func viaIngress(r *http.Request) bool {
+	id, ok := IdentityFrom(r.Context())
+	return ok && id.Scheme == SchemeIngress
 }
 
 // hasBearerAuthHeader reports whether the request carries a non-empty

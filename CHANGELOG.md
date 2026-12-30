@@ -74,7 +74,8 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **HTTPS stays on when the certificate does not load.** Loom then uses a
   temporary self-signed one, for which the browser warns, instead of falling back
   to plain HTTP. Upload the right certificate in the settings; no restart is
-  needed.
+  needed. In the Home Assistant add-on, the sidebar now works with HTTPS switched
+  on as well.
 - **OpenCCU-Loom Remote: an instance with an `http://` address needs
   `allow_http: true`.** Until you set it in the add-on's configuration, the add-on
   does not connect to that instance and shows what to do.

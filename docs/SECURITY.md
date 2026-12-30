@@ -186,7 +186,9 @@ The REST/WebSocket listener, which also serves the web UI, speaks
   off needs a restart. When the configured files are missing or do not
   form a pair, HTTPS stays on with a temporary self-signed certificate:
   the browser warns, the log names the reason, and the right certificate
-  can be uploaded in the web interface.
+  can be uploaded in the web interface. In the Home Assistant add-on the
+  sidebar keeps working either way: the Supervisor, and only it, is served
+  over plain HTTP, on the network inside the host.
 - Or put a reverse proxy (Traefik, Caddy, nginx) in front, and set
   `north.rest.csrf_secure: true` so the CSRF cookie carries the
   `Secure` flag.

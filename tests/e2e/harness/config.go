@@ -50,6 +50,8 @@ type configInputs struct {
 	// PublicURL sets north.rest.public_url. Empty omits the key, which is
 	// the default deployment.
 	PublicURL string
+	// BrokenTLSBehindIngress is [Options.BrokenTLSBehindIngress].
+	BrokenTLSBehindIngress bool
 	// Lite points the central at an openccu-lite box: CCUHost and
 	// CCUJSONRPC address its web port, the token authenticates, and no
 	// XML-RPC port or credentials are written — the lite validator
@@ -199,6 +201,9 @@ func buildConfigYAML(in configInputs) string {
 	if in.PublicURL != "" {
 		fmt.Fprintf(&b, "    public_url: %q\n", in.PublicURL)
 	}
+	if in.BrokenTLSBehindIngress {
+		b.WriteString("    tls_cert_file: /nonexistent/cert.pem\n    tls_key_file: /nonexistent/key.pem\n")
+	}
 	// CSRF protection is on by default in production; the smoke clients
 	// here exchange JSON over loopback without a browser session, so we
 	// pin it off explicitly. CSRF behaviour is covered by unit tests
@@ -208,6 +213,9 @@ func buildConfigYAML(in configInputs) string {
 	fmt.Fprintf(&b, "      basic_enabled: %s\n", basicEnabled)
 	fmt.Fprintf(&b, "      bearer_enabled: %s\n", bearerEnabled)
 	fmt.Fprintf(&b, "      session_enabled: %s\n", sessionEnabled)
+	if in.BrokenTLSBehindIngress {
+		b.WriteString("      ha_ingress:\n        enabled: true\n        trusted_proxy_cidr: 127.0.0.1/32\n")
+	}
 	b.WriteString(usersYAML(in))
 	fmt.Fprintf(&b, "      tokens:\n%s", tokensBlock)
 	fmt.Fprintf(&b, "%s", oidcBlock)

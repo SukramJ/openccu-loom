@@ -291,3 +291,19 @@ func TestCSRFTokenInTheURLDoesNotCount(t *testing.T) {
 		}
 	}
 }
+
+// TestCSRFCookieReachesAnHTTPPageOfHomeAssistant pins that the cookie carries no
+// Secure flag for a request Home Assistant signed in, and keeps it for others.
+func TestCSRFCookieReachesAnHTTPPageOfHomeAssistant(t *testing.T) {
+	t.Parallel()
+	for scheme, want := range map[Scheme]bool{SchemeIngress: false, SchemeSession: true} {
+		req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+		req = req.WithContext(ContextWithIdentity(req.Context(), Identity{Subject: "x", Scheme: scheme, Role: RoleAdmin}))
+		rec := httptest.NewRecorder()
+		CSRFMiddleware(true)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, req)
+		cookies := rec.Result().Cookies() //nolint:bodyclose // a recorder's body needs no closing
+		if len(cookies) != 1 || cookies[0].Secure != want {
+			t.Errorf("%s: cookies %v, want one with Secure=%v", scheme, cookies, want)
+		}
+	}
+}

@@ -118,6 +118,11 @@ type Options struct {
 	// default deployment, where the daemon reports no Config-UI URL.
 	PublicURL string
 
+	// BrokenTLSBehindIngress switches HTTPS on with certificate files that
+	// do not exist, and names loopback as the address of Home Assistant's
+	// Supervisor.
+	BrokenTLSBehindIngress bool
+
 	// Backend selects the south-bound system. The zero value is the
 	// godevccu CCU; BackendOpenCCULite runs litefake instead, and
 	// StartCCUNotReady then boots the box with occulited not yet up.
@@ -303,6 +308,7 @@ func Start(t *testing.T, opts Options) *Harness {
 		NoCentral:               opts.NoCentral,
 		CheckConnectionInterval: opts.CheckConnectionInterval,
 		PublicURL:               opts.PublicURL,
+		BrokenTLSBehindIngress:  opts.BrokenTLSBehindIngress,
 		DelayNewDeviceCreation:  opts.DelayNewDeviceCreation,
 		SysvarValueChange:       opts.SysvarValueChange,
 		KeySerial:               opts.KeySerial,
