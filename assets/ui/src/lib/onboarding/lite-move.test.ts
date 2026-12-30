@@ -126,6 +126,14 @@ describe("liteMoveBody", () => {
     expect(body.tls_fingerprint).toBe("AB:CD");
   });
 
+  it("leaves an add-on's interface out, which the daemon attaches itself", () => {
+    const withLogic = { ...probe, lite: { ...probe.lite!, interfaces: ["HmIP-RF", "Logic", "VirtualDevices"] } };
+    expect(liteMoveBody(stored, withLogic, "p1").interfaces).toEqual([
+      { name: "HmIP-RF" },
+      { name: "VirtualDevices" },
+    ]);
+  });
+
   it("clears a primary interface the box does not offer", () => {
     const body = liteMoveBody({ ...stored, primary_interface: "CUxD" }, probe, "p1");
     expect(body.primary_interface).toBe("");

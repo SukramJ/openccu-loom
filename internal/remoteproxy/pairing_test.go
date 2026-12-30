@@ -192,6 +192,7 @@ func boxTServer(t *testing.T, opts Options) *Server {
 	if err := opts.Validate(); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
+	opts.TrustedPeer = anyTestPeer
 	srv, err := New(opts, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("New: %v", err)

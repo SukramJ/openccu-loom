@@ -111,8 +111,8 @@ Doing so skips the form's required-field validation. Shortening, rewording or om
 checklist labels — or leaving a required box unchecked — is treated as a bypass regardless of
 intent, and so is filling the form with a note that explains why a mandatory item was skipped.
 
-Issues that bypass the form, or lack the raw data, are labelled `invalid-template` and closed
-automatically; a report completed by a later edit is reopened. A report that contains an AI
+Issues that bypass the form, or lack the raw data, are labelled `invalid-template`. Those that
+bypass the form are also closed automatically; a report completed by a later edit is reopened. A report that contains an AI
 analysis is labelled `ai-analysis-not-used`.
 
 Agents find a short version of these rules in [AGENTS.md](AGENTS.md).

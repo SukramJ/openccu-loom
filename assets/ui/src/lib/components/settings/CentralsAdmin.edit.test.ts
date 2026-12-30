@@ -386,11 +386,11 @@ describe("CentralsAdmin — saved interface list", () => {
     expect(await saveUntouched({ interfaces })).toEqual(interfaces);
   });
 
-  it("keeps the Logic interface of an openccu-lite box", async () => {
+  it("leaves an add-on's interface out of an openccu-lite box, which the daemon attaches itself", async () => {
     const interfaces = [{ name: "HmIP-RF" }, { name: "Logic" }];
     expect(
       await saveUntouched({ system_type: "openccu-lite", api_token_plain: "***", interfaces }),
-    ).toEqual(interfaces);
+    ).toEqual([{ name: "HmIP-RF" }]);
   });
 
   it("keeps a plain port pinned on a central that speaks TLS", async () => {

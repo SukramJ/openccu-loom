@@ -46,6 +46,10 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **Wrong alarm codes are counted across a restart**, and a correct code in
   between no longer clears the count. An hour without a wrong code does. The code
   of another zone does not count as wrong.
+- **OpenCCU-Loom Remote answers only Home Assistant.** The add-on accepts
+  connections from the Supervisor (`172.30.32.2`) alone; other add-ons and
+  programs on the host get 403. If you run `openccu-loom-remote` without Home
+  Assistant, name who may connect with `--trusted-peer`.
 - **`config import` keeps a stored password only for the address it belongs to.**
   If the file names another host, port or TLS setting for a CCU, or another MQTT
   broker, webhook address or OIDC issuer, the password is left empty and the
@@ -73,6 +77,9 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   it stores anything; it failed at the last step before.
 - Error messages about failed requests to the CCU no longer contain the address
   of the request.
+- OpenCCU-Loom Remote no longer passes Home Assistant's cookies, user name and
+  user id on to the remote instances. Cookies of a login server in front of a
+  remote instance are not passed on either; use an API token there.
 - CCU add-on: the check for a new version verifies GitHub's certificate and
   shows only a version number.
 - **Roller shutters on a HmIP blind actuator are no longer shown with slats in
@@ -99,6 +106,20 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **MQTT: no more warning about `tilt_opened_value` and `tilt_closed_value`** in
   Home Assistant for every blind. Loom leaves out both deprecated options;
   opening and closing the slats works as before.
+
+- **openccu-lite: the central can be saved again when the Logic add-on is
+  installed**
+  ([#1378](https://github.com/SukramJ/openccu-loom/issues/1378)). Loom stored
+  the add-on's interface `Logic` with the central it sets up for the box, and
+  then refused it with `"Logic" is not an openccu-lite interface` on every save,
+  the key anchor included. Centrals that are already set up are corrected on
+  their own; the data of the Logic add-on stays available.
+
+### Changed
+
+- **openccu-lite: Settings → CCUs is visible by default.** The key anchor is
+  entered there after a move to hardware with another serial. To hide the tab,
+  use Settings → Navigation & views.
 
 ## [0.128.0] - 2026-12-30
 

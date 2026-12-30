@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 )
@@ -23,7 +24,9 @@ type Server struct {
 	instances []*instanceProxy
 	byName    map[string]*instanceProxy
 	poller    *poller
-	log       *slog.Logger
+	// trustedPeer is the one peer Handler admits.
+	trustedPeer netip.Prefix
+	log         *slog.Logger
 	// done ends the background pairing waits; Start sets it to the
 	// daemon's lifetime before the handler serves (nil: never).
 	done <-chan struct{}
@@ -40,7 +43,10 @@ func New(opts Options, log *slog.Logger) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{log: log, byName: map[string]*instanceProxy{}}
+	s := &Server{log: log, byName: map[string]*instanceProxy{}, trustedPeer: opts.TrustedPeer}
+	if !s.trustedPeer.IsValid() {
+		s.trustedPeer = supervisorPrefix
+	}
 	single := len(opts.Instances) == 1
 	for _, inst := range opts.Instances {
 		prefix := ""
@@ -67,8 +73,14 @@ func (s *Server) Start(ctx context.Context) {
 	s.poller.start(ctx)
 }
 
-// Handler returns the root http.Handler.
+// Handler returns the root http.Handler. It answers only the trusted peer,
+// on every route: the proxied instances, the pairing calls and the overview.
 func (s *Server) Handler() http.Handler {
+	return &peerGate{trusted: s.trustedPeer, next: s.routes(), log: s.log}
+}
+
+// routes returns the routing behind the peer check.
+func (s *Server) routes() http.Handler {
 	if len(s.instances) == 1 {
 		rp := s.instances[0].rp
 		// No ServeMux here: it would clean and redirect paths the

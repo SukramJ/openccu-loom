@@ -521,3 +521,12 @@ func TestOIDCStart_UndiscoverableProvider_Returns503(t *testing.T) {
 		t.Error("no state cookie may be minted for a flow that cannot start")
 	}
 }
+
+// TestOIDCStateCookieKeepsTheDaemonPrefix pins the prefix by which the remote
+// add-on's proxy (internal/remoteproxy) tells the daemon's cookies from Home
+// Assistant's: without it a login over OIDC fails behind that proxy.
+func TestOIDCStateCookieKeepsTheDaemonPrefix(t *testing.T) {
+	if !strings.HasPrefix(oidcStateCookieName, "openccu_loom_") {
+		t.Errorf("OIDC state cookie %q lacks the prefix openccu_loom_", oidcStateCookieName)
+	}
+}

@@ -32,6 +32,7 @@ func ovTNewServer(t *testing.T, names ...string) *Server {
 			URL:  fmt.Sprintf("http://127.0.0.1:%d", 10000+i),
 		})
 	}
+	opts.TrustedPeer = anyTestPeer
 	srv, err := New(opts, ovTLogger())
 	if err != nil {
 		t.Fatalf("New: %v", err)

@@ -94,3 +94,28 @@ box token in its own state file, injects it like the options token (which
 still wins), pins the box certificate and explains the box's login wall
 instead of looping into it. The status poller runs in single-instance mode
 too. See [ADR 0091](./0091-remote-addon-box-pairing.md).
+
+## Amendment (2026-12-30)
+
+Two statements above held only for requests that really came through Ingress.
+
+- **The proxy answers only the Supervisor.** Only Home Assistant checks who the
+  user is, so a peer that connects to the add-on's port directly has skipped
+  that. (The Supervisor itself enforces `panel_admin` on Ingress requests since
+  2026.11.0; before, the option only governed the sidebar entry.) Every other add-on shares that Docker network. The
+  proxy now answers a connection from any address but `172.30.32.2` with 403, on
+  every route including pairing and status; it reads the address of the
+  connection, never a forwarding header. `--trusted-peer` names another address
+  or network for a proxy run outside the add-on. This is the rule ADR 0044's
+  passthrough follows for the daemon.
+- **The proxy sends a remote instance no Home Assistant session or user.** The panel shares its
+  origin with Home Assistant, so the browser sends Home Assistant's cookies with
+  every request, among them the Ingress session. "Pass through untouched" now
+  means the daemon's own cookies (`openccu_loom_*`) only. The headers naming the
+  Home Assistant user, `X-Hass-Source` and `X-Forwarded-Prefix` are removed.
+  `X-Ingress-Path` stays: the remote daemon builds its redirects and its
+  Home Assistant navigation from it, and the path opens nothing without the
+  session. Cookies of another server in front of the remote daemon are no longer
+  returned to it either. This limits what is sent, not what the remote's pages
+  can do: they run in Home Assistant's origin, so a remote instance is trusted
+  like a Home Assistant administrator.

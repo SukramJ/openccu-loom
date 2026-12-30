@@ -179,7 +179,7 @@
    * UI is the only editor there is.
    */
   function multiCentralApplies(s: SurfaceInfo): boolean {
-    return editing !== "standalone" && !!s.multi_central_visible && surfacesStore.centrals > 1;
+    return editing === "embedded" && !!s.multi_central_visible && surfacesStore.centrals > 1;
   }
 
   /**
@@ -540,19 +540,14 @@
                       {t("navviews.row.ha_owns")}
                     </p>
                   {/if}
-                  {#if editing === "lite" && s.box_owns && !multiCentralApplies(s)}
+                  {#if editing === "lite" && s.box_owns}
                     <p class="mt-1 text-xs italic text-slate-500 dark:text-slate-500">
                       {t("navviews.row.box_owns")}
                     </p>
                   {/if}
                   {#if multiCentralApplies(s)}
                     <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      {t(
-                        editing === "lite"
-                          ? "navviews.row.multi_central_lite"
-                          : "navviews.row.multi_central",
-                        { count: String(surfacesStore.centrals) },
-                      )}
+                      {t("navviews.row.multi_central", { count: String(surfacesStore.centrals) })}
                     </p>
                   {/if}
                   {#if locked}
