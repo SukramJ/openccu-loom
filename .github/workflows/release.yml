@@ -18,7 +18,7 @@ permissions:
 env:
   CGO_ENABLED: "0"
   GO_VERSION: "1.27.5"
-  NODE_VERSION: "24"
+  NODE_VERSION: "26"
   # Raise these on purpose, not by a floating tag; Dependabot does not
   # watch them. The BuildKit digest is the one of the version it names.
   GORELEASER_VERSION: "v2.20.7"
@@ -63,7 +63,7 @@ jobs:
       - name: generate SBOM
         run: make sbom
       - name: upload SBOM
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
           path: |

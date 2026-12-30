@@ -40,7 +40,7 @@
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",
-    "@lucide/svelte": "^1.94.0",
+    "@lucide/svelte": "^1.96.0",
     "@thingfabric/fabric-ui": "0.35.0",
     "bits-ui": "^2.24.3",
     "clsx": "^2.1.1",

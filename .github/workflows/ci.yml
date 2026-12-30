@@ -16,7 +16,7 @@ concurrency:
 env:
   CGO_ENABLED: "0"
   GO_VERSION: "1.27.5"
-  NODE_VERSION: "24"
+  NODE_VERSION: "26"
   # Per-package ceiling for every `go test` invocation in this workflow,
   # stated rather than inherited from Go's 10-minute default. The Makefile
   # carries the same value in GO_TEST_TIMEOUT so a local run and CI agree on
@@ -229,7 +229,7 @@ jobs:
           go test -race -count=1 -timeout="${GO_TEST_TIMEOUT}" -covermode=atomic \
             -coverprofile="coverage-shard-${{ matrix.shard }}.out" "${pkgs[@]}"
       - name: upload shard coverage
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-shard-${{ matrix.shard }}
           path: coverage-shard-${{ matrix.shard }}.out
@@ -263,7 +263,7 @@ jobs:
           go test -count=1 -timeout="${GO_TEST_TIMEOUT}" -covermode=atomic \
             -coverprofile=coverage-shard-static.out "${pkgs[@]}"
       - name: upload static coverage
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-shard-static
           path: coverage-shard-static.out
@@ -311,7 +311,7 @@ jobs:
       # without -tags=integration, so packages exercised mainly by the
       # godevccu integration suite would fall short of their tiers.
       - name: upload coverage
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: coverage.out

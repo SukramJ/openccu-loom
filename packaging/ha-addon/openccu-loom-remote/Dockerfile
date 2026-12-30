@@ -17,7 +17,7 @@ FROM ${OPENCCU_LOOM_IMAGE}:${BUILD_VERSION} AS upstream
 
 # Alpine with s6-overlay and bashio, for amd64 and aarch64. Dependabot raises
 # the version and the digest.
-FROM ghcr.io/home-assistant/base:3.23@sha256:fff0417b114a0cdb90048b57dbd5b9c00ed99d009d9d08a2b4f3c3820988850b
+FROM ghcr.io/home-assistant/base:3.24@sha256:79952bf1e1155b2b2480898792a3168a133bc4c094ed5c0bf343fc2a0d06f858
 
 COPY --from=upstream /app/openccu-loom-remote /usr/bin/openccu-loom-remote
 COPY --from=upstream /app/LICENSE /app/NOTICE /app/THIRD-PARTY-NOTICES.md /usr/share/doc/openccu-loom-remote/
