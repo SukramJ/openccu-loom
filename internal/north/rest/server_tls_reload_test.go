@@ -21,10 +21,7 @@ func TestCertReloader_PicksUpAnOnDiskRotation(t *testing.T) {
 	certA, keyA := selfSignedPEM(t)
 	certPath, keyPath := writePair(t, dir, certA, keyA)
 
-	r, err := NewCertReloader(certPath, keyPath, nil)
-	if err != nil {
-		t.Fatalf("NewCertReloader: %v", err)
-	}
+	r := NewCertReloader(certPath, keyPath, nil)
 	first, err := r.GetCertificate(nil)
 	if err != nil {
 		t.Fatalf("GetCertificate: %v", err)
@@ -59,10 +56,7 @@ func TestCertReloader_SaveAndReloadLeavesTheOldPairOnAFailedKeyWrite(t *testing.
 	dir := t.TempDir()
 	certA, keyA := selfSignedPEM(t)
 	certPath, keyPath := writePair(t, dir, certA, keyA)
-	r, err := NewCertReloader(certPath, keyPath, nil)
-	if err != nil {
-		t.Fatalf("NewCertReloader: %v", err)
-	}
+	r := NewCertReloader(certPath, keyPath, nil)
 
 	// Make the key install fail: a directory can neither be written
 	// nor renamed over. This stands in for the disk-full / crash case.

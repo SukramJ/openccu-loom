@@ -1388,6 +1388,8 @@ type NorthREST struct {
 	// POST /admin/tls/certificate) without a daemon restart; the PATHS
 	// are not — the reloader and the TLS listener are built at boot, so
 	// switching HTTPS on or off is restart-required (see restart.go).
+	// A pair that does not load is replaced by a temporary self-signed
+	// certificate; it never turns HTTPS off.
 	// Empty (the default) keeps plain HTTP — correct behind a
 	// TLS-terminating reverse proxy (see PublicURL / CSRFSecure).
 	TLSCertFile string `yaml:"tls_cert_file" json:"tls_cert_file" cfg:"basic"`

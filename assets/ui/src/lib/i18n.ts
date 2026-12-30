@@ -1806,7 +1806,7 @@ const EN: Catalog = {
   "config.help.north.rest.public_url":
     "Externally-reachable base URL of this daemon (scheme + host [+ port]), e.g. https://loom.example.com. Used to build absolute links such as the OIDC redirect URL and to derive secure-cookie behaviour. Leave empty to infer it per request — set it when running behind a reverse proxy or under a custom domain.",
   "config.help.north.rest.tls_cert_file":
-    "Path to the PEM certificate (chain). Set this together with the key file to serve the API + SPA over HTTPS on the same port; leave both empty for plain HTTP behind a TLS-terminating proxy. An uploaded certificate is written to this path and watched for hot-reload — the upload replaces the file's contents, it does not remove the need to pick a location.",
+    "Path to the PEM certificate (chain). Set this together with the key file to serve the API + SPA over HTTPS on the same port; leave both empty for plain HTTP behind a TLS-terminating proxy. An uploaded certificate is written to this path and watched for hot-reload — the upload replaces the file's contents, it does not remove the need to pick a location. If the files do not load, HTTPS runs with a temporary self-signed certificate until the right one is there.",
   "config.help.north.rest.tls_key_file":
     "Path to the PEM private key that matches the certificate file. Required together with the certificate to enable HTTPS; an uploaded key is written here and hot-reloaded on change.",
   "config.help.north.rest.cors":
@@ -6310,7 +6310,7 @@ const DE: Catalog = {
   "config.help.north.rest.public_url":
     "Von außen erreichbare Basis-URL dieses Daemons (Schema + Host [+ Port]), z. B. https://loom.example.com. Dient zum Bilden absoluter Links wie der OIDC-Redirect-URL und zur Ableitung des Secure-Cookie-Verhaltens. Leer lassen, um sie pro Anfrage abzuleiten — setzen, wenn hinter einem Reverse Proxy oder unter eigener Domain.",
   "config.help.north.rest.tls_cert_file":
-    "Pfad zur PEM-Zertifikatskette. Zusammen mit der Schlüsseldatei setzen, um API + SPA über HTTPS auf demselben Port auszuliefern; beide leer lassen für reines HTTP hinter einem TLS-terminierenden Proxy. Ein hochgeladenes Zertifikat wird in diesen Pfad geschrieben und für Hot-Reload überwacht — der Upload ersetzt den Dateiinhalt, nicht die Wahl des Speicherorts.",
+    "Pfad zur PEM-Zertifikatskette. Zusammen mit der Schlüsseldatei setzen, um API + SPA über HTTPS auf demselben Port auszuliefern; beide leer lassen für reines HTTP hinter einem TLS-terminierenden Proxy. Ein hochgeladenes Zertifikat wird in diesen Pfad geschrieben und für Hot-Reload überwacht — der Upload ersetzt den Dateiinhalt, nicht die Wahl des Speicherorts. Lassen sich die Dateien nicht laden, läuft HTTPS mit einem vorläufigen selbstsignierten Zertifikat, bis das richtige da ist.",
   "config.help.north.rest.tls_key_file":
     "Pfad zum PEM-Privatschlüssel passend zur Zertifikatsdatei. Zusammen mit dem Zertifikat erforderlich, um HTTPS zu aktivieren; ein hochgeladener Schlüssel wird hierher geschrieben und bei Änderung neu geladen.",
   "config.help.north.rest.cors":

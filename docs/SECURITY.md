@@ -181,7 +181,10 @@ The REST/WebSocket listener, which also serves the web UI, speaks
   (PEM). The same port then serves API and web UI over HTTPS. The
   certificate content is reloaded on file change and after an upload
   through `POST /api/v1/admin/tls/certificate`; switching HTTPS on or
-  off needs a restart.
+  off needs a restart. When the configured files are missing or do not
+  form a pair, HTTPS stays on with a temporary self-signed certificate:
+  the browser warns, the log names the reason, and the right certificate
+  can be uploaded in the web interface.
 - Or put a reverse proxy (Traefik, Caddy, nginx) in front, and set
   `north.rest.csrf_secure: true` so the CSRF cookie carries the
   `Secure` flag.
