@@ -150,8 +150,6 @@ MQTT_ONLY_FIELDS: frozenset[str] = frozenset({
     "tilt_command_template",
     "tilt_min",
     "tilt_max",
-    "tilt_opened_value",
-    "tilt_closed_value",
     "tilt_optimistic",
     # Light Kelvin/Mireds — MQTT-light fields binding the wire payload
     # to HA's color-temp range. Native LightEntity uses

@@ -3819,7 +3819,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all calculated data points on a channel */
+        /**
+         * List all calculated data points on a channel
+         * @description Data points the daemon keeps to itself are left out: the level
+         *     pair of a blind and the hue and saturation pair of a light feed
+         *     their custom data point and are no entity of their own.
+         */
         get: operations["listCalculatedDataPoints"];
         put?: never;
         post?: never;
@@ -8256,6 +8261,13 @@ export interface components {
              *     (`is_locked`, `hvac_mode`, `brightness`, …). Lets clients
              *     seed entity state at bootstrap without one extra
              *     round-trip per CDP.
+             *
+             *     A `cover_blind` of a HmIP blind actuator carries
+             *     `operation_mode` (`SHUTTER` or `BLIND`), the setting of its
+             *     channel on the CCU. In `SHUTTER` the actuator drives a
+             *     roller shutter and has no slats to tilt. The key is absent
+             *     for a blind without the setting and while the CCU has not
+             *     reported it.
              */
             state?: {
                 [key: string]: unknown;

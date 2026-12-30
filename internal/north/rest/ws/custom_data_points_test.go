@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/model/calculated"
+	"github.com/SukramJ/openccu-loom/internal/model/combined"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
@@ -338,6 +339,33 @@ func TestCustomDPSet_MissingOperation_ReturnsError(t *testing.T) {
 }
 
 // --- tests: calc_dp.list ---
+
+// TestCalculatedDP_LeavesOutInternalOnes is the WebSocket half of the REST
+// rule: a combined data point the model keeps to itself is neither listed nor
+// served by name.
+func TestCalculatedDP_LeavesOutInternalOnes(t *testing.T) {
+	t.Parallel()
+	d := newWSTestDevice("DEV0032", "HmIPW-DRBL4")
+	addWSCalculatedDP(d, "DEV0032", "DEW_POINT", 2, hmenum.DataPointCategorySensor, 12.5)
+	d.Channel("DEV0032:2").AttachCalculatedDataPoint(
+		combined.NewLevelCombined("DEV0032:2", hmenum.ParameterLevel, hmenum.ParameterLevel2),
+	)
+	r := NewRouter()
+	RegisterCustomDPCommands(r, CustomDPCommandsConfig{
+		Index: &stubCustomDPIndex{devices: map[string]*device.Device{"DEV0032": d}},
+	})
+
+	res := r.Dispatch(context.Background(), "calc_dp.list", jsonParam(`{"device":"DEV0032"}`))
+	items, ok := res.Data.([]map[string]any)
+	if !ok || len(items) != 1 || items[0]["name"] != "DEW_POINT" {
+		t.Errorf("listed %+v (error %+v), want DEW_POINT alone", res.Data, res.Error)
+	}
+	res = r.Dispatch(context.Background(), "calc_dp.get",
+		jsonParam(`{"device":"DEV0032","channel_no":2,"name":"COMBINED/LEVEL_COMBINED"}`))
+	if res.Error == nil {
+		t.Errorf("calc_dp.get served the internal data point: %+v", res.Data)
+	}
+}
 
 func TestCalculatedDPList_HappyPath(t *testing.T) {
 	t.Parallel()

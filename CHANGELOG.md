@@ -4,6 +4,28 @@ All notable changes to OpenCCU-Loom are recorded in this file.
 The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Roller shutters on a HmIP blind actuator are no longer shown with slats in
+  Homematic(IP) Local**
+  ([homematicip_local#1513](https://github.com/SukramJ/homematicip_local/issues/1513)).
+  Loom now reports whether a channel of an actuator such as the HmIPW-DRBL4 is
+  set to roller shutter or blind on the CCU (`operation_mode` in the state of
+  the cover). API 21.23.0.
+- **MQTT: a HmIP blind actuator set to roller shutter has no slats any more**
+  in Home Assistant. An existing cover of such a channel loses its tilt control;
+  position, open, close and stop stay. After a change of the setting on the CCU,
+  Loom announces the cover again.
+- **REST and WebSocket no longer list data points Loom keeps to itself**
+  (`COMBINED/LEVEL_COMBINED` of blinds, `COMBINED/HSCOLOR` of colour lights).
+  Homematic(IP) Local tried to create a sensor for each and logged
+  `Route not found in OpenAPI spec`.
+- **MQTT: no more warning about `tilt_opened_value` and `tilt_closed_value`** in
+  Home Assistant for every blind. Loom leaves out both deprecated options;
+  opening and closing the slats works as before.
+
 ## [0.128.0] - 2026-12-30
 
 ### Added

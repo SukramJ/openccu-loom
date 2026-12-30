@@ -1,5 +1,5 @@
 {
- "api_version": "21.22.1",
+ "api_version": "21.23.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
