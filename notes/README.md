@@ -59,6 +59,7 @@ Two clarifications, because both have been got wrong before:
 | [`parity/`](./parity/) | The divergence catalogue `by_design.md`, the cross-stack snapshot schemas, the reachability baselines, and — under `parity/matter/` — the matter.js schema pin plus the scenario corpus. The wire-fixture generators moved to [go-fabric](https://github.com/thingfabric/go-fabric/tree/main/notes/parity/matter) with the Matter stack. |
 | [`plans/`](./plans/) | [`roadmap.md`](./plans/roadmap.md) — the canonical forward-looking plan — plus the implementation plans of its open items. |
 | [`reference/`](./reference/) | Durable lookup material that is not a plan and not a concept: the CCU jpages wire contract, the CONTROL inventory, researched alarm assumptions. |
+| [`security/`](./security/) | [`audit-profile.md`](./security/audit-profile.md) — what a security audit starts from: attackers, entry points, existing checks, slices. Never open findings. |
 | [`testplans/`](./testplans/) | The E2E test plan, the historical test-migration record, and live-verification plans against real systems. |
 | [`doc-backlog.md`](./doc-backlog.md) | Gaps in the *published* documentation. |
 
