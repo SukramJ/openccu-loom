@@ -34,19 +34,26 @@ func ParsePeer(s string) (netip.Prefix, error) {
 		if err != nil {
 			return netip.Prefix{}, fmt.Errorf("trusted peer: %w", err)
 		}
+		if p.Addr().Is4In6() {
+			return netip.Prefix{}, fmt.Errorf("trusted peer: write %q as an IPv4 network", s)
+		}
 		return p.Masked(), nil
 	}
 	a, err := netip.ParseAddr(s)
 	if err != nil {
 		return netip.Prefix{}, fmt.Errorf("trusted peer: %w", err)
 	}
+	if a.Zone() != "" {
+		return netip.Prefix{}, fmt.Errorf("trusted peer: %q must not name an interface", s)
+	}
+	a = a.Unmap()
 	return netip.PrefixFrom(a, a.BitLen()), nil
 }
 
 // peerGate answers 403 to every connection that does not come from the
 // trusted peer. The proxy adds the instance's credential to whatever it
-// forwards, and the check that the user is a Home Assistant administrator
-// happens in the Supervisor; a peer that connects directly has skipped it.
+// forwards, and only Home Assistant checks who the user is; a peer that
+// connects directly has skipped that.
 type peerGate struct {
 	trusted netip.Prefix
 	next    http.Handler

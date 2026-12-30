@@ -318,9 +318,10 @@ func (p *instanceProxy) rewrite(pr *httputil.ProxyRequest) {
 
 // homeAssistantHeaders are the headers Home Assistant and its Supervisor add
 // to an Ingress request that no remote instance reads: who the user is
-// (../supervisor/supervisor/const.py:114-117), and a second copy of the panel's
-// path, which lacks the instance prefix and so is wrong for the remote
-// (../core/homeassistant/components/hassio/const.py:70-73).
+// (../supervisor/supervisor/const.py:114-117), and X-Forwarded-Prefix, the
+// successor of X-Ingress-Path (../core/homeassistant/components/hassio/const.py:70-73).
+// Its value lacks the instance prefix and so is wrong for the remote, which gets
+// the right one in X-Ingress-Path.
 var homeAssistantHeaders = []string{
 	"X-Remote-User-Id",
 	"X-Remote-User-Name",

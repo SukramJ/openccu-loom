@@ -78,7 +78,8 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - Error messages about failed requests to the CCU no longer contain the address
   of the request.
 - OpenCCU-Loom Remote no longer passes Home Assistant's cookies, user name and
-  user id on to the remote instances.
+  user id on to the remote instances. Cookies of a login server in front of a
+  remote instance are not passed on either; use an API token there.
 - CCU add-on: the check for a new version verifies GitHub's certificate and
   shows only a version number.
 - **Roller shutters on a HmIP blind actuator are no longer shown with slats in
