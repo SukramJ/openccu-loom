@@ -78,9 +78,9 @@ type pressButtonGoldenCase struct {
 // resolves differently. Three groups:
 //
 //   - the entity NAME, which is the seed Home Assistant derives the entity
-//     id from. [pressButtonName] has four branches (descriptor label,
-//     title-cased parameter, operator channel-name prefix, `ch<N>` prefix)
-//     and each produces a different entity id for the very same button.
+//     id from. [pressButtonName] uses the descriptor label as it is, or the
+//     title-cased parameter behind the channel's own name or `ch<N>`, and
+//     each produces a different entity id for the very same button.
 //   - the IDENTITY — node id and unique id. A virtual remote's address
 //     repeats verbatim on every CCU, so its unique id is central-scoped; a
 //     real device serial's must not be, because the serial is already

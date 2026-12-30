@@ -122,10 +122,9 @@ func CalculatedDPAvailable(dp device.AttachableDataPoint, observed bool) bool {
 }
 
 // CalculatedDPTranslatedName resolves the locale-aware entity name for
-// a calculated/combined data point through the same primitives as the
-// generic data-point handler (device.TranslatedDataPointLabel →
-// naming.EntityDisplayName), so REST, WS, and MQTT consumers spawn
-// entities with identical names. The custom translation catalogue
+// a calculated/combined data point (device.TranslatedDataPointLabel →
+// naming.EntityDisplayName) for REST and WS. MQTT discovery names it with
+// the translation alone, without the channel's part. The custom translation catalogue
 // carries entries for the synthetic calculated parameters (lowercase
 // keys: dew_point → "Taupunkt", duration → "Zeitdauer", …) — the same
 // catalogue the reference stack consults — so the usual outcome is the

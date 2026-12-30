@@ -18,8 +18,8 @@ import (
 //
 //  1. labelOmitted → ("", true): the parameter is flagged "primary" in
 //     the embedded translation_custom catalogue (translation key
-//     present, value empty). HA collapses the entity name to the
-//     device name alone (MQTT emits `name: null`).
+//     present, value empty). The caller decides what stands in for the
+//     name; [ComposedEntityName] uses the channel's.
 //  2. label != "" → (label, false): the locale-aware OCCU translation.
 //  3. otherwise → (TitleCaseParameter(parameter), false): the
 //     title-cased parameter fallback.
@@ -41,9 +41,9 @@ func EntityDisplayName(label string, labelOmitted bool, parameter string) (name 
 // reported unchanged so consumers can still distinguish the collapse
 // (the name may be empty when it reduces to the device name alone).
 //
-// The two functions are the complete set of naming policies: MQTT
-// discovery and Matter suppress on omission (the controller falls back
-// to the device name), REST ships the composed name. Adapters pick a
+// The two functions are the complete set of naming policies: Matter
+// suppresses on omission (the controller falls back to the device
+// name), REST and MQTT discovery ship the composed name. Adapters pick a
 // policy; the composition rules stay in this package.
 func ComposedEntityName(nd NameData, labelOmitted bool, parameter string) (name string, omitted bool) {
 	name, omitted = EntityDisplayName(nd.TranslatedName(), labelOmitted, parameter)

@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.22.0
+  version: 21.22.1
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -12359,8 +12359,8 @@ components:
             translation_custom catalogue (translation key present, value
             empty). The entity is then named after the channel:
             `translated_name` holds the collapsed channel-level name,
-            falling back to the device name when empty (MQTT discovery
-            instead emits `name: null`).
+            as in MQTT discovery; when it is empty, the device name
+            stands alone.
         control:
           type: string
           description: |

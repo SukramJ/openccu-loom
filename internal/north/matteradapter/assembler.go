@@ -55,9 +55,8 @@ type Config struct {
 	// Labels resolves the locale-aware parameter label embedded as the
 	// NodeLabel suffix of measurement sub-endpoints, pre-bound to the
 	// daemon locale. Shares [device.TranslatedParameterLabel] +
-	// [naming.EntityDisplayName] with the MQTT discovery builder and
-	// the REST data-point handler so all three north-bound surfaces
-	// render the same per-parameter display name. Nil is tolerated —
+	// [naming.EntityDisplayName] with MQTT and REST, so the parameter
+	// is called the same on all three. Nil is tolerated —
 	// the suffix then falls back to the title-cased parameter.
 	Labels device.ParameterTranslator
 	// ChannelLabel is the localized word for a channel ("Channel", "Kanal")

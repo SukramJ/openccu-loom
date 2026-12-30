@@ -153,14 +153,13 @@ type ParameterTranslator interface {
 
 // TranslatedDataPointLabel resolves the locale-aware entity label for a
 // (channel, parameter) and whether the label is omitted (the parameter
-// is flagged "primary" → consumers collapse the entity name to the
-// device name alone).
+// is flagged "primary" → the entity name has no parameter part).
 //
 // It looks up the channel-typed translation, treats an explicit-empty
 // translation as the primary marker, and folds the translation into the
-// channel-aware name via [BuildDataPointName]. The REST handlers feed the
-// returned label and flag into [naming.EntityDisplayName], the function the
-// MQTT discovery builder and the Matter name resolver use too.
+// channel-aware name via [BuildDataPointName]. The REST handler of the
+// calculated data points feeds the returned label and flag into
+// [naming.EntityDisplayName].
 func TranslatedDataPointLabel(
 	channel *Channel, parameter, channelType string, labels ParameterTranslator,
 ) (label string, labelOmitted bool) {
@@ -191,8 +190,8 @@ func TranslatedDataPointNameData(
 // Matter endpoint assembler builds its NodeLabel from device-name +
 // channel-name and only needs the parameter-level portion as a suffix —
 // call this directly and feed the result into
-// [naming.EntityDisplayName], so the per-parameter display name stays
-// identical across MQTT, REST, and Matter.
+// [naming.EntityDisplayName], so the parameter's part of the name comes
+// from one catalogue on MQTT, REST, and Matter.
 func TranslatedParameterLabel(
 	parameter, channelType string, labels ParameterTranslator,
 ) (translation string, labelOmitted bool) {

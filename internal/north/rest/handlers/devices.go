@@ -363,8 +363,7 @@ type DataPointSummary struct {
 	// LabelOmitted is true when the parameter is flagged "primary" in
 	// the embedded translation_custom catalogue. The entity is then
 	// named after the channel: TranslatedName holds the collapsed
-	// channel-level name (MQTT instead emits `name: null` and lets HA
-	// fall back to the device name).
+	// channel-level name, as in MQTT discovery.
 	LabelOmitted bool `json:"label_omitted,omitempty"`
 	// Control is the CCU paramset descriptor's CONTROL attribute,
 	// of the form WIDGET_FAMILY.SLOT (e.g. "HEATING_CONTROL_HMIP.SETPOINT",
@@ -1124,9 +1123,9 @@ func toDataPointSummary(dp device.ParameterDataPoint, labels ParameterLabeler, c
 	// bare parameter. Falls back to the un-typed translation, then to the
 	// title-cased parameter, so the field is always ready to render.
 	s.ParameterLabel = resolvedParameterLabel(labels, channelType, s.Parameter)
-	// TranslatedName + LabelOmitted resolve through the same primitives
-	// as the MQTT discovery builder (device.TranslatedDataPointLabel →
-	// naming.EntityDisplayName), so REST and MQTT consumers spawn
+	// TranslatedName + LabelOmitted resolve through the same composer
+	// as the MQTT discovery names (naming.ComposedEntityName), so REST
+	// and MQTT consumers spawn
 	// entities with identical names.
 	if t, ok := labels.(device.ParameterTranslator); ok && ch != nil {
 		nd, labelOmitted := device.TranslatedDataPointNameData(ch, s.Parameter, channelType, t)
