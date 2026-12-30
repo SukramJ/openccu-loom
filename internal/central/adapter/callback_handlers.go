@@ -212,13 +212,15 @@ func (h *CallbackHandlers) Stop() {
 // started. It does not start after Stop has begun; the handler context is
 // cancelled by then, so the work would abort on its first ctx check anyway.
 // Callers that hold a resource for fn release it when the start is refused.
+// A panic of fn is logged and ends fn alone; a worker that goes on afterwards
+// guards each piece of its work itself.
 func (h *CallbackHandlers) goBackground(fn func()) bool {
 	h.stopMu.Lock()
 	defer h.stopMu.Unlock()
 	if h.stopping {
 		return false
 	}
-	h.wg.Go(fn)
+	h.wg.Go(func() { runSafely(h.logger, "callback", fn) })
 	return true
 }
 

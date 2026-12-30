@@ -630,20 +630,16 @@ func (h *Hub) Sysvar(name string) (*Sysvar, bool) {
 // every command published to the topic the discovery payload itself
 // advertised was dropped as "unknown sysvar".
 //
-// The exact name is tried first (the common case, and the shape every
-// non-MQTT caller passes), then the unique sysvar whose escaped name
-// equals the segment. Two names that collapse onto the same segment
-// resolve to nothing: refusing an ambiguous write is safer than
-// picking one of the two at random.
+// It is the one sysvar whose escaped name equals the segment. Two names
+// that collapse onto the same segment resolve to nothing, also when one of
+// them is the segment itself: the write may be meant for the other. A name
+// no topic can carry as it is resolves by itself.
 func (h *Hub) SysvarByTopicSegment(seg string) (*Sysvar, bool) {
 	if seg == "" {
 		return nil, false
 	}
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	if s, ok := h.sysvars[seg]; ok {
-		return s, true
-	}
 	var (
 		found   *Sysvar
 		matches int
@@ -654,7 +650,11 @@ func (h *Hub) SysvarByTopicSegment(seg string) (*Sysvar, bool) {
 			matches++
 		}
 	}
-	if matches != 1 {
+	if matches == 0 {
+		s, ok := h.sysvars[seg]
+		return s, ok
+	}
+	if matches > 1 {
 		return nil, false
 	}
 	return found, true

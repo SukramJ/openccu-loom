@@ -175,8 +175,10 @@ func wireCallbackReceiver(ctx context.Context, cfg *config.Config, allowlist fun
 // Example response:
 //
 //	{"status":"healthy","started":true,"centrals_count":1,
-//	 "centrals":["ccu-01"],"request_count":42,"error_count":0,
-//	 "listen_address":"0.0.0.0:8120"}
+//	 "request_count":42,"error_count":0,"listen_address":"0.0.0.0:8120"}
+//
+// The port asks for no login, so the names of the centrals stay out: they are
+// the first half of every interface id.
 type callbackHealthHandler struct {
 	// recv is stored once the receiver is bound; the handler is part of
 	// the receiver's config, so it exists first.
@@ -194,15 +196,10 @@ func (h *callbackHealthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 	if !st.Started {
 		status = "stopped"
 	}
-	centrals := st.XMLRPCRoutes
-	if centrals == nil {
-		centrals = []string{}
-	}
 	body := map[string]any{
 		"status":         status,
 		"started":        st.Started,
-		"centrals_count": len(centrals),
-		"centrals":       centrals,
+		"centrals_count": len(st.XMLRPCRoutes),
 		"request_count":  st.XMLRPCRequests,
 		"error_count":    st.XMLRPCUnroutable,
 		"listen_address": recv.XMLRPCAddr().String(),

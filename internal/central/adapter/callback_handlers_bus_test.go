@@ -5,6 +5,7 @@ package adapter
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -456,4 +457,22 @@ func registryOf(t *testing.T, _ any) *central.Unit {
 		t.Fatalf("central.New: %v", err)
 	}
 	return c
+}
+
+// TestABackgroundTaskThatPanicsEndsAlone pins that a defect in one task does
+// not end the daemon, and that the next task still runs.
+func TestABackgroundTaskThatPanicsEndsAlone(t *testing.T) {
+	t.Parallel()
+	unit, err := central.New(central.Config{Name: "ccu-01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewCallbackHandlers(unit, slog.New(slog.DiscardHandler))
+	h.goBackground(func() { panic("defect") })
+	ran := false
+	h.goBackground(func() { ran = true })
+	h.Stop()
+	if !ran {
+		t.Error("the next task did not run")
+	}
 }

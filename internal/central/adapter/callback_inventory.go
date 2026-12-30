@@ -202,7 +202,7 @@ func (h *CallbackHandlers) serveInventory(iface hmtypes.WireInterfaceID, q *inve
 		h.inventoryMu.Unlock()
 
 		if len(due) > 0 {
-			h.lookAtInventory(iface, due)
+			runSafely(h.logger, "callback.inventory", func() { h.lookAtInventory(iface, due) })
 			if h.ctx.Err() != nil {
 				return
 			}
@@ -592,7 +592,7 @@ func (h *CallbackHandlers) serveAnnounced(iface hmtypes.WireInterfaceID) {
 		h.building[iface] = nil
 		h.inventoryMu.Unlock()
 
-		h.ingestAnnounced(iface, batch.descs, batch.baseline)
+		runSafely(h.logger, "callback.new_devices", func() { h.ingestAnnounced(iface, batch.descs, batch.baseline) })
 		h.checkAnnounced(iface, slices.Collect(maps.Keys(batch.doubted)))
 		if h.ctx.Err() != nil {
 			return

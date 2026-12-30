@@ -26,17 +26,22 @@ func SafeGo(name string, fn func()) {
 	if fn == nil {
 		return
 	}
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Default().Error(
-					"adapter goroutine panicked",
-					slog.String("name", name),
-					slog.Any("panic", r),
-					slog.String("stack", string(debug.Stack())),
-				)
-			}
-		}()
-		fn()
+	go runSafely(slog.Default(), name, fn)
+}
+
+// runSafely runs fn and logs a panic of it instead of passing it on. It is
+// for a task that serves one interface or device: its defect must not take
+// every central down.
+func runSafely(logger *slog.Logger, name string, fn func()) {
+	defer func() {
+		if r := recover(); r != nil {
+			logger.Error(
+				"adapter goroutine panicked",
+				slog.String("name", name),
+				slog.Any("panic", r),
+				slog.String("stack", string(debug.Stack())),
+			)
+		}
 	}()
+	fn()
 }
