@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
 // --- DTOs ---
@@ -121,6 +122,23 @@ func CalculatedDPAvailable(dp device.AttachableDataPoint, observed bool) bool {
 	return generic.ReadingAvailable(observed, v.IsValid())
 }
 
+// CalculatedDPInternal reports whether the model marked dp as not to be
+// created ([hmenum.DataPointUsageNoCreate]): a blind's level pair and a
+// light's hue and saturation pair feed their custom data point and are no
+// entity of their own. Neither REST nor WebSocket serves them — a client
+// builds an entity per record, and their name (`COMBINED/…`) is no path
+// segment the by-name route could take.
+func CalculatedDPInternal(dp device.AttachableDataPoint) bool {
+	f, ok := dp.(interface {
+		ForcedUsage() (hmenum.DataPointUsage, bool)
+	})
+	if !ok {
+		return false
+	}
+	usage, forced := f.ForcedUsage()
+	return forced && usage == hmenum.DataPointUsageNoCreate
+}
+
 // CalculatedDPTranslatedName resolves the locale-aware entity name for
 // a calculated/combined data point (device.TranslatedDataPointLabel →
 // naming.EntityDisplayName) for REST and WS. MQTT discovery names it with
@@ -177,7 +195,7 @@ func lookupCalculatedDPByChannelAndName(d *device.Device, channelNo int, name st
 			continue
 		}
 		for _, dp := range ch.CalculatedDataPoints() {
-			if dp.DataPointKey().Parameter == name {
+			if dp.DataPointKey().Parameter == name && !CalculatedDPInternal(dp) {
 				return dp, ch, true
 			}
 		}
@@ -219,6 +237,9 @@ func ListCalculatedDataPoints(idx DeviceIndex, labels ParameterLabeler) http.Han
 		serial := serialSuffixForChannel(r.Context(), idx, ch)
 		out := make([]CalculatedDPSummary, 0, len(dps))
 		for _, dp := range dps {
+			if CalculatedDPInternal(dp) {
+				continue
+			}
 			out = append(out, toCalculatedDPSummary(dp, ch, labels, serial))
 		}
 		JSON(w, http.StatusOK, out)

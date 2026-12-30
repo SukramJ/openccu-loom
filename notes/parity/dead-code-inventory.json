@@ -1,15 +1,15 @@
 {
-  "generated": "6045a8603",
-  "head": "6045a8603",
+  "generated": "c81fb094b",
+  "head": "c81fb094b",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6300,
+    "total_exported": 6301,
     "reachable": 4273,
-    "whitelisted": 1974,
+    "whitelisted": 1975,
     "unreachable": 53
   },
   "by_package": [
@@ -2322,7 +2322,7 @@
       "identifier": "NewBlind",
       "reason": "auto-whitelist:pattern=custom-mixin-factory",
       "file": "internal/model/custom/cover/blind.go",
-      "line": 119
+      "line": 122
     },
     {
       "package": "internal/model/custom/cover",
@@ -5416,28 +5416,35 @@
       "identifier": "CalculatedDPAvailable",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 113
+      "line": 114
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "CalculatedDPDetail",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 63
+      "line": 64
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "CalculatedDPInternal",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/calculated_data_points.go",
+      "line": 131
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "CalculatedDPSummary",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 22
+      "line": 23
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "CalculatedDPTranslatedName",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 133
+      "line": 151
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6928,7 +6935,7 @@
       "identifier": "GetCalculatedDataPoint",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 231
+      "line": 252
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7642,7 +7649,7 @@
       "identifier": "ListCalculatedDataPoints",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/calculated_data_points.go",
-      "line": 193
+      "line": 211
     },
     {
       "package": "internal/north/rest/handlers",

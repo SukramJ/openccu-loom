@@ -227,7 +227,7 @@ func calculatedDPGetHandler(idx CustomDPIndex, labels handlers.ParameterLabeler)
 				continue
 			}
 			for _, dp := range ch.CalculatedDataPoints() {
-				if dp.DataPointKey().Parameter == p.Name {
+				if dp.DataPointKey().Parameter == p.Name && !handlers.CalculatedDPInternal(dp) {
 					return toCalculatedDPEntry(dp, ch, labels), nil
 				}
 			}
@@ -293,6 +293,9 @@ func calculatedDPsForDevice(d *device.Device, channelNo *int, labels handlers.Pa
 			continue
 		}
 		for _, dp := range ch.CalculatedDataPoints() {
+			if handlers.CalculatedDPInternal(dp) {
+				continue
+			}
 			out = append(out, toCalculatedDPEntry(dp, ch, labels))
 		}
 	}

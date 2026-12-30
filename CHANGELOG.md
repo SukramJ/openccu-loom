@@ -25,7 +25,7 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **The last way to log in cannot be removed.** Deleting the last API token, or
   deleting or switching off the last CCU whose users log in, or switching the
   only login off in the settings, is answered with 409 while no other login
-  exists. Create a local administrator first. API 21.23.0.
+  exists. Create a local administrator first. API 21.24.0.
 - **The Home Assistant login is taken over only from the Supervisor's own
   address** (`172.30.32.2`), no longer from its whole Docker network. A
   `trusted_proxy_cidr` you have set stays as it is.
@@ -75,6 +75,23 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   of the request.
 - CCU add-on: the check for a new version verifies GitHub's certificate and
   shows only a version number.
+- **Roller shutters on a HmIP blind actuator are no longer shown with slats in
+  Homematic(IP) Local**
+  ([homematicip_local#1513](https://github.com/SukramJ/homematicip_local/issues/1513)).
+  Loom now reports whether a channel of an actuator such as the HmIPW-DRBL4 is
+  set to roller shutter or blind on the CCU (`operation_mode` in the state of
+  the cover). API 21.23.0.
+- **MQTT: a HmIP blind actuator set to roller shutter has no slats any more**
+  in Home Assistant. An existing cover of such a channel loses its tilt control;
+  position, open, close and stop stay. After a change of the setting on the CCU,
+  Loom announces the cover again.
+- **REST and WebSocket no longer list data points Loom keeps to itself**
+  (`COMBINED/LEVEL_COMBINED` of blinds, `COMBINED/HSCOLOR` of colour lights).
+  Homematic(IP) Local tried to create a sensor for each and logged
+  `Route not found in OpenAPI spec`.
+- **MQTT: no more warning about `tilt_opened_value` and `tilt_closed_value`** in
+  Home Assistant for every blind. Loom leaves out both deprecated options;
+  opening and closing the slats works as before.
 
 ## [0.128.0] - 2026-12-30
 

@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
+	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
@@ -278,21 +279,59 @@ func TestBlindIPCombinedFormatInverted(t *testing.T) {
 	}
 }
 
-// Blind.OperationMode records CHANNEL_OPERATION_MODE updates.
-func TestBlindOperationMode(t *testing.T) {
-	w := &putWriter{}
-	b := newBlindRig(t, "VCU9000002:1", w, custom.CoverCapabilities{}, BlindKindIP)
-	_, ok := b.OperationMode()
-	if ok {
-		t.Fatal("fresh blind must not report OperationMode")
+// TestBlindReportsOperationModeOfStateChannel pins where a HmIP blind reads
+// CHANNEL_OPERATION_MODE and how: the parameter is an ENUM in the MASTER
+// paramset of the transmitter channel in front of the blind's own channel (the
+// HmIPW-DRBL4 carries it on 1, 5, 9 and 13, its covers sit on 2, 6, 10 and 14),
+// and the CCU sends the index. A client shows a blind in SHUTTER mode without
+// slats, so the label has to reach the state.
+func TestBlindReportsOperationModeOfStateChannel(t *testing.T) {
+	t.Parallel()
+	d := device.New(device.Config{InterfaceID: "HmIP-RF", Address: "DRBL4", Model: "HmIPW-DRBL4"})
+	state := d.AddChannel("DRBL4:1", 1, "BLIND_TRANSMITTER", hmenum.ParamsetKeyValues)
+	own := d.AddChannel("DRBL4:2", 2, "BLIND_VIRTUAL_RECEIVER", hmenum.ParamsetKeyValues)
+	for _, p := range []hmenum.Parameter{hmenum.ParameterLevel, hmenum.ParameterLevel2} {
+		own.Put(generic.NewFloat(generic.Spec{
+			Key:        hmtypes.DataPointKey{ChannelAddress: own.Address, ParamsetKey: hmenum.ParamsetKeyValues, Parameter: string(p)},
+			Descriptor: hmproto.ParameterData{Type: hmenum.ParameterTypeFloat},
+			Writer:     &putWriter{},
+		}))
 	}
-	b.OnOperationMode("SHUTTER")
-	mode, ok := b.OperationMode()
-	if !ok {
-		t.Fatal("OperationMode not observed after OnOperationMode")
+	mode := generic.NewSelect(generic.Spec{
+		Key: hmtypes.DataPointKey{
+			ChannelAddress: state.Address,
+			ParamsetKey:    hmenum.ParamsetKeyMaster,
+			Parameter:      string(hmenum.ParameterChannelOperationMode),
+		},
+		Descriptor: hmproto.ParameterData{Type: hmenum.ParameterTypeEnum, ValueList: []string{"SHUTTER", "BLIND"}},
+	})
+	state.PutMaster(mode)
+	b := NewBlind(BlindConfig{
+		Channel: own,
+		Writer:  &putWriter{},
+		Kind:    BlindKindIP,
+		Group: custom.RebasedChannelGroupConfig{ChannelFields: map[int]map[hmenum.Field]custom.FieldValue{
+			1: {hmenum.FieldOperationMode: custom.Bare(hmenum.ParameterChannelOperationMode)},
+		}},
+	})
+
+	stateMode := func() string {
+		out, ok := b.State().(*payload.BlindState)
+		if !ok {
+			t.Fatalf("State() = %T, want *payload.BlindState", b.State())
+		}
+		return out.OperationMode
 	}
-	if mode != "SHUTTER" {
-		t.Errorf("OperationMode=%q, want SHUTTER", mode)
+	if got := stateMode(); got != "" {
+		t.Errorf("operation_mode = %q before the CCU answered, want it absent", got)
+	}
+	mode.OnEvent(int32(0))
+	if got := stateMode(); got != "SHUTTER" {
+		t.Errorf("operation_mode = %q for index 0, want SHUTTER", got)
+	}
+	mode.OnEvent(int32(1))
+	if got := stateMode(); got != "BLIND" {
+		t.Errorf("operation_mode = %q after a change to index 1, want BLIND", got)
 	}
 }
 

@@ -232,6 +232,7 @@ func (b *Blind) State() payload.StatePayload {
 	if dir, ok := b.Direction(); ok {
 		out.Direction = directionString(dir)
 	}
+	out.OperationMode = b.OperationMode()
 	return out
 }
 
@@ -443,10 +444,12 @@ func (e *coverEntity) BuildDiscovery(ctx hadiscovery.Context, comp *hadiscovery.
 		fields.TiltStatusTemplate = "{{ value_json.val.current_tilt_position }}"
 		fields.TiltCommandTopic = e.MethodTopic(ctx, "set_tilt")
 		fields.TiltCommandTemplate = "{{ (value | float / 100) }}"
+		// Open at 100 and closed at 0 are Home Assistant's defaults and stay
+		// undeclared: the options that spell them out are deprecated
+		// (tilt_opened_value, tilt_closed_value) or unknown to older versions
+		// (open_tilt_position, closed_tilt_positions).
 		fields.TiltMin = new(0)
 		fields.TiltMax = new(100)
-		fields.TiltOpenedValue = new(100)
-		fields.TiltClosedValue = new(0)
 	}
 	comp.Fields = fields
 	return nil
@@ -522,7 +525,10 @@ func (b *Blind) HADiscoveryEntity() hamodel.Entity {
 		variant = VariantBlind
 	}
 	entity.Description.DeviceClass = hamodel.DeviceClass(VariantString(variant))
-	entity.tilt = true
+	// An actuator set to roller shutter has no slats: it is announced as the
+	// plain cover Homematic(IP) Local shows for it. A mode the CCU has not
+	// reported keeps the tilt.
+	entity.tilt = !b.drivesShutter()
 	return entity
 }
 
