@@ -424,7 +424,7 @@ bus.Publish(hmevent.DataPointValueChanged{ /* ... */ })
 
 **Callback servers** — two listeners, both shared across all centrals:
 XML-RPC over HTTP on `rpc_callback.port` (default `:8120`, routed by URL path
-`/RPC2/<central_name>`, accepts a `port_range`), and BIN-RPC over raw TCP on
+`/RPC2/<secret segment>` — one per central, stored, never logged, ADR 0100 — accepts a `port_range`), and BIN-RPC over raw TCP on
 `rpc_callback.bin_port` (default `:8129`, routed by `interface_id` in the
 envelope, no range equivalent).
 

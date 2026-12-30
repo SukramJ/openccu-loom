@@ -28,6 +28,7 @@ func centralStateTables() []string {
 		"visibility_unignore",
 		"channel_flags",
 		"measurement_recording_overrides",
+		"callback_paths",
 	}
 }
 

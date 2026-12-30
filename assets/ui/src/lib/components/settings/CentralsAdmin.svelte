@@ -494,9 +494,9 @@
     return [...out, ...storedExtras()];
   }
 
-  // A central name is a path segment of the callback URL the daemon
-  // announces to the CCU (`/RPC2/<name>`), so the daemon only accepts
-  // letters, digits, "-" and "_". Mirrors hmtypes.ValidateCentralName.
+  // A central name is part of interface ids, MQTT topics and REST paths and
+  // names the CCU's callback route, so the daemon only accepts letters,
+  // digits, "-" and "_". Mirrors hmtypes.ValidateCentralName.
   const CENTRAL_NAME_RE = /^[A-Za-z0-9_-]+$/;
 
   // sanitizeCentralName makes an SSDP friendly name usable as a central name:

@@ -90,6 +90,43 @@ func TestCentralCallbackRouteReportsToTheCentralsObserver(t *testing.T) {
 	}
 }
 
+// TestACentralWithACallbackPathAnswersOnNothingElse pins the point of the
+// secret path: the announced path reaches the central, and neither its name
+// nor the bare root does, although it is the only central.
+func TestACentralWithACallbackPathAnswersOnNothingElse(t *testing.T) {
+	t.Parallel()
+	const secret = "K7QZ2M4X9T3B6V8N5R1C0HJWDY"
+	recv := newTestReceiver(t, true, false)
+	obs := &recordingObserver{}
+	startTestCCUConnection(t, WireDeps{
+		CallbackReceiver:    recv,
+		CallbackHostFor:     func(*config.CentralConfig) string { return "127.0.0.1" },
+		CallbackObserverFor: func(string) receiver.Observer { return obs },
+		CallbackPath:        func(context.Context, string) CallbackPath { return CallbackPath{Segment: secret} },
+	}, config.CentralConfig{Name: "ccu-a"}, newTestCentralNamed(t, "ccu-a"))
+
+	base := strings.TrimSuffix(xmlrpcRouteURL(t, recv, "ccu-a"), "/RPC2/ccu-a")
+	for path, want := range map[string]int{
+		"/RPC2/" + secret: http.StatusOK,
+		"/RPC2/ccu-a":     http.StatusNotFound,
+		"/RPC2":           http.StatusNotFound,
+		"/":               http.StatusNotFound,
+	} {
+		resp, err := http.Post(base+path, "text/xml", strings.NewReader(listDevicesCall)) //nolint:noctx // short-lived local round trip
+		if err != nil {
+			t.Fatalf("POST %s: %v", path, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("POST %s = %d, want %d", path, resp.StatusCode, want)
+		}
+	}
+	// The diagnostics name the central, not its path.
+	if got := obs.seen(); !slices.Equal(got, []string{"ccu-a"}) {
+		t.Errorf("observed routes = %v, want [ccu-a]", got)
+	}
+}
+
 // TestAnInterfaceWithoutItsListenerIsNotServed pins the degraded receiver:
 // an interface whose callback listener did not bind is left out of the
 // connection, and the others are still served. A CUxD configured next to

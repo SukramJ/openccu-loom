@@ -811,9 +811,9 @@ func (s *Store) layerCentrals(ctx context.Context, cfg *config.Config, srcs map[
 	return nil
 }
 
-// centralRowRoutable reports whether the callback router can match the row's
-// name. The name is a path segment of the callback URL the daemon announces
-// to the CCU, and the router rejects any segment outside the allowlist, so a
+// centralRowRoutable reports whether the callback receiver takes the row's
+// name. The name is the central's route there, and the receiver refuses any
+// name outside the allowlist, so a
 // central whose stored name fails here is brought up, reports healthy and
 // receives no push event ever — every data point stays unobserved.
 //

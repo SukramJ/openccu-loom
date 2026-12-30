@@ -356,6 +356,9 @@ func (h *Harness) RestartAfterWithoutBridge(t *testing.T, between func(dataDir, 
 	h.RestartAfter(t, between)
 }
 
+// DataDir is the daemon's data directory, where its database lies.
+func (h *Harness) DataDir() string { return h.dataDir }
+
 // Offline runs the daemon binary with args against the harness's
 // configuration (`--config` appended) and returns its combined output and
 // error, for the offline commands (`matter reset`, `secret rotate`). The

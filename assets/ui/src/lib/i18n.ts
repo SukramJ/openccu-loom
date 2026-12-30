@@ -2644,7 +2644,7 @@ const EN: Catalog = {
   "centrals.confirm_delete_body":
     'Remove CCU "{name}"? Devices managed by this CCU will become unavailable.',
   "centrals.field.name": "Name",
-  "centrals.field.name_hint": "Letters, digits, - and _ only — the name becomes part of the callback URL the CCU pushes events to.",
+  "centrals.field.name_hint": "Letters, digits, - and _ only — the name becomes part of MQTT topics and addresses.",
   "centrals.field.host": "Host",
   "centrals.field.interfaces": "Interfaces",
   "centrals.field.port": "Port",
@@ -7148,7 +7148,7 @@ const DE: Catalog = {
   "centrals.confirm_delete_body":
     'CCU "{name}" wirklich entfernen? Geräte dieser CCU werden nicht mehr erreichbar sein.',
   "centrals.field.name": "Name",
-  "centrals.field.name_hint": "Nur Buchstaben, Ziffern, - und _ — der Name wird Teil der Callback-URL, an die die CCU Ereignisse sendet.",
+  "centrals.field.name_hint": "Nur Buchstaben, Ziffern, - und _ — der Name wird Teil von MQTT-Topics und Adressen.",
   "centrals.field.host": "Host",
   "centrals.field.interfaces": "Interfaces",
   "centrals.field.port": "Port",

@@ -20,8 +20,8 @@ import (
 // TestBootSkipsAndReportsAStoredCentralWithAnUnroutableName pins the boot
 // behaviour for a central row that predates the name allowlist.
 //
-// The name is a path segment of the callback URL the daemon announces to the
-// CCU, and the callback router refuses any segment outside the allowlist. A
+// The name is the central's route on the callback receiver, which refuses any
+// name outside the allowlist. A
 // row like `CCU Wohnzimmer` therefore produced a CCU that connected, loaded
 // its devices, reported healthy on /health — and received not one push event,
 // so every data point stayed unobserved for the life of the process. The write

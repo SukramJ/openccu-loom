@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	gosql "database/sql"
 	"errors"
 	"log/slog"
@@ -137,6 +138,41 @@ func serialRecorder(store *sqlite.CentralsStore, logger *slog.Logger) func(ctx c
 			logger.Debug("central.serial.backfill_no_row",
 				slog.String("central", centralName), slog.String("serial", serial))
 		}
+	}
+}
+
+// callbackPathStoreTimeout bounds one access to the stored callback paths.
+const callbackPathStoreTimeout = 10 * time.Second
+
+// callbackPaths returns the WireDeps.CallbackPath callback: a central's stored
+// callback path, drawn on first use. Without a readable store it draws one for
+// this bring-up: the central's name is no secret and is never the fallback. The
+// store is read whether or not ctx has ended, so a bring-up that is being torn
+// down does not look like a failing store. The path is not logged.
+func callbackPaths(db *gosql.DB, logger *slog.Logger) func(ctx context.Context, centralName string) adapter.CallbackPath {
+	return func(ctx context.Context, centralName string) adapter.CallbackPath {
+		if db == nil {
+			return adapter.CallbackPath{Segment: rand.Text()}
+		}
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callbackPathStoreTimeout)
+		defer cancel()
+		segment, owed, err := sqlite.CallbackPath(sctx, db, centralName)
+		if err != nil {
+			logger.Warn("callback.path.store_failed",
+				slog.String("central", centralName), slog.String("err", err.Error()),
+				slog.String("hint", "the CCU gets a callback address that is not kept for the next start"))
+			return adapter.CallbackPath{Segment: rand.Text()}
+		}
+		path := adapter.CallbackPath{Segment: segment}
+		if owed {
+			path.NameReleased = func(ctx context.Context) {
+				if err := sqlite.CallbackNameReleased(ctx, db, centralName); err != nil {
+					logger.Warn("callback.path.release_not_recorded",
+						slog.String("central", centralName), slog.String("err", err.Error()))
+				}
+			}
+		}
+		return path
 	}
 }
 
@@ -291,6 +327,7 @@ func wireSouthbound(ctx context.Context, d southboundWiringDeps, availClosers *[
 		CallbackReceiver:    d.callbackReceiver,
 		CallbackObserverFor: d.callbackObserver,
 		CallbackHostFor:     d.callbackHost,
+		CallbackPath:        callbackPaths(d.db, d.logger),
 		Backup:              backupAdapter,
 		Visibility:          d.visReg,
 		MasterValues:        d.masterValuesStore,

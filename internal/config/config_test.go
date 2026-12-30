@@ -119,8 +119,8 @@ centrals:
 	if err == nil {
 		t.Fatal("a central name outside the callback-URL allowlist must be rejected on its own")
 	}
-	if !strings.Contains(err.Error(), "callback URL") {
-		t.Errorf("the unroutable-name rejection must name the callback URL, got: %v", err)
+	if !strings.Contains(err.Error(), "MQTT topics") {
+		t.Errorf("the unroutable-name rejection must say what the name is part of, got: %v", err)
 	}
 	if strings.Contains(err.Error(), "topic segment") {
 		t.Errorf("the two central-name rules must not share one message, got: %v", err)

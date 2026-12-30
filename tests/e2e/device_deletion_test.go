@@ -7,7 +7,6 @@ package e2e
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -68,28 +67,15 @@ func TestE2EADeletionIsCheckedAgainstTheSystem(t *testing.T) {
 	}
 }
 
-// forgeDeletion sends the daemon a deleteDevices call for addr, as any
-// program on this host can.
+// forgeDeletion sends the daemon a deleteDevices call for addr on the CCU's
+// callback path, as whoever reads the unencrypted callbacks can.
 func forgeDeletion(t *testing.T, h *harness.Harness, addr string) {
 	t.Helper()
-	var port int
-	for line := range strings.SplitSeq(h.Logs(), "\n") {
-		var rec struct {
-			Msg  string `json:"msg"`
-			Port int    `json:"port"`
-		}
-		if json.Unmarshal([]byte(line), &rec) == nil && rec.Msg == "callback.listen" {
-			port = rec.Port
-		}
-	}
-	if port == 0 {
-		t.Fatal("the daemon did not log its callback port")
-	}
 	body := fmt.Sprintf(`<?xml version="1.0"?><methodCall><methodName>deleteDevices</methodName><params>`+
 		`<param><value><string>%s-HmIP-RF</string></value></param>`+
 		`<param><value><array><data><value><string>%s</string></value></data></array></value></param>`+
 		`</params></methodCall>`, harness.CentralName, addr)
-	url := fmt.Sprintf("http://127.0.0.1:%d/RPC2/%s", port, harness.CentralName)
+	url := fmt.Sprintf("http://127.0.0.1:%d/RPC2/%s", callbackPort(t, h), storedCallbackPath(t, h))
 	resp, err := http.Post(url, "text/xml", strings.NewReader(body)) //nolint:gosec,noctx // the daemon under test on loopback
 	if err != nil {
 		t.Fatalf("POST deleteDevices: %v", err)

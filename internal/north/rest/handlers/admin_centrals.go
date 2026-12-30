@@ -306,8 +306,8 @@ func CreateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 				problem.New(problem.TypeValidation, r, "Missing name", "central name is required"))
 			return
 		}
-		// The name becomes a path segment of the callback URL announced to
-		// the CCU. Refusing it here is the only place an operator gets an
+		// The name becomes the central's route on the callback receiver.
+		// Refusing it here is the only place an operator gets an
 		// explanation — at callback time the symptom is a CCU that pushes
 		// nothing, with nothing pointing at the name.
 		if err := hmtypes.ValidateCentralName(row.Name); err != nil {

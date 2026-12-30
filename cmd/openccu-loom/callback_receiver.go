@@ -19,8 +19,8 @@ import (
 )
 
 // callbackReceiver is the daemon's one callback receiver: the XML-RPC
-// listener every CCU interface process calls back on (routed by
-// `/RPC2/<central_name>`) and the BIN-RPC listener CUxD calls back on
+// listener every CCU interface process calls back on (routed by the
+// central's secret path, `/RPC2/<segment>`) and the BIN-RPC listener CUxD calls back on
 // (routed by the interface id in every call).
 //
 // The two listeners share one [receiver.Receiver] because a central's

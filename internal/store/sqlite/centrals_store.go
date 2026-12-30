@@ -173,9 +173,8 @@ func (s *CentralsStore) Put(ctx context.Context, r CentralRow) error {
 	if r.Name == "" {
 		return errors.New("sqlite: central name required")
 	}
-	// The name is a path segment of the callback URL this central announces
-	// to its CCU, so a row the callback router cannot match must never be
-	// persisted — it would come back on every restart as a CCU that pushes
+	// The name is this central's route on the callback receiver, so a row the
+	// receiver refuses must never be persisted — it would come back on every restart as a CCU that pushes
 	// nothing.
 	if err := hmtypes.ValidateCentralName(r.Name); err != nil {
 		return fmt.Errorf("sqlite: %w", err)
