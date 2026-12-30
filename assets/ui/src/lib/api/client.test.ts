@@ -764,6 +764,11 @@ describe("friendlyError — validation and conflict responses", () => {
     expect(friendlyError(err, translate)).toBe("api.error.unencodable_string");
   });
 
+  it("says that a newer write overtook this one", async () => {
+    const err = await errorFrom(409, { code: "conflict", title: "Superseded by a newer write" });
+    expect(friendlyError(err, translate)).toBe("api.error.superseded");
+  });
+
   it("falls back to the framed status when the body carries no detail", async () => {
     const err = await errorFrom(409, "");
     expect(friendlyError(err, translate)).toBe(

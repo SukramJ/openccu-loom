@@ -2830,6 +2830,11 @@ export function friendlyError(
     if (err.problemTitle === "Unencodable string") {
       return t("api.error.unencodable_string");
     }
+    // The daemon's fixed title for a write a newer one overtook, from the
+    // same place.
+    if (err.problemTitle === "Superseded by a newer write") {
+      return t("api.error.superseded");
+    }
     // Everything else (400 / 409 / 422 / 423 …): `err.message` is the
     // machine string `API <status> <path>: <detail>`, which leaks the REST
     // path into an operator-facing surface and is never localized. Keep the

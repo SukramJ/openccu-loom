@@ -240,6 +240,11 @@ func PatchChannel(admin DeviceAdmin) http.HandlerFunc {
 // carry is a conflict whose detail lists their paths (409), so the caller
 // can pick one; everything else is an upstream failure (502).
 func writeAssignmentError(w http.ResponseWriter, r *http.Request, title string, err error) {
+	// A text the CCU cannot store has its own answer.
+	if errors.Is(err, hmerr.ErrUnencodableString) {
+		writeServerError(w, r, http.StatusBadRequest, problem.TypeValidation, title, err)
+		return
+	}
 	switch {
 	case errors.Is(err, interfaces.ErrChannelNotFound):
 		problem.Write(w, http.StatusNotFound,

@@ -251,6 +251,11 @@ func writeTaxonomyError(w http.ResponseWriter, r *http.Request, err error) {
 	if problem.WriteFeatureUnavailable(w, r, err) {
 		return
 	}
+	// A text the CCU cannot store has its own answer.
+	if errors.Is(err, hmerr.ErrUnencodableString) {
+		writeServerError(w, r, http.StatusBadRequest, problem.TypeValidation, "Taxonomy change failed", err)
+		return
+	}
 	switch {
 	case errors.Is(err, hub.ErrCentralNotFound), errors.Is(err, hub.ErrRoomNotFound), errors.Is(err, hub.ErrFunctionNotFound):
 		problem.Write(w, http.StatusNotFound, problem.New(problem.TypeNotFound, r, "Not found", err.Error()))

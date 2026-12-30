@@ -88,6 +88,8 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **Webhook: many value changes no longer push out an alarm report.** Reports of
   the alarm system and of Security & Safety have a queue of their own and are
   sent first when the receiver was slow or down.
+- A switch or dimmer no longer jumps back for a moment when an older command fails
+  while a newer one is on its way.
 - Values and device reports that name an interface the CCU does not have are
   ignored.
 - Many device reports at once, as after a firmware update of several devices,
@@ -137,6 +139,23 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
 - **openccu-lite: Settings → CCUs is visible by default.** The key anchor is
   entered there after a move to hardware with another serial. To hide the tab,
   use Settings → Navigation & views.
+- **systemd: the restart button needs your confirmation.** Loom offered a restart
+  under every systemd service, but a service with `Restart=on-failure` stayed off
+  afterwards. The button and the MQTT command `maintenance/set/restart` now work
+  only when the unit has `Restart=always` and
+  `Environment=OPENCCU_LOOM_SUPERVISOR=1`. Docker, Kubernetes and the add-ons work
+  as before; `0` switches the restart off there.
+- **When two writes to the same value overtake each other, the newer one counts.**
+  An older write that was still waiting is no longer sent afterwards, not even in
+  part if it sets several values; it answers 409 with "Superseded by a newer write" (`superseded` over WebSocket). API 21.25.0.
+- **Texts for the CCU with characters it cannot store** (€, emoji, Cyrillic) are
+  refused in room and function names and system variables too, before anything is
+  sent.
+- The connection to the device interfaces of a CCU ignores `HTTP_PROXY` and
+  `HTTPS_PROXY`.
+- **go-hmrpc v0.2.15 → v0.3.0**, go-mqtt v1.9.2 → v1.10.0, go-hamqtt
+  v0.45.1 → v0.46.0, go-openccu-data v0.6.4 → v0.6.5 and, for tests, godevccu
+  v0.17.0 → v0.18.0.
 
 ## [0.128.0] - 2026-12-30
 

@@ -61,6 +61,10 @@ func TestUnencodableStringKeepsItsCodeThroughTheErrorWrappers(t *testing.T) {
 	if got := wrapDomainError("rename", refused).Code; got != CommandErrorUnencodableString {
 		t.Errorf("wrapDomainError code = %q, want %q", got, CommandErrorUnencodableString)
 	}
+	overtaken := fmt.Errorf("setValue: %w", hmerr.ErrSuperseded)
+	if got := wrapDomainError("set_value", overtaken).Code; got != CommandErrorSuperseded {
+		t.Errorf("superseded write: code = %q, want %q", got, CommandErrorSuperseded)
+	}
 	ordinary := errors.New("CCU refused")
 	if got := commandErr(CommandErrorInternal, "add_link: ", ordinary).Code; got != CommandErrorInternal {
 		t.Errorf("ordinary failure: code = %q, want %q", got, CommandErrorInternal)

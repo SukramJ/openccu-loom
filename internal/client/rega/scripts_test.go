@@ -259,8 +259,8 @@ func TestScriptsWithoutPlaceholdersAreParamFree(t *testing.T) {
 			if err != nil {
 				t.Fatalf("loadScript(%q): %v", s, err)
 			}
-			if placeholderPattern.MatchString(body) {
-				t.Errorf("script %q unexpectedly contains ##NAME## placeholders", s)
+			if _, err := substitute(body, nil, nil); err != nil {
+				t.Errorf("script %q unexpectedly contains ##NAME## placeholders: %v", s, err)
 			}
 		})
 	}

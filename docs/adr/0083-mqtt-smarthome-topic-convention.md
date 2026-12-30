@@ -238,6 +238,13 @@ restarts the process" — a `standalone` daemon may or may not be supervised.
 The bridges have no such predicate today; `go-hamqtt` takes a `Supervised`
 answer from the consumer, and a bridge that cannot answer refuses.
 
+**Amendment, 2026-12-30.** systemd as parent no longer counts: a unit with
+`Restart=on-failure` does not start the daemon again after a clean exit, and
+the daemon cannot read which policy its unit has. A unit with
+`Restart=always` sets `OPENCCU_LOOM_SUPERVISOR=1`. The predicate is now
+`publisher.DetectSupervised` of `go-hamqtt`, shared with the bridges; `0`
+switches the restart off in a container without a restart policy.
+
 **Security** (§7): anyone who may publish on the broker can restart an
 instance or raise its log level. On REST the restart is admin-gated; on MQTT
 the only gate is the broker's ACLs (an adapter needs `<name>/#` and the

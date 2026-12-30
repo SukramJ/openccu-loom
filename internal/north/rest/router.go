@@ -571,9 +571,8 @@ type Deps struct {
 	// EnableRestartEndpoint, when true, mounts
 	// `POST /api/v1/system/restart` and lets an admin trigger a
 	// graceful shutdown via the SPA. False keeps the endpoint
-	// unmounted so deployments without a supervisor (no
-	// systemd / Docker restart-policy) cannot accidentally take
-	// themselves offline.
+	// unmounted so deployments nothing restarts cannot accidentally
+	// take themselves offline.
 	EnableRestartEndpoint bool
 	// StatusMetrics receives the per-response status-code counts the
 	// `rest.5xx` / `rest.4xx` health gauges read. Nil disables the

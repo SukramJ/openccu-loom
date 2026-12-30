@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.24.0
+  version: 21.25.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -910,6 +910,7 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409": { $ref: "#/components/responses/Conflict" }
         "423":
           $ref: "#/components/responses/Locked"
         "502":
@@ -1078,6 +1079,7 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409": { $ref: "#/components/responses/Conflict" }
         "423":
           $ref: "#/components/responses/Locked"
         "502":
@@ -4314,6 +4316,7 @@ paths:
         "204": { description: Accepted }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/BadRequest" }
         "423": { $ref: "#/components/responses/Locked" }
         "502": { $ref: "#/components/responses/BadGateway" }
@@ -4813,6 +4816,7 @@ paths:
               schema: { $ref: "#/components/schemas/ParamsetWriteResult" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "423": { $ref: "#/components/responses/Locked" }
         "502": { $ref: "#/components/responses/BadGateway" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
@@ -7052,7 +7056,9 @@ paths:
         - openIdConnect: [admin]
       description: |
         Sends SIGTERM to the daemon's own process. In supervised
-        deployments (systemd, Docker restart-policy) the process
+        deployments (Docker restart policy, Kubernetes, an add-on, a
+        systemd unit with `Restart=always` that sets
+        `OPENCCU_LOOM_SUPERVISOR=1`) the process
         comes back automatically; in development the operator
         starts it manually after observing the shutdown.
       tags: [system]
@@ -9759,7 +9765,10 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     Conflict:
-      description: Request conflicts with current server state
+      description: >-
+        Request conflicts with current server state. For a write to the CCU,
+        a newer write to one of its parameters was sent instead, and nothing
+        of this one
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }

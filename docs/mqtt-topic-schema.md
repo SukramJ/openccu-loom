@@ -854,7 +854,7 @@ false` switches all of it off (and `info.maintenance` then reads `false`).
 | Topic | Effect |
 |---|---|
 | `<name>/maintenance/set/loglevel` | `error` / `warn` / `info` / `debug` (any case, plain or `{"val": …}`) sets the **root level** of the daemon's log-level registry; per-path overrides are untouched; not persisted |
-| `<name>/maintenance/set/restart` | graceful shutdown (`connected` → `0`, exit 0) for the supervisor to restart — **only** when a supervisor is detected (`OPENCCU_LOOM_SUPERVISOR=1`, systemd as parent, Kubernetes, or `/.dockerenv`, the same predicate the REST restart is mounted behind); otherwise refused and logged at `warn`. Shares the REST restart's 30 s once-only latch and SIGTERM path and writes the same audit entry. Fires on any non-retained payload, the empty one included |
+| `<name>/maintenance/set/restart` | graceful shutdown (`connected` → `0`, exit 0) for the supervisor to restart — **only** when a supervisor is detected (`OPENCCU_LOOM_SUPERVISOR=1`, Kubernetes, or `/.dockerenv`; a systemd unit needs `Restart=always` and the variable; the same predicate the REST restart is mounted behind); otherwise refused and logged at `warn`. Shares the REST restart's 30 s once-only latch and SIGTERM path and writes the same audit entry. Fires on any non-retained payload, the empty one included |
 | `<name>/maintenance/stats` | retained, every `north.mqtt.maintenance.stats_interval_seconds` (default 60, `0` = off): `rss`, `heapUsed`, `heapTotal`, `cpu`, `uptime`, `ts` |
 
 Retained maintenance commands are ignored. Any other item under

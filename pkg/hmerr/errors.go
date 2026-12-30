@@ -76,6 +76,12 @@ var (
 	// currently selected backend.
 	ErrUnsupported = hmrpc.ErrUnsupported
 
+	// ErrSuperseded signals a write that was not sent because a newer one to
+	// the same parameter was: the caller's value is out of date, and nothing
+	// is wrong with the CCU. Callers answer with HTTP 409 / WS code
+	// "superseded".
+	ErrSuperseded = rpcrel.ErrSuperseded
+
 	// ErrUnencodableString signals that a string value carries a character
 	// the CCU transports cannot represent. XML-RPC and BIN-RPC speak
 	// ISO-8859-1 end to end (the CCU stores and displays Latin-1; libXmlRpc

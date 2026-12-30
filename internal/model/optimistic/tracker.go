@@ -78,6 +78,8 @@ type Snapshot[T comparable] struct {
 	// Superseded holds the targets a later send replaced since then,
 	// without duplicates. Read-only: the slice is shared.
 	Superseded []T
+	// Send names the latest send, for [Tracker.FailSend].
+	Send uint64
 }
 
 // Tracker is one optimistic-update state machine. Methods are concur-
@@ -91,7 +93,8 @@ type Snapshot[T comparable] struct {
 //  2. ConfirmOne() — called when a CCU event arrives. Decrements
 //     PendingSends; once it hits zero the caller clears the tracker
 //     (or relies on the wrapper's automatic clear).
-//  3. Rollback() — called on timeout / send error. Resets the tracker
+//  3. Rollback() — called on timeout; FailSend() on a send error, which
+//     rolls back only for the latest send. Resets the tracker
 //     and returns the (rolledBack, restored, restoredSet) tuple so
 //     the caller can revert the cached data-point value.
 //
@@ -108,9 +111,15 @@ type Tracker[T comparable] struct {
 	initialSet    bool
 	superseded    []T
 	pendingSends  int
-	sentAt        time.Time
-	timeout       *time.Timer
-	timeoutStop   chan struct{}
+	// send numbers the sends of the tracker's lifetime; firstSend is the
+	// one that made it active.
+	send, firstSend uint64
+	// latestConfirmed is set while a report has confirmed the latest value
+	// and earlier sends are still pending.
+	latestConfirmed bool
+	sentAt          time.Time
+	timeout         *time.Timer
+	timeoutStop     chan struct{}
 
 	done chan struct{}
 }
@@ -154,14 +163,16 @@ func (t *Tracker[T]) Snapshot() Snapshot[T] {
 		Initial:       t.initial,
 		InitialSet:    t.initialSet,
 		Superseded:    t.superseded[:len(t.superseded):len(t.superseded)],
+		Send:          t.send,
 	}
 }
 
 // Apply records a new optimistic value. The first apply on a fresh
 // tracker captures `current` as the rollback anchor; subsequent
-// applies bump PendingSends and refresh `sentAt`.
-func (t *Tracker[T]) Apply(value, current T, currentSet bool) {
-	t.ApplyBurst(value, current, currentSet, 0)
+// applies bump PendingSends and refresh `sentAt`. The result names the send
+// for [Tracker.FailSend].
+func (t *Tracker[T]) Apply(value, current T, currentSet bool) uint64 {
+	return t.ApplyBurst(value, current, currentSet, 0)
 }
 
 // ApplyBurst records a new optimistic value where the caller already
@@ -171,15 +182,18 @@ func (t *Tracker[T]) Apply(value, current T, currentSet bool) {
 // the rollback timer waits for *all* expected echoes before firing.
 //
 // additionalPending<=0 is identical to [Apply].
-func (t *Tracker[T]) ApplyBurst(value, current T, currentSet bool, additionalPending int) {
+func (t *Tracker[T]) ApplyBurst(value, current T, currentSet bool, additionalPending int) uint64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.send++
+	t.latestConfirmed = false
 	if !t.active && t.pendingSends == 0 {
 		t.previousValue = current
 		t.previousSet = currentSet
 		t.initial = current
 		t.initialSet = currentSet
 		t.done = make(chan struct{})
+		t.firstSend = t.send
 	} else if !slices.Contains(t.superseded, t.value) {
 		t.superseded = append(t.superseded, t.value)
 	}
@@ -190,6 +204,7 @@ func (t *Tracker[T]) ApplyBurst(value, current T, currentSet bool, additionalPen
 		t.pendingSends += additionalPending
 	}
 	t.sentAt = time.Now()
+	return t.send
 }
 
 // Done returns the channel callers block on for the tracker to settle
@@ -214,6 +229,14 @@ func (t *Tracker[T]) ConfirmOne() bool {
 	return t.pendingSends == 0
 }
 
+// ConfirmLatest records that a report carried the latest value. The tracker
+// stays active while earlier sends are pending.
+func (t *Tracker[T]) ConfirmLatest() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.latestConfirmed = t.active
+}
+
 // Keep records a value the backend reported while the optimistic value
 // stays in place. The reported value is the state of the device, so it
 // becomes the rollback anchor. No-op on an inactive tracker.
@@ -233,6 +256,33 @@ func (t *Tracker[T]) Keep(reported T) {
 func (t *Tracker[T]) Rollback() (rolledBack, restored T, restoredSet, ok bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.rollbackLocked()
+}
+
+// FailSend records that the send [Tracker.Apply] named did not go out. The
+// latest send rolls back, with the results of [Tracker.Rollback]. An earlier
+// one is only taken off the pending count (ok=false): a newer value stands in
+// its place, and its own outcome decides about it. The count alone does not
+// say that the newer value is confirmed, because a repeated old report counts
+// too; the tracker settles here only after [Tracker.ConfirmLatest]. A send from before the
+// tracker last settled changes nothing.
+func (t *Tracker[T]) FailSend(send uint64) (rolledBack, restored T, restoredSet, ok bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.active && send == t.send {
+		return t.rollbackLocked()
+	}
+	if t.active && send >= t.firstSend {
+		if t.pendingSends > 1 {
+			t.pendingSends--
+		} else if t.latestConfirmed {
+			t.resetLocked()
+		}
+	}
+	return rolledBack, restored, false, false
+}
+
+func (t *Tracker[T]) rollbackLocked() (rolledBack, restored T, restoredSet, ok bool) {
 	if !t.active {
 		var zero T
 		return zero, zero, false, false
@@ -262,6 +312,7 @@ func (t *Tracker[T]) resetLocked() {
 	t.initialSet = false
 	t.superseded = nil
 	t.pendingSends = 0
+	t.latestConfirmed = false
 	t.sentAt = time.Time{}
 	if t.timeout != nil {
 		t.timeout.Stop()

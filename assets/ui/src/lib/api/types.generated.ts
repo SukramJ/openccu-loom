@@ -5957,7 +5957,9 @@ export interface paths {
         /**
          * Trigger a graceful daemon shutdown (admin-only)
          * @description Sends SIGTERM to the daemon's own process. In supervised
-         *     deployments (systemd, Docker restart-policy) the process
+         *     deployments (Docker restart policy, Kubernetes, an add-on, a
+         *     systemd unit with `Restart=always` that sets
+         *     `OPENCCU_LOOM_SUPERVISOR=1`) the process
          *     comes back automatically; in development the operator
          *     starts it manually after observing the shutdown.
          */
@@ -15357,7 +15359,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Request conflicts with current server state */
+        /** @description Request conflicts with current server state. For a write to the CCU, a newer write to one of its parameters was sent instead, and nothing of this one */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -16670,6 +16672,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             423: components["responses"]["Locked"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
@@ -16901,6 +16904,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             423: components["responses"]["Locked"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
@@ -20703,6 +20707,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["BadRequest"];
             423: components["responses"]["Locked"];
             502: components["responses"]["BadGateway"];
@@ -21798,6 +21803,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             423: components["responses"]["Locked"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];

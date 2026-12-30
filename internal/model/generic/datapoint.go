@@ -1136,8 +1136,11 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 		case matched:
 			if d.optimistic.Snapshot().PendingSends == 0 {
 				d.optimistic.Clear()
-			} else if ignoresOutdated {
-				d.holdReport(v)
+			} else {
+				d.optimistic.ConfirmLatest()
+				if ignoresOutdated {
+					d.holdReport(v)
+				}
 			}
 		case ignoresOutdated && isOutdatedReport(snap, v):
 			// The shown value does not change, so the update callbacks stay
@@ -1742,7 +1745,7 @@ func (d *DataPoint[T]) ApplyOptimistic(value any) func() {
 		// send fails — otherwise the value lingers until the rollback timer
 		// fires. Return a real send-error rollback, not a no-op. rollback is
 		// idempotent, so firing it more than once is safe.
-		return func() { d.rollback(RollbackReasonSendError) }
+		return func() { d.failSend(snap.Send) }
 	}
 
 	d.mu.RLock()
@@ -1750,7 +1753,7 @@ func (d *DataPoint[T]) ApplyOptimistic(value any) func() {
 	currentSet := d.observed
 	d.mu.RUnlock()
 
-	d.optimistic.Apply(typed, current, currentSet)
+	send := d.optimistic.Apply(typed, current, currentSet)
 
 	d.mu.Lock()
 	d.modifiedAt = time.Now()
@@ -1767,20 +1770,30 @@ func (d *DataPoint[T]) ApplyOptimistic(value any) func() {
 		d.rollback(RollbackReasonTimeout)
 	})
 
-	return func() {
-		d.rollback(RollbackReasonSendError)
-	}
+	return func() { d.failSend(send) }
 }
 
 // rollback drops the optimistic state, restores the previous
 // value, and notifies subscribers. Public methods (the timeout
-// goroutine, send-error path) use this rather than touching the
-// tracker directly.
+// goroutine) use this rather than touching the tracker directly.
 func (d *DataPoint[T]) rollback(reason RollbackReason) {
-	rolledBack, restored, restoredSet, ok := d.optimistic.Rollback()
-	if !ok {
-		return
+	if rolledBack, restored, restoredSet, ok := d.optimistic.Rollback(); ok {
+		d.restore(reason, rolledBack, restored, restoredSet)
 	}
+}
+
+// failSend rolls back after a send that did not go out, unless a newer one
+// has replaced its value: the shown value is then the newer one's, and its
+// own outcome decides about it.
+func (d *DataPoint[T]) failSend(send uint64) {
+	if rolledBack, restored, restoredSet, ok := d.optimistic.FailSend(send); ok {
+		d.restore(RollbackReasonSendError, rolledBack, restored, restoredSet)
+	}
+}
+
+// restore puts the value from before the optimistic one back and notifies
+// the subscribers.
+func (d *DataPoint[T]) restore(reason RollbackReason, rolledBack, restored T, restoredSet bool) {
 	d.mu.Lock()
 	if restoredSet {
 		d.value = restored
@@ -1888,7 +1901,7 @@ func (d *DataPoint[T]) sendAndObserve(
 	currentSet := d.observed
 	d.mu.RUnlock()
 
-	d.optimistic.Apply(typed, current, currentSet)
+	send := d.optimistic.Apply(typed, current, currentSet)
 
 	// Notify update subscribers immediately so the UI/MQTT layer
 	// shows the optimistic value without waiting for the CCU.
@@ -1929,7 +1942,7 @@ func (d *DataPoint[T]) sendAndObserve(
 	); err != nil {
 		// Wire failed → roll back immediately, before the timeout
 		// so observers see the truthful state right away.
-		d.rollback(RollbackReasonSendError)
+		d.failSend(send)
 		return err
 	}
 	return nil
