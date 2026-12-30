@@ -33,7 +33,9 @@ type releaseStep struct {
 var (
 	commitPinnedAction = regexp.MustCompile(`^[\w.-]+/[\w./-]+@[0-9a-f]{40}$`)
 	makeCall           = regexp.MustCompile(`(?m)\bmake\s+([a-z][a-z0-9-]*)`)
-	fetchedTool        = regexp.MustCompile(`(?:\bgo|\$\(GO\))\s+(?:run|install)\s+\S+@|\bnpx\s`)
+	fetchedTool        = regexp.MustCompile(`(?:\bgo|\$\(GO\))\s+(?:run|install)\s+\S+@|\bnpx\s|\bnpm\s+(?:exec|x|install)\b|\b(?:curl|wget)\b`)
+	makeVariable       = regexp.MustCompile(`\$\(([A-Z_]+)\)`)
+	toolVersion        = regexp.MustCompile(`(?:run|install)\s+[\w./-]+@(\S+)`)
 	exactVersion       = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 	pinnedImage        = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 )
@@ -51,9 +53,10 @@ var releaseStepWith = map[string]map[string]string{
 // TestReleaseWorkflowPublishesFromPinnedTools pins what may run in a release.
 // The job with write rights builds and publishes what users install, so a tool
 // that floats on the newest release, or a cache another workflow wrote, would
-// reach every installation with nobody having looked at it. Tools fetched at
-// run time therefore stay out of that job, every version is fixed, and no job
-// restores a cache.
+// reach every installation with nobody having looked at it. That job therefore
+// runs no tool fetched by hand, the versions of the tools it gets from actions
+// are fixed, and no job restores a cache. The locked npm tree of the SPA is
+// installed there; the base images of the containers are not covered.
 func TestReleaseWorkflowPublishesFromPinnedTools(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("../../.github/workflows/release.yml")
@@ -94,8 +97,10 @@ func TestReleaseWorkflowPublishesFromPinnedTools(t *testing.T) {
 				scripts = append(scripts, recipe)
 			}
 			script := strings.Join(scripts, "\n")
-			if strings.Contains(script, "@latest") {
-				t.Errorf("job %s runs a tool at @latest:\n%s", name, script)
+			for _, m := range toolVersion.FindAllStringSubmatch(expandMake(string(makefile), script), -1) {
+				if !exactVersion.MatchString(m[1]) {
+					t.Errorf("job %s fetches a tool at %q, want an exact version:\n%s", name, m[1], script)
+				}
 			}
 			if writes && fetchedTool.MatchString(script) {
 				t.Errorf("job %s has write rights and runs a tool it fetches:\n%s", name, script)
@@ -113,11 +118,15 @@ func TestReleaseWorkflowPublishesFromPinnedTools(t *testing.T) {
 				}
 			}
 			switch action {
-			case "actions/cache", "docker/setup-qemu-action":
+			case "actions/cache", "actions/cache/restore", "docker/setup-qemu-action":
 				t.Errorf("job %s uses %s: no caches, and QEMU runs a floating image with full rights", name, action)
 			case "goreleaser/goreleaser-action":
 				if v := env(step.With["version"]); !exactVersion.MatchString(v) {
 					t.Errorf("goreleaser version %q, want an exact one", v)
+				}
+			case "aquasecurity/trivy-action":
+				if v := env(step.With["version"]); writes || !exactVersion.MatchString(v) {
+					t.Errorf("Trivy version %q in job %s, want an exact one in a job without write rights", v, name)
 				}
 			case "docker/setup-buildx-action":
 				if o := env(step.With["driver-opts"]); !pinnedImage.MatchString(o) {
@@ -138,6 +147,19 @@ func hasWrite(permissions map[string]string) bool {
 		}
 	}
 	return false
+}
+
+// expandMake replaces the variables in s that the Makefile assigns with `:=`.
+// One that the environment can override (`?=`) stays as it is, so it does not
+// count as a fixed version.
+func expandMake(makefile, s string) string {
+	return makeVariable.ReplaceAllStringFunc(s, func(ref string) string {
+		name := makeVariable.FindStringSubmatch(ref)[1]
+		if m := regexp.MustCompile(`(?m)^` + name + `\s*:=\s*(\S+)\s*$`).FindStringSubmatch(makefile); m != nil {
+			return m[1]
+		}
+		return ref
+	})
 }
 
 // makeRecipe returns the recipe lines of target, or "" when it has none.

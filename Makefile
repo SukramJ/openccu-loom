@@ -87,7 +87,7 @@ GOLANGCI_LINT_VERSION ?= v2.16.0
 
 # Pinned because the release workflow runs it (make sbom): what a release
 # ships must not depend on what was published that morning.
-CYCLONEDX_GOMOD_VERSION ?= v1.12.0
+CYCLONEDX_GOMOD_VERSION := v1.12.0
 
 .PHONY: setup
 setup: ## install developer tooling and the pre-commit hook
