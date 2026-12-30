@@ -226,7 +226,7 @@ from the box's Addons page. A few things differ from a CCU:
   entities. `GET /api/v1/system/ccu` reports both values, and the mDNS
   record lists a moved central's anchor under `keys=` beside the live
   serial in `ccus=`. When you re-create a central for a replaced system,
-  enter the old serial as its anchor in the CCUs tab.
+  enter the old serial as its anchor under **Settings → CCUs**.
 
 - **The Config UI is served through the box's web server.** The add-on
   ships a validated lighttpd fragment (ADR 0078): the box proxies

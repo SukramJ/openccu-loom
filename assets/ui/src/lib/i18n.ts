@@ -2187,8 +2187,6 @@ const EN: Catalog = {
   "navviews.group.hide_all": "Hide all",
   "navviews.row.ha_owns": "Home Assistant provides this.",
   "navviews.row.box_owns": "The openccu-lite system provides this in its own interface.",
-  "navviews.row.multi_central_lite":
-    "Visible by default because this daemon serves {count} CCUs: the openccu-lite system only knows itself, so for the others this is the only editor there is.",
   "navviews.row.multi_central":
     "Visible by default because this daemon serves {count} CCUs: Home Assistant addresses one CCU per config entry, so for the others this is the only editor there is.",
   "navviews.row.locked": "Cannot be hidden — {why}",
@@ -6683,8 +6681,6 @@ const DE: Catalog = {
   "navviews.group.hide_all": "Alle ausblenden",
   "navviews.row.ha_owns": "Home Assistant stellt das bereit.",
   "navviews.row.box_owns": "Das openccu-lite-System stellt das in seiner eigenen Oberfläche bereit.",
-  "navviews.row.multi_central_lite":
-    "Standardmäßig sichtbar, weil dieser Daemon {count} CCUs bedient: Das openccu-lite-System kennt nur sich selbst — für die übrigen ist dies der einzige Editor.",
   "navviews.row.multi_central":
     "Standardmäßig sichtbar, weil dieser Daemon {count} CCUs bedient: Home Assistant spricht pro Config-Eintrag genau eine CCU an — für die übrigen ist dies der einzige Editor.",
   "navviews.row.locked": "Kann nicht ausgeblendet werden — {why}",

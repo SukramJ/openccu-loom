@@ -190,16 +190,14 @@ func (o *liteAddonOnboarder) attempt(ctx context.Context, client *occulited.Clie
 	if err != nil {
 		return false, true
 	}
-	ifaces, err := client.Interfaces(ctx)
-	if err != nil || len(ifaces) == 0 {
+	specs, err := boxRadioInterfaces(ctx, client)
+	if err != nil || len(specs) == 0 {
 		return false, true
 	}
 
-	specs := make([]config.InterfaceSpec, 0, len(ifaces))
-	names := make([]string, 0, len(ifaces))
-	for _, in := range ifaces {
-		specs = append(specs, config.InterfaceSpec{Name: in.Name})
-		names = append(names, in.Name)
+	names := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		names = append(names, spec.Name)
 	}
 
 	host, port := o.hostPort()
@@ -230,6 +228,23 @@ func (o *liteAddonOnboarder) attempt(ctx context.Context, client *occulited.Clie
 		slog.String("interfaces", strings.Join(names, ",")),
 		slog.String("token_file", o.tokenPath))
 	return true, false
+}
+
+// boxRadioInterfaces reads the interfaces of the box a stored central names. An
+// add-on's interface is left out: the configuration names radio interfaces
+// only, and the connection attaches the add-ons' itself (ADR 0097).
+func boxRadioInterfaces(ctx context.Context, client *occulited.Client) ([]config.InterfaceSpec, error) {
+	ifaces, err := client.Interfaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	specs := make([]config.InterfaceSpec, 0, len(ifaces))
+	for _, in := range ifaces {
+		if !in.IsAddon() {
+			specs = append(specs, config.InterfaceSpec{Name: in.Name})
+		}
+	}
+	return specs, nil
 }
 
 // centralIsCCU reports whether a stored central is a CCU central: the one
@@ -306,8 +321,8 @@ func (o *liteAddonOnboarder) convert(ctx context.Context, client *occulited.Clie
 	if err != nil || det.Kind != occulited.DetectLite {
 		return false, true
 	}
-	ifaces, err := client.Interfaces(ctx)
-	if err != nil || len(ifaces) == 0 {
+	specs, err := boxRadioInterfaces(ctx, client)
+	if err != nil || len(specs) == 0 {
 		return false, true
 	}
 	// Re-read right before the write: an operator who switched or deleted
@@ -317,11 +332,9 @@ func (o *liteAddonOnboarder) convert(ctx context.Context, client *occulited.Clie
 		return false, false
 	}
 
-	specs := make([]config.InterfaceSpec, 0, len(ifaces))
-	names := make([]string, 0, len(ifaces))
-	for _, in := range ifaces {
-		specs = append(specs, config.InterfaceSpec{Name: in.Name})
-		names = append(names, in.Name)
+	names := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		names = append(names, spec.Name)
 	}
 	next := row
 	next.SystemType = "openccu-lite"

@@ -6,6 +6,7 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -443,4 +444,33 @@ func TestCentralsStoreBehaviorRoundTrip(t *testing.T) {
 	// An unset behavior block defaults to enabled toggles.
 	base, _ := s.Get(ctx, "beh1")
 	_ = base
+}
+
+// TestCentralsStoreLeavesOutStoredAddonInterfaces pins the repair of a central
+// an earlier version stored with an add-on's interface: the configuration
+// rules refuse the name on an openccu-lite central, so neither a save nor a
+// reload of the configuration went through. A CCU central keeps every name.
+func TestCentralsStoreLeavesOutStoredAddonInterfaces(t *testing.T) {
+	t.Parallel()
+	s := newCentralsStore(t)
+	ctx := t.Context()
+	stored := []config.InterfaceSpec{{Name: "HmIP-RF"}, {Name: "Logic"}, {Name: "VirtualDevices"}}
+	for systemType, want := range map[string][]config.InterfaceSpec{
+		"openccu-lite": {{Name: "HmIP-RF"}, {Name: "VirtualDevices"}},
+		"ccu":          stored,
+	} {
+		row := baseCentralRow(systemType)
+		row.SystemType = systemType
+		row.Interfaces = stored
+		if err := s.Put(ctx, row); err != nil {
+			t.Fatalf("Put: %v", err)
+		}
+		got, err := s.Get(ctx, systemType)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		if !reflect.DeepEqual(got.Interfaces, want) {
+			t.Errorf("%s: interfaces = %v, want %v", systemType, got.Interfaces, want)
+		}
+	}
 }

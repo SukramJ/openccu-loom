@@ -406,7 +406,7 @@ func TestLiteProfileHidesWhatTheBoxProvides(t *testing.T) {
 	if res.Profile != config.ProfileLite {
 		t.Fatalf("profile = %q, want %q", res.Profile, config.ProfileLite)
 	}
-	for _, id := range []ID{"settings.users", "settings.oidc", "settings.ccu_auth", "settings.ccus", "nav.firmware"} {
+	for _, id := range []ID{"settings.users", "settings.oidc", "settings.ccu_auth", "nav.firmware"} {
 		if res.IsVisible(id) {
 			t.Errorf("%s is visible in the lite profile; the box provides it", id)
 		}
@@ -415,7 +415,7 @@ func TestLiteProfileHidesWhatTheBoxProvides(t *testing.T) {
 		}
 	}
 	// Hidden for Home Assistant, which has its own; the box has none.
-	for _, id := range []ID{"nav.matter", "settings.matter", "settings.tokens", "settings.groups"} {
+	for _, id := range []ID{"nav.matter", "settings.matter", "settings.tokens", "settings.groups", "settings.ccus"} {
 		if !res.IsVisible(id) {
 			t.Errorf("%s is hidden in the lite profile; the box does not provide it", id)
 		}
@@ -428,19 +428,17 @@ func TestLiteProfileHidesWhatTheBoxProvides(t *testing.T) {
 	}
 }
 
-// TestLiteProfileShowsCCUSettingsOnAFleet pins that the fleet rule
-// reaches the lite column: the daemon onboards its own box, and a second
-// CCU is one the box cannot administer.
-func TestLiteProfileShowsCCUSettingsOnAFleet(t *testing.T) {
+// TestLiteProfileShowsCCUSettings pins that the CCUs tab does not depend on
+// the size of the fleet on the box: the key anchor of the one central is
+// entered there, and nowhere else.
+func TestLiteProfileShowsCCUSettings(t *testing.T) {
 	t.Parallel()
 
-	single := ResolveFleet(config.NorthUI{}, config.UIOriginLiteShell, Fleet{Centrals: 1})
-	fleet := ResolveFleet(config.NorthUI{}, config.UIOriginLiteShell, Fleet{Centrals: 2})
-	if single.IsVisible("settings.ccus") {
-		t.Error("settings.ccus visible on a single-box daemon")
-	}
-	if !fleet.IsVisible("settings.ccus") {
-		t.Error("settings.ccus hidden although the daemon serves a second CCU")
+	for _, centrals := range []int{1, 2} {
+		res := ResolveFleet(config.NorthUI{}, config.UIOriginLiteShell, Fleet{Centrals: centrals})
+		if !res.IsVisible("settings.ccus") {
+			t.Errorf("settings.ccus hidden in the lite profile with %d central(s)", centrals)
+		}
 	}
 }
 

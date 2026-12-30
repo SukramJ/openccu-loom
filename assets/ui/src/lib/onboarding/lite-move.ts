@@ -56,6 +56,18 @@ export function offeredInterfaces(probe: CentralProbeResult): string[] {
 }
 
 /**
+ * The interfaces a stored openccu-lite central may name. An add-on's
+ * interface is not one of them: the daemon attaches it by itself and refuses
+ * it in the list.
+ */
+const LITE_RADIO_INTERFACES: readonly string[] = ["HmIP-RF", "BidCos-RF", "BidCos-Wired", "VirtualDevices"];
+
+/** Whether a stored openccu-lite central may name the interface. */
+export function isLiteRadioInterface(name: string): boolean {
+  return LITE_RADIO_INTERFACES.includes(name);
+}
+
+/**
  * The stored interfaces the box does not offer — typically CUxD, which an
  * openccu-lite box does not run. Their devices leave with the move.
  */
@@ -111,7 +123,7 @@ export function liteMoveBody(
     tls: transport.tls,
     tls_insecure_skip_verify: false,
     primary_interface: offered.includes(primary) ? primary : "",
-    interfaces: offered.map((name) => ({ name })),
+    interfaces: offered.filter(isLiteRadioInterface).map((name) => ({ name })),
   };
   if (transport.tls && transport.fingerprint !== "") body.tls_fingerprint = transport.fingerprint;
   return body;
