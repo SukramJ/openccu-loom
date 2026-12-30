@@ -275,6 +275,7 @@ func featureCommandError(op string, err error) (*CommandError, bool) {
 // commandErr builds a handler's error from a domain failure: the
 // feature_unavailable error when the failure is a refusal naming a
 // missing feature, unencodable_string when a text cannot reach the CCU,
+// superseded when a newer write went out instead,
 // otherwise code with prefix and the error text.
 func commandErr(code, prefix string, err error) *CommandError {
 	if ce, ok := featureCommandError(prefix, err); ok {
@@ -282,6 +283,9 @@ func commandErr(code, prefix string, err error) *CommandError {
 	}
 	if errors.Is(err, hmerr.ErrUnencodableString) {
 		code = CommandErrorUnencodableString
+	}
+	if errors.Is(err, hmerr.ErrSuperseded) {
+		code = CommandErrorSuperseded
 	}
 	return NewCommandError(code, prefix+clientText(err))
 }
@@ -319,6 +323,9 @@ const (
 	// are ISO-8859-1, so a rune outside that set is a client-side input
 	// error, not a backend failure.
 	CommandErrorUnencodableString = "unencodable_string"
+	// CommandErrorSuperseded is returned when a write was not sent because
+	// a newer one to the same parameter was. The CCU holds the newer value.
+	CommandErrorSuperseded = "superseded"
 	// CommandErrorNotImplemented is returned by registered stubs that
 	// know their domain wiring has not yet landed. Distinct from
 	// CommandErrorUnknownCommand (which means the router has no entry
@@ -558,7 +565,7 @@ func (r *Router) Dispatch(ctx context.Context, command string, args json.RawMess
 		// the cdp.*/calc_dp.* lookups do — still deserves the not-found vs.
 		// internal-error distinction; classify it the same way
 		// wrapDomainError does for handlers that pre-wrap their own errors.
-		res := Result{Error: NewCommandError(classifyDomainErrorCode(err), clientText(err))}
+		res := Result{Error: commandErr(classifyDomainErrorCode(err), "", err)}
 		r.logOutcome(ctx, command, res, time.Since(start))
 		return res
 	}

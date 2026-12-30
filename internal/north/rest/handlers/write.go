@@ -73,6 +73,13 @@ func writeServerError(w http.ResponseWriter, r *http.Request, status int, pType 
 		problem.Write(w, http.StatusNotFound, problem.New(problem.TypeNotFound, r, "Device not found", err.Error()))
 		return
 	}
+	// A newer write to the same parameter went out instead of this one: the
+	// CCU has the newer value and is not at fault.
+	if errors.Is(err, hmerr.ErrSuperseded) {
+		problem.Write(w, http.StatusConflict,
+			problem.New(problem.TypeConflict, r, "Superseded by a newer write", ""))
+		return
+	}
 	// A string the CCU transports cannot carry is refused before any RPC is
 	// issued: the caller's payload, not an upstream failure. The detail is
 	// the sentinel text alone, because the wrapped error names the backend

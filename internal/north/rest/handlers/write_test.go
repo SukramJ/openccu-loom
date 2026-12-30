@@ -183,6 +183,7 @@ func TestLinkWritesAnswerAnUnencodableTextWithBadRequest(t *testing.T) {
 		}{
 			{refused, http.StatusBadRequest, "Unencodable string"},
 			{fmt.Errorf("ccu.example: %w", hmerr.ErrScriptText), http.StatusBadRequest, "must not contain a backslash"},
+			{fmt.Errorf("ccu.example: %w", hmerr.ErrSuperseded), http.StatusConflict, "Superseded by a newer write"},
 			{errors.New("CCU refused"), http.StatusBadGateway, "link failed"},
 		} {
 			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(
@@ -262,5 +263,25 @@ func TestWriteServerErrorAnswersAnUnknownDeviceWithNotFound(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "Unpair failed (upstream)") || !strings.Contains(buf.String(), "level=ERROR") {
 		t.Errorf("ordinary error was not logged at error level: %s", buf.String())
+	}
+}
+
+// TestRoomChangesNameAnUnstorableText pins that a room or function text the
+// CCU cannot store is answered as such, although the refusal also matches
+// ErrValidation.
+func TestRoomChangesNameAnUnstorableText(t *testing.T) {
+	t.Parallel()
+	refused := fmt.Errorf("rega: %w: %w", hmerr.ErrUnencodableString, hmerr.ErrValidation)
+	for name, write := range map[string]func(http.ResponseWriter, *http.Request, error){
+		"node": writeTaxonomyError,
+		"assignment": func(w http.ResponseWriter, r *http.Request, err error) {
+			writeAssignmentError(w, r, "Assignment failed", err)
+		},
+	} {
+		w := httptest.NewRecorder()
+		write(w, httptest.NewRequest(http.MethodPost, "/", http.NoBody), refused)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Unencodable string") {
+			t.Errorf("%s: got %d %s", name, w.Code, w.Body.String())
+		}
 	}
 }

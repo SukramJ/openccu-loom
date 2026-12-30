@@ -43,7 +43,7 @@ func TestEscapeStringHandlesBackslashAndQuote(t *testing.T) {
 
 func TestSubstituteAllPlaceholders(t *testing.T) {
 	body := `string n = "##name##"; integer v = ##value##;`
-	got, err := substitute(body, map[string]string{"name": `a"b`, "value": "42"})
+	got, err := substitute(body, map[string]string{"name": `a"b`, "value": "42"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestSubstituteAllPlaceholders(t *testing.T) {
 
 func TestSubstituteReportsMissing(t *testing.T) {
 	body := `##a## ##b## ##a##`
-	_, err := substitute(body, map[string]string{"a": "1"})
+	_, err := substitute(body, map[string]string{"a": "1"}, nil)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -66,7 +66,7 @@ func TestSubstituteReportsMissing(t *testing.T) {
 
 func TestSubstituteIgnoresUnreferencedParams(t *testing.T) {
 	body := `##a##`
-	got, err := substitute(body, map[string]string{"a": "x", "b": "y"})
+	got, err := substitute(body, map[string]string{"a": "x", "b": "y"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestSubstituteIgnoresUnreferencedParams(t *testing.T) {
 
 func TestSubstituteLeavesNonMatchingHashesAlone(t *testing.T) {
 	body := `## not a match ##text##`
-	got, err := substitute(body, map[string]string{"text": "ok"})
+	got, err := substitute(body, map[string]string{"text": "ok"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestSubstituteRejectsControlCharsPreventsRegaInjection(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			out, err := substitute(body, map[string]string{"name": "n", "value": tc.value})
+			out, err := substitute(body, map[string]string{"name": "n", "value": tc.value}, nil)
 			if err == nil {
 				t.Fatalf("substitute accepted control-char value %q; generated script:\n%s", tc.value, out)
 			}
@@ -144,13 +144,31 @@ func TestSubstituteRejectsControlCharsPreventsRegaInjection(t *testing.T) {
 	}
 }
 
+// TestSubstituteRefusesTextTheCCUCannotStore pins that a value outside
+// ISO-8859-1 is refused as such, in a parameter and in a list, while umlauts
+// pass.
+func TestSubstituteRefusesTextTheCCUCannotStore(t *testing.T) {
+	t.Parallel()
+	const body = `string s = "##value##";`
+	_, errParam := substitute(body, map[string]string{"value": "5 €"}, nil)
+	_, errList := substitute(body, nil, map[string][]string{"value": {"Küche", "Büro 🏠"}})
+	for name, err := range map[string]error{"parameter": errParam, "list": errList} {
+		if !errors.Is(err, hmerr.ErrUnencodableString) || !errors.Is(err, hmerr.ErrValidation) {
+			t.Errorf("%s: error = %v, want ErrUnencodableString and ErrValidation", name, err)
+		}
+	}
+	if got, err := substitute(body, nil, map[string][]string{"value": {"Küche", "Büro"}}); err != nil || got != "string s = \"Küche\nBüro\";" {
+		t.Errorf("substitute = %q, %v", got, err)
+	}
+}
+
 // TestSubstituteAcceptsControlFreeValue guards against over-rejection: an
 // ordinary value (including escaped quotes and backslashes) still
 // substitutes normally after the control-character defence.
 func TestSubstituteAcceptsControlFreeValue(t *testing.T) {
 	t.Parallel()
 	body := `string s = "##value##";`
-	got, err := substitute(body, map[string]string{"value": `he said "hi" \ ok`})
+	got, err := substitute(body, map[string]string{"value": `he said "hi" \ ok`}, nil)
 	if err != nil {
 		t.Fatalf("substitute rejected a control-free value: %v", err)
 	}
@@ -939,7 +957,7 @@ func TestSetSystemVariableStringEscapesSpecialChars(t *testing.T) {
 func TestSubstituteNoPlaceholdersIsIdentity(t *testing.T) {
 	t.Parallel()
 	body := `string s = "hello world";`
-	got, err := substitute(body, map[string]string{"irrelevant": "val"})
+	got, err := substitute(body, map[string]string{"irrelevant": "val"}, nil)
 	if err != nil {
 		t.Fatalf("substitute returned unexpected error: %v", err)
 	}
@@ -953,7 +971,7 @@ func TestSubstituteNoPlaceholdersIsIdentity(t *testing.T) {
 func TestSubstituteNilParamsWithNoPlaceholders(t *testing.T) {
 	t.Parallel()
 	body := "integer i = 42;"
-	got, err := substitute(body, nil)
+	got, err := substitute(body, nil, nil)
 	if err != nil {
 		t.Fatalf("substitute(nil params, no placeholders) error: %v", err)
 	}
@@ -966,7 +984,7 @@ func TestSubstituteNilParamsWithNoPlaceholders(t *testing.T) {
 // cause an error when the body contains at least one placeholder.
 func TestSubstituteNilParamsWithPlaceholderErrors(t *testing.T) {
 	t.Parallel()
-	_, err := substitute("##foo##", nil)
+	_, err := substitute("##foo##", nil, nil)
 	if err == nil {
 		t.Fatal("expected error for nil params with placeholder, got nil")
 	}
@@ -979,7 +997,7 @@ func TestSubstituteNilParamsWithPlaceholderErrors(t *testing.T) {
 // are reported in a single error, not just the first one encountered.
 func TestSubstituteReportsAllMissingKeys(t *testing.T) {
 	t.Parallel()
-	_, err := substitute("##alpha## ##beta## ##gamma##", nil)
+	_, err := substitute("##alpha## ##beta## ##gamma##", nil, nil)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -996,7 +1014,7 @@ func TestSubstituteReportsAllMissingKeys(t *testing.T) {
 func TestSubstituteEscapesReplacementValue(t *testing.T) {
 	t.Parallel()
 	// A value with both backslash and double-quote must arrive escaped.
-	got, err := substitute(`"##v##"`, map[string]string{"v": `a\b"c`})
+	got, err := substitute(`"##v##"`, map[string]string{"v": `a\b"c`}, nil)
 	if err != nil {
 		t.Fatalf("substitute error: %v", err)
 	}

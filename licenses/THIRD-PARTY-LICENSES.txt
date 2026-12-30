@@ -5523,8 +5523,8 @@ Assistant project.
    See the License for the specific language governing permissions and
    limitations under the License.
 
-######## sukramj.dev/go-hamqtt v0.45.1
-Source:  https://pkg.go.dev/sukramj.dev/go-hamqtt@v0.45.1
+######## sukramj.dev/go-hamqtt v0.46.0
+Source:  https://pkg.go.dev/sukramj.dev/go-hamqtt@v0.46.0
 Licence: MIT
 
 -------- LICENSE
@@ -5860,8 +5860,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-######## sukramj.dev/go-hmrpc v0.2.15
-Source:  https://pkg.go.dev/sukramj.dev/go-hmrpc@v0.2.15
+######## sukramj.dev/go-hmrpc v0.3.0
+Source:  https://pkg.go.dev/sukramj.dev/go-hmrpc@v0.3.0
 Licence: MIT
 
 -------- LICENSE
@@ -6153,8 +6153,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-######## sukramj.dev/go-mqtt v1.9.2
-Source:  https://pkg.go.dev/sukramj.dev/go-mqtt@v1.9.2
+######## sukramj.dev/go-mqtt v1.10.0
+Source:  https://pkg.go.dev/sukramj.dev/go-mqtt@v1.10.0
 Licence: MIT
 
 -------- LICENSE
@@ -6222,8 +6222,8 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-######## sukramj.dev/go-openccu-data v0.6.4
-Source:  https://pkg.go.dev/sukramj.dev/go-openccu-data@v0.6.4
+######## sukramj.dev/go-openccu-data v0.6.5
+Source:  https://pkg.go.dev/sukramj.dev/go-openccu-data@v0.6.5
 Licence: LicenseRef-HMSL-2.0 AND MIT
 
 -------- LICENSE

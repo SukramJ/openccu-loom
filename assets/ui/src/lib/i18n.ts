@@ -2046,9 +2046,9 @@ const EN: Catalog = {
   "settings.mqtt.reload_failed": "Reload failed: {err}",
   "settings.restart_daemon": "Restart daemon",
   "settings.restart_daemon_help":
-    "Sends SIGTERM to the daemon. In production (systemd / Docker) the supervisor restarts the process; in dev you have to start it manually.",
+    "Sends SIGTERM to the daemon. Docker, Kubernetes, the add-on or your systemd service then starts it again.",
   "settings.restart_daemon_unsupervised":
-    "Disabled — no supervisor detected (no systemd, Docker, or Kubernetes). Triggering a restart would leave the daemon offline. Set OPENCCU_LOOM_SUPERVISOR=1 to override.",
+    "Disabled — nothing was found that starts the daemon again (no Docker, no Kubernetes), so a restart would leave it offline. As a systemd service: set Restart=always and OPENCCU_LOOM_SUPERVISOR=1 in the unit.",
   "settings.secret_env_override":
     "Override at runtime by setting the {name} environment variable. When set it wins over the value entered here.",
   "settings.secret_from_env":
@@ -3550,6 +3550,8 @@ const EN: Catalog = {
   // --- Friendly API errors ---
   "api.error.upstream_unavailable":
     "CCU temporarily unavailable. Try again in a few seconds.",
+  "api.error.superseded":
+    "Not sent: a newer change overtook this one. Check the values and send the others again.",
   "api.error.unencodable_string":
     "The text contains a character the CCU cannot store (such as –, €, “ or an emoji). Replace it and try again.",
   "api.error.unauthorized": "Session expired. Please sign in again.",
@@ -6538,9 +6540,9 @@ const DE: Catalog = {
   "settings.mqtt.reload_failed": "Neuladen fehlgeschlagen: {err}",
   "settings.restart_daemon": "Daemon neu starten",
   "settings.restart_daemon_help":
-    "Sendet SIGTERM an den Daemon. In Produktion (systemd / Docker) startet der Supervisor automatisch neu; in Dev musst du selbst starten.",
+    "Sendet SIGTERM an den Daemon. Docker, Kubernetes, das Add-on oder dein systemd-Dienst startet ihn danach wieder.",
   "settings.restart_daemon_unsupervised":
-    "Deaktiviert — kein Supervisor erkannt (kein systemd, Docker oder Kubernetes). Ein Restart würde den Daemon offline lassen. Mit OPENCCU_LOOM_SUPERVISOR=1 überschreibbar.",
+    "Deaktiviert — es wurde nichts erkannt, das den Daemon wieder startet (kein Docker, kein Kubernetes); ein Neustart würde ihn offline lassen. Als systemd-Dienst: in der Unit Restart=always und OPENCCU_LOOM_SUPERVISOR=1 setzen.",
   "settings.secret_env_override":
     "Zur Laufzeit per Env-Variable {name} überschreibbar. Wenn gesetzt, hat sie Vorrang vor dem hier eingegebenen Wert.",
   "settings.secret_from_env":
@@ -8052,6 +8054,8 @@ const DE: Catalog = {
   // --- Friendly API errors ---
   "api.error.upstream_unavailable":
     "CCU vorübergehend nicht erreichbar. In wenigen Sekunden erneut versuchen.",
+  "api.error.superseded":
+    "Nicht gesendet: Eine neuere Änderung kam zuvor. Bitte die Werte prüfen und fehlende erneut senden.",
   "api.error.unencodable_string":
     "Der Text enthält ein Zeichen, das die CCU nicht speichern kann (z. B. –, €, „ oder ein Emoji). Bitte ersetzen und erneut versuchen.",
   "api.error.unauthorized": "Sitzung abgelaufen. Bitte erneut anmelden.",

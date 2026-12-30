@@ -6,6 +6,7 @@ package generic
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -340,6 +341,90 @@ func TestOptimisticSendErrorPublishesRollbackEvent(t *testing.T) {
 
 	if r, _ := reason.Load().(RollbackReason); r != RollbackReasonSendError {
 		t.Fatalf("reason = %v, want send_error", r)
+	}
+}
+
+// TestOptimisticFailedOlderSendKeepsTheNewerValue pins that a send that did
+// not go out because a newer one did does not take the newer value back, and
+// that the newer one's confirmation then settles the data point, whichever
+// comes first.
+func TestOptimisticFailedOlderSendKeepsTheNewerValue(t *testing.T) {
+	for name, confirmFirst := range map[string]bool{"failure first": false, "confirmation first": true} {
+		t.Run(name, func(t *testing.T) {
+			dp := newFloatDP(t, &optWriter{}, withOptTimeout(5*time.Second))
+			dp.OnEvent(0.25)
+			var rolledBack atomic.Bool
+			dp.OnRollback(func(RollbackReason, float64, float64, bool) { rolledBack.Store(true) })
+
+			failOlder := dp.ApplyOptimistic(0.5)
+			failNewer := dp.ApplyOptimistic(0.75)
+			steps := []func(){failOlder, func() { dp.OnEvent(0.75) }}
+			if confirmFirst {
+				slices.Reverse(steps)
+			}
+			for _, step := range steps {
+				step()
+				if v, _ := dp.Value(); v != 0.75 {
+					t.Fatalf("Value = %v, want the newer 0.75", v)
+				}
+			}
+			if rolledBack.Load() {
+				t.Error("the older send's failure rolled the value back")
+			}
+			if dp.IsOptimistic() {
+				t.Error("the data point still waits for a confirmation")
+			}
+
+			// A late failure of a settled send does not touch the next one.
+			_ = dp.ApplyOptimistic(0.9)
+			_ = dp.ApplyOptimistic(1.0)
+			failNewer()
+			if v, _ := dp.Value(); v != 1.0 || dp.PendingSends() != 2 {
+				t.Errorf("Value = %v with %d pending, want 1 with 2", v, dp.PendingSends())
+			}
+		})
+	}
+}
+
+// TestOptimisticFailedOlderSendWaitsForTheLatest pins that repeated old
+// reports, which count as confirmations, do not let the failure of an older
+// send settle the data point while the latest one is on its way: that one
+// still rolls back when it fails.
+func TestOptimisticFailedOlderSendWaitsForTheLatest(t *testing.T) {
+	dp := newFloatDP(t, &optWriter{}, withOptTimeout(5*time.Second))
+	dp.IgnoreOutdatedReports()
+	dp.OnEvent(0.2)
+
+	_ = dp.ApplyOptimistic(0.5)
+	dp.OnEvent(0.2) // the device repeats its previous state
+	failSecond := dp.ApplyOptimistic(0.75)
+	failLatest := dp.ApplyOptimistic(1.0)
+	dp.OnEvent(0.5) // the first command arrives
+	failSecond()
+	if v, _ := dp.Value(); v != 1.0 || !dp.IsOptimistic() {
+		t.Fatalf("Value = %v, optimistic = %v; want the latest 1.0 still waiting", v, dp.IsOptimistic())
+	}
+	failLatest()
+	if v, _ := dp.Value(); v != 0.5 || dp.IsOptimistic() {
+		t.Fatalf("Value = %v, optimistic = %v; want the reported 0.5", v, dp.IsOptimistic())
+	}
+}
+
+// TestOptimisticConfirmationDoesNotCoverALaterSend pins that the confirmation
+// of one value says nothing about the next one sent after it.
+func TestOptimisticConfirmationDoesNotCoverALaterSend(t *testing.T) {
+	dp := newFloatDP(t, &optWriter{}, withOptTimeout(5*time.Second))
+	dp.IgnoreOutdatedReports()
+	dp.OnEvent(0.2)
+
+	failFirst := dp.ApplyOptimistic(0.5)
+	_ = dp.ApplyOptimistic(0.75)
+	dp.OnEvent(0.75) // confirms the second while the first is pending
+	dp.OnEvent(0.5)  // an old report
+	_ = dp.ApplyOptimistic(1.0)
+	failFirst()
+	if v, _ := dp.Value(); v != 1.0 || !dp.IsOptimistic() {
+		t.Fatalf("Value = %v, optimistic = %v; want 1.0 still waiting", v, dp.IsOptimistic())
 	}
 }
 

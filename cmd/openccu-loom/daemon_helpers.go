@@ -8,9 +8,10 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
-	"os"
 	"sync"
 	"time"
+
+	"sukramj.dev/go-hamqtt/publisher"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
@@ -312,49 +313,16 @@ func singleCentralName(reg *central.Registry) string {
 // Compile-time check that the config adapter satisfies the REST port.
 var _ handlers.ConfigReader = (*adapter.ConfigAdapter)(nil)
 
-// detectSupervisedRestart reports whether the daemon is running
-// under a supervisor that will restart it after a clean shutdown.
-// The check is cheap + heuristic — we do not try to verify the
-// supervisor's restart policy; we look for tight markers that
-// imply the daemon's IMMEDIATE parent (or runtime) is a
-// supervisor, not just the terminal session.
+// detectSupervisedRestart reports whether something starts the daemon again
+// after a clean exit. Without that a restart is a stop, so the REST endpoint
+// is not mounted, the Config UI disables its button and the MQTT command is
+// refused.
 //
-// Signals (any one fires):
-//
-//   - OPENCCU_LOOM_SUPERVISOR=1 — explicit operator override.
-//   - JOURNAL_STREAM set AND getppid()==1 — systemd attached the
-//     daemon's stdout/stderr to journald and re-parented it to PID 1
-//     (the unambiguous "I am a systemd service" signal; INVOCATION_ID
-//     alone is too lax because gnome-terminal inherits it).
-//   - getppid()==1 AND /run/systemd/system exists — fallback when
-//     JOURNAL_STREAM was suppressed but systemd is still PID 1.
-//   - KUBERNETES_SERVICE_HOST set — Kubernetes injects it into
-//     every Pod and the kubelet always restarts dead containers.
-//   - /.dockerenv exists — Docker / Podman containers; restart
-//     policy is operator-chosen but presence is the usual signal.
-//
-// Missing all of these means the binary is running on bare metal
-// from a shell. The SPA disables the Restart-Daemon button in
-// that case so an operator does not accidentally take the daemon
-// permanently offline.
+// The answer is the one the MQTT bridges share
+// ([publisher.DetectSupervised]): OPENCCU_LOOM_SUPERVISOR decides when it is
+// set (`1` or `0`); otherwise Kubernetes and a container count. systemd does
+// not count by itself, because the daemon cannot read whether its unit has
+// Restart=always; such a unit sets the variable.
 func detectSupervisedRestart() bool {
-	if os.Getenv("OPENCCU_LOOM_SUPERVISOR") == "1" {
-		return true
-	}
-	ppid := os.Getppid()
-	if ppid == 1 {
-		if os.Getenv("JOURNAL_STREAM") != "" {
-			return true
-		}
-		if _, err := os.Stat("/run/systemd/system"); err == nil {
-			return true
-		}
-	}
-	if os.Getenv("KUBERNETES_SERVICE_HOST") != "" {
-		return true
-	}
-	if _, err := os.Stat("/.dockerenv"); err == nil {
-		return true
-	}
-	return false
+	return publisher.DetectSupervised("OPENCCU_LOOM_SUPERVISOR")()
 }

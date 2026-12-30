@@ -260,8 +260,9 @@ func (r *Redactor) Text(v string) string {
 }
 
 // serialRun finds a run that may be a device serial, with its channel:
-// "LEQ1234567:1". The rule list's device_address step knows only the 14 hex
-// digits of a HomematicIP address; [serialLike] tells a serial from a
+// "LEQ1234567:1". The rule list's device_address step knows the 14 hex
+// digits of a HomematicIP address and serials of three letters and seven
+// digits; this one also takes a serial of any other make-up. [serialLike] tells a serial from a
 // constant, which RE2 cannot express without lookahead.
 var serialRun = regexp.MustCompile(`\b[0-9A-Z]{8,31}(?::\d{1,3})?\b`)
 

@@ -48,6 +48,8 @@ type apiSurface struct {
 // field stop meaning what my client assumed", asked by someone reading an old
 // integration years later.
 var valueSemanticsChanges = []string{
+	"21.25.0 PUT /devices/{addr}/channels/{no}/data-points/{param}/value, PUT /devices/{addr}/paramsets/{key}, PUT /devices/{addr}/link-ps/{peer}, POST /devices/{addr}/cdps/{name}/{operation} and the WS commands that write to the CCU: vocabulary — a write that was not sent, with none of its parameters, because a newer one to one of them was answers 409 (title `Superseded by a newer write`), over WS `superseded`. Response statuses are not part of the surface diff",
+	"21.25.0 capability `system.restart.supervised.v1`: meaning — systemd as the parent process no longer counts as a supervisor; the unit sets OPENCCU_LOOM_SUPERVISOR=1",
 	"21.24.0 WS firmware.update: vocabulary — it needs the admin role, as POST /system/update/install does; an operator gets `forbidden`",
 	"21.24.0 PATCH /auth/me/password and POST /auth/login: vocabulary — 429 joined the answers of the password change, and both answer it when an account had too many wrong passwords, whatever address they came from; an API token gets 409 for the password change",
 	"21.24.0 DELETE /auth/tokens/v2/{fingerprint}, PUT and DELETE /centrals/{name}, PUT and DELETE /config/sections/{section}, DELETE /config/fields/{path}: vocabulary — a change after which nobody could log in any more answers 409 and changes nothing. Response statuses are not part of the surface this guard diffs, so no diff sees it",

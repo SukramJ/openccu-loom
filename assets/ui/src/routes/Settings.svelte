@@ -79,7 +79,7 @@
   let startupCaptureSaving = $state(false);
   let restartRequesting = $state(false);
   // Restart-Daemon capability — only when the daemon detected
-  // a supervisor (systemd / Docker / Kubernetes / OPENCCU_LOOM_SUPERVISOR=1).
+  // a supervisor (Docker / Kubernetes / OPENCCU_LOOM_SUPERVISOR=1).
   // Without one the daemon would not come back up after a clean
   // shutdown, so the button stays disabled.
   let restartSupervised = $state(false);
