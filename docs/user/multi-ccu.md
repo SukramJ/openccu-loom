@@ -23,8 +23,8 @@ described here have shipped since 0.1.0 and are pinned by contract tests.
 
 - **`central_name`** — Unique identifier for one CCU within the daemon
   process. Attached to every event, every metric, every MQTT topic
-  and every REST path. Letters, digits, `-` and `_` only (it is a path
-  segment of the callback URL), and stable: changing it breaks
+  and every REST path. Letters, digits, `-` and `_` only (it is part
+  of topics and paths), and stable: changing it breaks
   continuity in the topic schema, backups, and persistence.
 - **CentralRegistry** — In-process map `central_name → CentralUnit`.
   Holds every active CCU; every north-bound adapter (MQTT, REST, WS,
@@ -237,8 +237,13 @@ One HTTP listener on `callback.port` (default `:8120`). The daemon
 registers one URL path per central during `init()`:
 
 ```
-http://<daemon-host>:8120/RPC2/<central_name>
+http://<daemon-host>:8120/RPC2/<random segment>
 ```
+
+The segment is drawn once per central and stored in the database; it is
+not shown anywhere. Only the CCU learns it, so another device on the network
+cannot report values in the CCU's name. The address with the central's name,
+which earlier versions used, is answered with 404.
 
 Inbound XML-RPC calls dispatch to the correct CentralUnit by path.
 Inspection via daemon log:
@@ -373,7 +378,7 @@ curl -s -u admin:secret -X POST http://localhost:8119/api/v1/backups \
 
 | Symptom | Cause | Remedy |
 |---------|-------|--------|
-| Both CCUs deliver events, one suddenly goes silent | XML-RPC callback path mismatch — typically when `central_name` was changed in config without a fresh `init()` round-trip | Daemon restart, or `POST /api/v1/interfaces/{id}/reconnect` for each of the central's interfaces |
+| Both CCUs deliver events, one suddenly goes silent | The CCU lost the registration of the daemon's callback address | Daemon restart, or `POST /api/v1/interfaces/{id}/reconnect` for each of the central's interfaces |
 | HA Discovery shows duplicated devices | Migration between CCUs without retain cleanup | Manual MQTT retain wipe (see §2.3) |
 | `openccu_loom_client_state` metric missing for a central | CCU never connected (host / firewall / credentials) | Check `/health` component; filter daemon log on `central=<name>` |
 | Audit log mixes CCUs | Expected behaviour — the audit log is daemon-global with `central_name` as a column | Use `?central=...` query or the UI filter |

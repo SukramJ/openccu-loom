@@ -491,7 +491,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 
 	// --- callback receiver ------------------------------------
 	// One receiver holds both callback listeners: XML-RPC (routed by
-	// `/RPC2/<central_name>`) and BIN-RPC for CUxD (routed by interface id).
+	// the central's secret path) and BIN-RPC for CUxD (routed by interface id).
 	// The teardown stops them and waits for callbacks in flight.
 	//
 	// One allowlist instance serves both listeners; it re-resolves the CCU

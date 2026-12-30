@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,6 +81,11 @@ type ccuGeneration struct {
 	// configureConnection reported, and every one attached later. Guarded
 	// by mu.
 	served map[hmenum.Interface]bool
+	// nameReleased is [CallbackPath].NameReleased; nameHolders counts the
+	// XML-RPC interfaces that did not release the central's name yet.
+	// nameHolders is guarded by mu.
+	nameReleased func(ctx context.Context)
+	nameHolders  int
 
 	// wg tracks the ingest goroutines; ctx is the generation's.
 	wg  sync.WaitGroup
@@ -366,6 +372,15 @@ func (*ccuProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map[hm
 	}
 	if g.deps.CallbackObserverFor != nil {
 		cfg.CallbackObserver = g.deps.CallbackObserverFor(cc.Name)
+	}
+	if g.deps.CallbackPath != nil {
+		path := g.deps.CallbackPath(g.ctx, cc.Name)
+		cfg.CallbackPathSecret, g.nameReleased = path.Segment, path.NameReleased
+		for _, itf := range cfg.Interfaces {
+			if itf.Name != string(hmenum.InterfaceCUxD) {
+				g.nameHolders++
+			}
+		}
 	}
 	return served
 }
@@ -698,11 +713,64 @@ func (g *ccuGeneration) startIngest(ci *ccuInterface) {
 	}
 	ci.ingestStarted = true
 	g.mu.Unlock()
+	if g.nameReleased != nil && ci.iface != hmenum.InterfaceCUxD {
+		g.wg.Add(1)
+		SafeGo("ccu_release_named_callback."+ci.wireID, func() {
+			defer g.wg.Done()
+			g.releaseNamedCallback(ci.iface)
+		})
+	}
 	g.wg.Add(1)
 	SafeGo("ccu_ingest."+ci.wireID, func() {
 		defer g.wg.Done()
 		g.ingest(ci)
 	})
+}
+
+// namedCallbackReleaseTimeout bounds the one call of releaseNamedCallback.
+const namedCallbackReleaseTimeout = 10 * time.Second
+
+// releaseNamedCallback unregisters the callback URL that carries the central's
+// name, which a version without a secret path registered. A clean stop of that
+// version has removed it; after a crash the interface process would go on
+// calling a URL that is answered 404: the shipped HmIP configuration keeps
+// clients it cannot reach (OpenCCU-Base etc/config_templates/crRFD.conf,
+// Legacy.RemoveUnreachableClients). Once every XML-RPC interface released it,
+// that is recorded; until then each start tries again.
+func (g *ccuGeneration) releaseNamedCallback(iface hmenum.Interface) {
+	ctx, cancel := context.WithTimeout(g.ctx, namedCallbackReleaseTimeout)
+	defer cancel()
+	host := ""
+	if g.deps.CallbackHostFor != nil {
+		host = g.deps.CallbackHostFor(&g.cc)
+	}
+	if host == "" {
+		u, err := url.Parse(connectionURL(g.cc, iface))
+		if err != nil {
+			return
+		}
+		host = g.deps.CallbackReceiver.AdvertisedHost(ctx, u.Host)
+	}
+	named, err := g.deps.CallbackReceiver.XMLRPCURL(host, g.cc.Name)
+	if err != nil {
+		return
+	}
+	proc, err := g.conn.Interface(string(iface))
+	if err != nil {
+		return
+	}
+	if err := proc.Deinit(ctx, named); err != nil {
+		g.logger.Debug("wire.callback.named_release_failed",
+			slog.String("central", g.cc.Name), slog.String("interface", string(iface)), slog.String("err", err.Error()))
+		return
+	}
+	g.mu.Lock()
+	g.nameHolders--
+	last := g.nameHolders == 0
+	g.mu.Unlock()
+	if last {
+		g.nameReleased(ctx)
+	}
 }
 
 // ingest pulls the interface's device snapshot and hydrates it, retrying

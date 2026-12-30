@@ -62,7 +62,9 @@ Adopt **option 3**: multi-CCU is a first-class v1.0 feature.
 - **`CentralRegistry`** holds all `*CentralUnit`s in the process.
   North-bound adapters iterate over or look up by `central_name`.
 - **Shared callback listeners**:
-  - XML-RPC on one HTTP port; URL path `/RPC2/<central_name>` routes.
+  - XML-RPC on one HTTP port; URL path `/RPC2/<central_name>` routes
+    (since [ADR 0100](./0100-secret-callback-path.md) a secret segment per
+    central instead of its name).
   - BIN-RPC on one TCP port; `interface_id` embedded in the envelope
     routes.
   Each `CentralUnit` registers its handlers under its own

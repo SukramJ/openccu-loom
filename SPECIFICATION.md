@@ -389,8 +389,9 @@ Two cross-central listeners run regardless of the configured
 interface set:
 
 - **XML-RPC over HTTP** on `:8120` (default). Routes by URL path
-  `/RPC2/<central_name>` with a regex allowlist (`^[A-Za-z0-9_-]+$`)
-  as a hard gate against path-traversal misrouting.
+  `/RPC2/<segment>`, a stored random segment per central that only its CCU
+  learns (ADR 0100), with a regex allowlist (`^[A-Za-z0-9_-]+$`) as a hard
+  gate against path-traversal misrouting.
 - **BIN-RPC over raw TCP** on `:8129` (default). Routes by
   `interface_id` carried in the BIN-RPC envelope.
 

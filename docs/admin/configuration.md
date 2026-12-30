@@ -238,6 +238,12 @@ no values arrive. Both are read
 once, when the listeners bind, so changing either is restart-required —
 the config editor marks them accordingly.
 
+Independent of this setting, every CCU calls back on an address with a random
+part of its own. The CCU writes this address into its own log, and the
+callbacks cross the network unencrypted, so keep the callback port inside
+your home network. CUxD has no such address; for it,
+`restrict_source_ips` is the only protection.
+
 ### `north.rest` and authentication
 
 The REST + WebSocket server. This is the API surface and the backend
@@ -583,10 +589,9 @@ see the [multi-CCU guide](../user/multi-ccu.md).
 
 Fields: see [`centrals` in the configuration reference](../reference/configuration.md#centrals). Required: `centrals.name` (unique), `centrals.host`, `centrals.interfaces` (≥1). Defaults not shown in the reference: `centrals.system_type` `ccu`; `centrals.json_rpc_port` `80`/`443`; `centrals.primary_interface` (HmIP-RF heuristic); `centrals.check_connection_interval` `30s`.
 
-`name` may contain only letters, digits, `-` and `_`. It becomes a path
-segment of the XML-RPC callback URL the daemon announces to that CCU, so
-a name outside that set produces a daemon that starts cleanly and never
-receives a single push event. Two names must also stay distinguishable
+`name` may contain only letters, digits, `-` and `_`. It names the
+CCU's route on the callback listener, its interfaces, its MQTT topics and
+its REST paths, so a name outside that set is refused. Two names must also stay distinguishable
 after north-bound escaping (`+`, `#`, `/` and spaces become `_`), or the
 two CCUs would share every state topic and no inbound command could be
 attributed to either. Both rules are checked at config load, and the two

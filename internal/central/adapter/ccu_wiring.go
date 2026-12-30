@@ -48,6 +48,16 @@ func centralScopedValuesCache(deps WireDeps, centralName string) *sqlite.ValuesC
 // adding little load to the CCU's RPC services.
 const connectionCheckerInterval = 15 * time.Second
 
+// CallbackPath is where a central's CCU calls back.
+type CallbackPath struct {
+	// Segment is the path segment, a secret.
+	Segment string
+	// NameReleased is set while the CCU may still hold a registration under
+	// the central's name from an earlier version. The bring-up releases it
+	// and calls NameReleased once every interface process did.
+	NameReleased func(ctx context.Context)
+}
+
 // WireDeps bundles the shared infrastructure [WireCentrals] needs
 // beyond the config + registry pair. Fields marked optional can be
 // nil — the daemon degrades gracefully (no callbacks wired).
@@ -60,7 +70,7 @@ type WireDeps struct {
 	Catalogs *i18n.Catalogs
 	// CallbackReceiver is the daemon's shared callback receiver: the
 	// XML-RPC listener every CCU interface process calls back on, routed by
-	// `/RPC2/<central_name>`, and the BIN-RPC listener CUxD calls back on,
+	// path (CallbackPath), and the BIN-RPC listener CUxD calls back on,
 	// routed by interface id. A CCU central needs it: an interface whose
 	// listener did not bind is not served, and without a receiver the
 	// central is not brought up — it would receive no event at all.
@@ -73,6 +83,13 @@ type WireDeps struct {
 	// external one, or an explicit PublicHost override). Returning "" lets
 	// the receiver pick the address toward the CCU at every registration.
 	CallbackHostFor func(cc *config.CentralConfig) string
+	// CallbackPath returns the secret path the CCU of a central calls back on
+	// over XML-RPC, `/RPC2/<segment>`. The callback protocol carries no authentication, so the segment is
+	// what keeps another host on the network from reporting in the CCU's
+	// name. It must be the same after a restart: the CCU keeps one
+	// registration per URL. Nil keeps `/RPC2/<central_name>`; the daemon
+	// always sets it. It is never logged.
+	CallbackPath func(ctx context.Context, centralName string) CallbackPath
 
 	// Backup, when non-nil, gets one [HTTPBackupRestorer] wired per
 	// central via [BackupAdapter.SetRestorerForCentral] as each central's

@@ -17,6 +17,13 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   the update and the log shows `callback.peer.refused`, a NAT or a container
   network rewrites the address of your CCU: switch
   **Restrict callbacks to CCU IPs** off in the settings and restart Loom.
+- **Every CCU calls back on a secret address.** Loom draws a random address per
+  CCU, stores it and tells it only to that CCU, so another device on the network
+  cannot send values in the CCU's name. There is nothing to set; the CCU gets
+  the new address with the first start, and the old one is removed there. CUxD
+  has no such address. **Database migration 069:** make a backup before the
+  update if you may want to go back; an earlier version does not open the
+  database afterwards.
 - **The first setup is closed where Home Assistant or the openccu-lite box logs
   you in.** On the Home Assistant add-on, port 8119 no longer offers the setup
   wizard; open Loom from the Home Assistant sidebar and create users and tokens

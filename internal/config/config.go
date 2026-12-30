@@ -2811,11 +2811,10 @@ var centralHostLabel = regexp.MustCompile(`^[a-zA-Z0-9_]([a-zA-Z0-9_-]*[a-zA-Z0-
 //     Home Assistant would merge. That one check runs after the character
 //     set below, which already refuses the names it would otherwise report
 //     as a collision first.
-//   - Every individual name has to be routable south-bound: it becomes a
-//     path segment of the XML-RPC callback URL announced to that CCU
-//     (`/RPC2/<central_name>`), so a name outside the allowlist the
-//     callback router matches on yields a daemon that looks healthy and
-//     never receives a single push event.
+//   - Every individual name has to be routable south-bound: it names the
+//     central's route on the callback receiver, which refuses a name
+//     outside its allowlist. Such a central would never receive a single
+//     push event.
 //
 // The set-level rule runs first because an operator who trips both is
 // better served by learning that two CCUs are indistinguishable — that is
