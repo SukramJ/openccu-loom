@@ -10,6 +10,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
+	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
 
 // TestDeferredDeviceReachesTheInboxBroadcast crosses the whole chain a
@@ -39,6 +40,7 @@ func TestDeferredDeviceReachesTheInboxBroadcast(t *testing.T) {
 	defer h.Stop()
 	h.SetDelayNewDeviceCreation(true)
 	takeStock(h, "HmIP-RF")
+	serveListing(t, h, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}

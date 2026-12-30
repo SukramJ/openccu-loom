@@ -60,10 +60,9 @@ type CallbackHandlers struct {
 	// so long-running tasks (e.g. reload fetches) can abort promptly.
 	ctx    context.Context
 	cancel context.CancelFunc
-	// writer is the optional south-bound ValueWriter used to resolve
-	// per-interface backends for device refresh operations (UpdateDevice,
-	// ReplaceDevice, ReaddedDevice). When nil, those callbacks invalidate,
-	// evict and fetch nothing.
+	// writer resolves the backend of an interface. A device callback naming
+	// an interface it has no backend for is refused, so without a writer
+	// every one of them is.
 	writer *clientpkg.ValueWriter
 
 	// selfReloadSem is a non-blocking semaphore (buffered channel) that
@@ -85,6 +84,17 @@ type CallbackHandlers struct {
 	linksDebounce          time.Duration
 	linksPending           map[hmtypes.WireInterfaceID]bool
 	burstMu                sync.Mutex
+
+	// inventoryMu guards inventory and building. inventory holds, per
+	// interface, what the callbacks reported about devices and no listing
+	// has confirmed yet; see callback_inventory.go. inventoryDelays is the
+	// wait before each look at the listing.
+	inventoryMu     sync.Mutex
+	inventory       map[hmtypes.WireInterfaceID]*inventoryQueue
+	inventoryDelays []time.Duration
+	// building holds, per interface, the announced descriptions the running
+	// ingest has not taken yet.
+	building map[hmtypes.WireInterfaceID]*newDevicesBatch
 }
 
 // defaultFirmwareStatusDebounce collects the HmIP server's back-to-back
@@ -119,6 +129,10 @@ func NewCallbackHandlers(u *central.Unit, logger *slog.Logger) *CallbackHandlers
 		firmwareStatusPending:  make(map[hmtypes.WireInterfaceID]bool),
 		linksDebounce:          defaultLinksDebounce,
 		linksPending:           make(map[hmtypes.WireInterfaceID]bool),
+
+		inventory:       make(map[hmtypes.WireInterfaceID]*inventoryQueue),
+		inventoryDelays: defaultInventoryDelays,
+		building:        make(map[hmtypes.WireInterfaceID]*newDevicesBatch),
 	}
 }
 
@@ -266,6 +280,16 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 	deviceAddr := deviceAddressOf(channelAddress)
 	dev, ok := h.unit.ModelRegistry.Get(deviceAddr)
 	if !ok {
+		return nil
+	}
+	// The interface id is part of the key every consumer behind this point
+	// files the value under. Only the device's own interface reports its
+	// values, so any other id would open a second entry for the same data
+	// point: in the value cache, the health tracker and at the broker.
+	if dev.InterfaceID != interfaceID {
+		h.logger.Debug("callback.event.foreign_interface",
+			slog.String("interface", truncateWireID(interfaceID)),
+			slog.String("device", deviceAddr))
 		return nil
 	}
 	ch := dev.Channel(channelAddress)
@@ -548,12 +572,15 @@ func (h *CallbackHandlers) scheduleSelfReload(d *device.Device, channelAddress, 
 // resolve the device in the model when the event fires. It dedups against
 // the device registry on the same grounds, so the re-announcement passes
 // through it without emitting an event per device.
+//
+// What the announcement brought is compared with the interface's listing
+// afterwards; see [CallbackHandlers.lookAtInventory].
 func (h *CallbackHandlers) NewDevices(_ context.Context, interfaceID string, descs []value.Value) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Info("callback.new_devices",
-		slog.String("interface", interfaceID),
+		slog.String("interface", truncateWireID(interfaceID)),
 		slog.Int("count", len(descs)))
-	if h.unit.Devices == nil || len(descs) == 0 {
+	if len(descs) == 0 {
 		return nil
 	}
 	raw := make([]any, len(descs))
@@ -572,21 +599,29 @@ func (h *CallbackHandlers) NewDevices(_ context.Context, interfaceID string, des
 // calls it. interfaceID is in
 // the form the system echoes back, as for [CallbackHandlers.NewDevices].
 func (h *CallbackHandlers) IngestDescriptions(_ context.Context, interfaceID string, descriptions []hmproto.DeviceDescription) error {
-	interfaceID = h.canonicalInterfaceID(interfaceID)
-	if h.unit.Devices == nil {
-		return nil
-	}
-	h.ingestDescriptions(interfaceID, descriptions) //nolint:contextcheck // the ingest outlives the caller and runs on the handlers' own context
+	h.ingestDescriptions(h.canonicalInterfaceID(interfaceID), descriptions) //nolint:contextcheck // the ingest outlives the caller and runs on the handlers' own context
 	return nil
 }
 
 // ingestDescriptions is the shared tail of [CallbackHandlers.NewDevices] and
 // [CallbackHandlers.IngestDescriptions] for a canonical interface id.
+//
+// An interface without a backend is refused: the descriptions are stored
+// under its id, and nothing would ever compare or remove what was stored for
+// an interface the central does not have. No announcement is lost that way,
+// the connection registers an interface only after its backend.
 func (h *CallbackHandlers) ingestDescriptions(interfaceID string, descriptions []hmproto.DeviceDescription) {
 	if len(descriptions) == 0 {
 		return
 	}
 	iface := hmtypes.ParseWireInterfaceID(interfaceID)
+	if _, ok := h.backendOf(iface, "callback.new_devices"); !ok || h.unit.Devices == nil {
+		return
+	}
+	descriptions, doubted := h.doubtAnnounced(iface, descriptions)
+	if len(descriptions) == 0 {
+		return
+	}
 	baselined := h.unit.Devices.InventoryBaselined(iface)
 	//nolint:contextcheck // the queue's SQLite write outlives the callback: the request ctx is cancelled the moment the RPC response is written, which would abort the very row that makes this a gate
 	descriptions, held := admitDevices(h.ctx, h.unit, iface, descriptions)
@@ -597,22 +632,10 @@ func (h *CallbackHandlers) ingestDescriptions(interfaceID string, descriptions [
 			slog.Int("building", len(descriptions)))
 	}
 	if len(descriptions) == 0 {
+		h.checkAnnounced(iface, doubted)
 		return
 	}
-	h.goBackground(func() { //nolint:contextcheck // background ingest uses h.ctx — the callback ctx dies when the RPC response is written
-		bgCtx, cancel := context.WithTimeout(h.ctx, newDevicesIngestTimeout)
-		defer cancel()
-		if err := h.unit.IngestDevices(bgCtx, interfaceID, descriptions); err != nil {
-			h.logger.Warn("callback.new_devices.ingest_failed",
-				slog.String("interface", interfaceID),
-				slog.String("err", err.Error()))
-		} else if !baselined {
-			h.unit.Devices.MarkInventoryBaselined(iface)
-		}
-		// Registry + description-cache bookkeeping and the (at-least-once)
-		// DeviceCreatedEvent — after materialisation, see doc comment.
-		h.unit.Devices.HandleNewDevices(bgCtx, iface, descriptions)
-	})
+	h.buildAnnounced(iface, descriptions, doubted, !baselined)
 }
 
 // admitDevices asks the device coordinator which of the reported devices to
@@ -632,54 +655,71 @@ func admitDevices(ctx context.Context, u *central.Unit, iface hmtypes.WireInterf
 // the generous bound only reaps a hung CCU connection.
 const newDevicesIngestTimeout = 2 * time.Minute
 
-// DeleteDevices drops the listed devices from the model registry so the
-// REST / MQTT views stop advertising them, and from the description /
-// paramset / device registries so nothing survives the deletion.
+// DeleteDevices handles the CCU's report that devices were deleted. The
+// report is not acted on by itself: a device leaves the model and the
+// registries, and with them its operator settings and its Matter endpoint
+// numbers, once the interface's own listing no longer carries it; see
+// [CallbackHandlers.lookAtInventory]. An address the interface does not hold
+// is ignored.
 //
-// The registry half is what makes this the same operation the REST unpair
-// performs (see [DeviceAdminDomain.UnpairDevice]). Removing the model device
-// alone left the descriptions and paramsets of every channel behind, which the
-// persistence sinks keep in SQLite: the next boot rehydrated them and
-// materialised a device the CCU no longer reports, complete with its creation
-// event.
-func (h *CallbackHandlers) DeleteDevices(ctx context.Context, interfaceID string, addresses []string) error {
+// The report names a device and each of its channels
+// (../OpenCCU-Base/src/rfd/RFManager.cpp:797-806); the device stands for
+// both.
+func (h *CallbackHandlers) DeleteDevices(_ context.Context, interfaceID string, addresses []string) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Info("callback.delete_devices",
-		slog.String("interface", interfaceID),
+		slog.String("interface", truncateWireID(interfaceID)),
 		slog.Int("count", len(addresses)))
-	if h.unit == nil {
+	iface := hmtypes.ParseWireInterfaceID(interfaceID)
+	if _, ok := h.backendOf(iface, "callback.delete_devices"); !ok {
 		return nil
 	}
 	for _, addr := range addresses {
-		h.dropDevice(ctx, hmtypes.ParseWireInterfaceID(interfaceID), addr)
+		root := deviceAddressOf(addr)
+		if h.holds(iface, root) {
+			h.noteInventory(iface, inventoryKey{kind: inventoryDeleted, address: root}) //nolint:contextcheck // the look at the listing outlives the callback and runs on the handlers' own context
+		}
 	}
 	return nil
+}
+
+// dropUnlisted removes devices the caller has compared with the interface's
+// listing itself.
+func (h *CallbackHandlers) dropUnlisted(ctx context.Context, iface hmtypes.WireInterfaceID, addresses []string) {
+	for _, addr := range addresses {
+		h.dropDevice(ctx, iface, addr)
+	}
 }
 
 // dropDevice removes one address from the model and from every registry that
 // mirrors it, including the persisted rows the registries' sinks own.
 //
-// The device's own stamped interface id wins over the callback's when the
-// device is known: the registries are keyed by the canonical `<central>-<iface>`
-// wire id the ingest stamped, and a mismatch there deletes nothing.
+// The model device goes only when it belongs to iface. The same address can
+// be registered under another interface by an announcement naming the wrong
+// one, and clearing that up must not reach the real device.
 func (h *CallbackHandlers) dropDevice(ctx context.Context, iface hmtypes.WireInterfaceID, address string) {
 	// Snapshot the channels before RemoveDevice tears them down — the
 	// description and paramset registries carry one entry per CHANNEL, not one
 	// per device, so the device address alone matches only the root entry.
 	var channels []*device.Channel
-	if dev, ok := h.unit.ModelRegistry.Get(address); ok && dev != nil {
+	if dev, ok := h.unit.ModelRegistry.Get(address); ok && dev != nil && dev.InterfaceID == string(iface) {
 		channels = dev.Channels()
-		if dev.InterfaceID != "" {
-			iface = hmtypes.ParseWireInterfaceID(dev.InterfaceID)
-		}
+		h.unit.RemoveDevice(address)
 	}
-	h.unit.RemoveDevice(address)
 	h.unit.DeviceRegistry.Remove(iface, address)
 	h.unit.DescRegistry.Delete(iface, address)
 	h.unit.ParamsetReg.DeleteChannel(iface, address)
 	for _, ch := range channels {
 		h.unit.DescRegistry.Delete(iface, ch.Address)
 		h.unit.ParamsetReg.DeleteChannel(iface, ch.Address)
+	}
+	// The model may not have built the device, or not with every channel
+	// that is described.
+	for _, described := range h.unit.DescRegistry.GetAddresses(iface) {
+		if deviceAddressOf(described) == address {
+			h.unit.DescRegistry.Delete(iface, described)
+			h.unit.ParamsetReg.DeleteChannel(iface, described)
+		}
 	}
 	// The deferred-creation queue mirrors the same device and is not part
 	// of the model, so clearing the registries alone left a parked device
@@ -694,30 +734,23 @@ func (h *CallbackHandlers) dropDevice(ctx context.Context, iface hmtypes.WireInt
 // UpdateDevice handles the CCU's notification that a device changed. hint=0
 // means anything about it may have changed, as after a firmware update;
 // hint=1 means its link partners did
-// (../OpenCCU-Base/src/libhsscomm/HSSManager.h:46-47). For hint=0 the firmware
-// cache is invalidated and a background refresh re-pulls the device
-// descriptions and then the paramset descriptions of the device and its
-// channels — the invalidation drops both, and without the paramset half the
-// device's values could not be typed until the daemon restarts. For hint=1 the
-// links of the interface are read again.
-func (h *CallbackHandlers) UpdateDevice(ctx context.Context, interfaceID, address string, hint int) error {
+// (../OpenCCU-Base/src/libhsscomm/HSSManager.h:46-47). For hint=0 the device's
+// descriptions and paramset descriptions are read again in the background;
+// see [CallbackHandlers.lookAtInventory]. For hint=1 the links of the
+// interface are read again.
+func (h *CallbackHandlers) UpdateDevice(_ context.Context, interfaceID, address string, hint int) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Info("callback.update_device",
-		slog.String("interface", interfaceID),
-		slog.String("address", address),
+		slog.String("interface", truncateWireID(interfaceID)),
+		slog.String("address", truncateWireID(address)),
 		slog.Int("hint", hint))
 	const hintFirmware, hintLinks = 0, 1
-	if (hint != hintFirmware && hint != hintLinks) || h.unit == nil || h.unit.Devices == nil {
+	if hint != hintFirmware && hint != hintLinks {
 		return nil
 	}
 	iface := hmtypes.ParseWireInterfaceID(interfaceID)
-	if h.writer == nil {
-		return nil
-	}
-	b, ok := h.writer.Backend(h.unit.Name(), hmtypes.ParseWireInterfaceID(interfaceID))
-	if !ok {
-		h.logger.Warn("callback.update_device.no_backend",
-			slog.String("interface", interfaceID))
+	b, ok := h.backendOf(iface, "callback.update_device")
+	if !ok || h.unit.Devices == nil {
 		return nil
 	}
 	if hint == hintLinks {
@@ -726,24 +759,23 @@ func (h *CallbackHandlers) UpdateDevice(ctx context.Context, interfaceID, addres
 		})
 		return nil
 	}
-	fetcher := &callbackDescFetcher{ops: b}
-	h.goBackground(func() { //nolint:contextcheck // background refresh uses h.ctx, not the caller's ctx which may be short-lived
-		bgCtx, cancel := context.WithTimeout(h.ctx, deviceRefreshTimeout)
-		defer cancel()
-		// Invalidate only once a backend exists to re-pull: without one,
-		// stale metadata still types the device's values, while an eviction
-		// with no follow-up leaves a hole until the daemon restarts.
-		h.unit.Devices.InvalidateFirmwareCache(iface, address)
-		if err := h.unit.Devices.RefreshDeviceDescriptionsAndCreateMissingDevices(bgCtx, fetcher, iface); err != nil {
-			h.logger.Warn("callback.update_device.refresh_failed",
-				slog.String("interface", interfaceID),
-				slog.String("address", address),
-				slog.String("err", err.Error()))
-			return
-		}
-		h.reloadDeviceParamsets(bgCtx, b, iface, "callback.update_device", address)
-	})
+	h.noteInventory(iface, inventoryKey{kind: inventoryChanged, address: address}) //nolint:contextcheck // the look at the listing outlives the callback and runs on the handlers' own context
 	return nil
+}
+
+// backendOf returns the backend of an interface of this central. An
+// interface without one is none the central brought up; the refusal is logged
+// under event.
+func (h *CallbackHandlers) backendOf(iface hmtypes.WireInterfaceID, event string) (backends.Operations, bool) {
+	if h.unit == nil || h.writer == nil {
+		return nil, false
+	}
+	b, ok := h.writer.Backend(h.unit.Name(), iface)
+	if !ok {
+		h.logger.Warn(event+".no_backend",
+			slog.String("interface", truncateWireID(string(iface))))
+	}
+	return b, ok
 }
 
 // FirmwareUpdateStatusChanged handles the HmIP server's notification that
@@ -756,20 +788,14 @@ func (h *CallbackHandlers) UpdateDevice(ctx context.Context, interfaceID, addres
 func (h *CallbackHandlers) FirmwareUpdateStatusChanged(_ context.Context, interfaceID, address string, status int) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Info("callback.firmware_update_status_changed",
-		slog.String("interface", interfaceID),
-		slog.String("address", address),
+		slog.String("interface", truncateWireID(interfaceID)),
+		slog.String("address", truncateWireID(address)),
 		slog.Int("status", status))
-	if h.unit == nil || h.unit.Devices == nil || h.writer == nil {
-		return nil
-	}
 	iface := hmtypes.ParseWireInterfaceID(interfaceID)
-	b, ok := h.writer.Backend(h.unit.Name(), iface)
-	if !ok {
-		h.logger.Warn("callback.firmware_update_status_changed.no_backend",
-			slog.String("interface", interfaceID))
+	b, ok := h.backendOf(iface, "callback.firmware_update_status_changed")
+	if !ok || h.unit.Devices == nil {
 		return nil
 	}
-
 	fetcher := &callbackDescFetcher{ops: b}
 	h.oncePerBurst(h.firmwareStatusPending, iface, h.firmwareStatusDebounce, func(ctx context.Context) { //nolint:contextcheck // background refresh uses h.ctx, not the caller's ctx which may be short-lived
 		if err := h.unit.Devices.RefreshDeviceDescriptionsAndCreateMissingDevices(ctx, fetcher, iface); err != nil {
@@ -819,86 +845,46 @@ func (h *CallbackHandlers) oncePerBurst(
 	}
 }
 
-// ReplaceDevice evicts the old device and ingests the replacement by
-// delegating to [coordinators.DeviceCoordinator.ReplaceDevice]. Without a
-// writer or a backend for the interface it only logs.
-func (h *CallbackHandlers) ReplaceDevice(ctx context.Context, interfaceID, oldAddress, newAddress string) error {
+// ReplaceDevice handles the CCU's report that newAddress took the place of
+// oldAddress. The old device is evicted and the replacement ingested through
+// [coordinators.DeviceCoordinator.ReplaceDevice] once the interface's listing
+// shows the swap; see [CallbackHandlers.lookAtInventory]. An old device the
+// interface no longer holds, as after a replacement started in this daemon,
+// leaves only the new one to be read again.
+func (h *CallbackHandlers) ReplaceDevice(_ context.Context, interfaceID, oldAddress, newAddress string) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Info("callback.replace_device",
-		slog.String("interface", interfaceID),
-		slog.String("old", oldAddress),
-		slog.String("new", newAddress))
-	if h.unit == nil || h.unit.Devices == nil || h.writer == nil {
-		return nil
-	}
-	b, ok := h.writer.Backend(h.unit.Name(), hmtypes.ParseWireInterfaceID(interfaceID))
-	if !ok {
-		h.logger.Warn("callback.replace_device.no_backend",
-			slog.String("interface", interfaceID))
-		return nil
-	}
-	fetcher := &callbackDescFetcher{ops: b}
+		slog.String("interface", truncateWireID(interfaceID)),
+		slog.String("old", truncateWireID(oldAddress)),
+		slog.String("new", truncateWireID(newAddress)))
 	iface := hmtypes.ParseWireInterfaceID(interfaceID)
-	h.goBackground(func() { //nolint:contextcheck // background refresh uses h.ctx, not the caller's ctx which may be short-lived
-		bgCtx, cancel := context.WithTimeout(h.ctx, deviceRefreshTimeout)
-		defer cancel()
-		if err := h.unit.Devices.ReplaceDevice(bgCtx, fetcher, iface, oldAddress, newAddress); err != nil {
-			h.logger.Warn("callback.replace_device.failed",
-				slog.String("interface", interfaceID),
-				slog.String("old", oldAddress),
-				slog.String("new", newAddress),
-				slog.String("err", err.Error()))
-			return
-		}
-		// The replacement's descriptions come from listDevices; its
-		// paramset descriptions are read here, per channel.
-		h.reloadDeviceParamsets(bgCtx, b, iface, "callback.replace_device", newAddress)
-	})
+	if _, ok := h.backendOf(iface, "callback.replace_device"); !ok || h.unit.Devices == nil {
+		return nil
+	}
+	if h.holds(iface, oldAddress) {
+		h.noteInventory(iface, inventoryKey{kind: inventoryReplaced, address: oldAddress, replacement: newAddress}) //nolint:contextcheck // the look at the listing outlives the callback and runs on the handlers' own context
+		return nil
+	}
+	h.noteInventory(iface, inventoryKey{kind: inventoryChanged, address: newAddress}) //nolint:contextcheck // as above
 	return nil
 }
 
-// ReaddedDevice handles devices that re-pair via install mode. The cache
-// is invalidated for each address, and a background goroutine re-pulls the
-// device descriptions and then each device's paramset descriptions.
+// ReaddedDevice handles devices that re-pair via install mode: each is
+// announced on the bus, and its descriptions and paramset descriptions are
+// read again in the background; see [CallbackHandlers.lookAtInventory].
 func (h *CallbackHandlers) ReaddedDevice(_ context.Context, interfaceID string, addresses []string) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Info("callback.readded_device",
-		slog.String("interface", interfaceID),
+		slog.String("interface", truncateWireID(interfaceID)),
 		slog.Int("count", len(addresses)))
-	h.publishReadded(interfaceID, addresses)
-	if len(addresses) == 0 || h.unit == nil || h.unit.Devices == nil || h.writer == nil {
-		return nil
-	}
-	b, ok := h.writer.Backend(h.unit.Name(), hmtypes.ParseWireInterfaceID(interfaceID))
-	if !ok {
-		h.logger.Warn("callback.readded_device.no_backend",
-			slog.String("interface", interfaceID))
-		return nil
-	}
-	fetcher := &callbackDescFetcher{ops: b}
 	iface := hmtypes.ParseWireInterfaceID(interfaceID)
-	h.goBackground(func() { //nolint:contextcheck // background refresh uses h.ctx, not the caller's ctx which may be short-lived
-		bgCtx, cancel := context.WithTimeout(h.ctx, deviceRefreshTimeout)
-		defer cancel()
-		for _, addr := range addresses {
-			h.unit.Devices.InvalidateFirmwareCache(iface, addr)
-		}
-		// One listDevices covers every re-paired address on this interface —
-		// the refresh is address-independent (it re-pulls the whole interface
-		// inventory), so calling it once per address repeated the same
-		// full-interface fetch K times inside the shared budget.
-		if err := h.unit.Devices.RefreshDeviceDescriptionsAndCreateMissingDevices(bgCtx, fetcher, iface); err != nil {
-			h.logger.Warn("callback.readded_device.refresh_failed",
-				slog.String("interface", interfaceID),
-				slog.Int("count", len(addresses)),
-				slog.String("err", err.Error()))
-			return
-		}
-		// The paramset descriptions are per device, unlike the inventory.
-		for _, addr := range addresses {
-			h.reloadDeviceParamsets(bgCtx, b, iface, "callback.readded_device", addr)
-		}
-	})
+	if _, ok := h.backendOf(iface, "callback.readded_device"); !ok || h.unit.Devices == nil {
+		return nil
+	}
+	h.publishReadded(interfaceID, addresses)
+	for _, addr := range addresses {
+		h.noteInventory(iface, inventoryKey{kind: inventoryChanged, address: addr}) //nolint:contextcheck // the look at the listing outlives the callback and runs on the handlers' own context
+	}
 	return nil
 }
 
@@ -974,7 +960,7 @@ func (h *CallbackHandlers) ListDevices(_ context.Context, interfaceID string) ([
 func (h *CallbackHandlers) Error(ctx context.Context, interfaceID string, errorCode int, msg string) {
 	interfaceID = truncateWireID(h.canonicalInterfaceID(interfaceID))
 	// Both strings arrive from the callback listener, which takes no
-	// authentication and whose source-IP allow-list is off by default. Bound
+	// authentication and whose source-IP allow-list can be off. Bound
 	// them before they reach the log, the bus and the diagnosis recorder — the
 	// request body limit alone allows a 10 MiB message per call.
 	msg = truncateCallbackMessage(msg)

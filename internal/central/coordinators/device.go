@@ -372,6 +372,24 @@ func (c *DeviceCoordinator) SplitParked(iface hmtypes.WireInterfaceID, descs []h
 	return keep, held
 }
 
+// RefreshParked replaces the withheld descriptions of a parked device with
+// descs, a listing's, and reports whether address is parked. What a
+// newDevices call said about the device does not outlive the comparison with
+// the listing that way.
+func (c *DeviceCoordinator) RefreshParked(iface hmtypes.WireInterfaceID, address string, descs []hmproto.DeviceDescription) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ifaceID := string(iface)
+	if _, parked := c.parked[ifaceID][address]; !parked {
+		return false
+	}
+	if c.delayedDescs[ifaceID] == nil {
+		c.delayedDescs[ifaceID] = make(map[string][]hmproto.DeviceDescription)
+	}
+	c.delayedDescs[ifaceID][address] = slices.Clone(descs)
+	return true
+}
+
 // ParkedAddresses returns the held-back addresses of one interface.
 func (c *DeviceCoordinator) ParkedAddresses(iface hmtypes.WireInterfaceID) []string {
 	c.mu.Lock()

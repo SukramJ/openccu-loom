@@ -7,6 +7,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
@@ -56,6 +57,7 @@ func TestReaddedDeviceRefreshesInventoryOnceRegardlessOfAddressCount(t *testing.
 	defer h.Stop()
 
 	fake := &countingListDevicesOps{fakeOperations: &fakeOperations{kind: backends.KindCCU}}
+	h.inventoryDelays = []time.Duration{200 * time.Millisecond}
 	w := client.NewValueWriter()
 	w.Register(c.Name(), hmtypes.ParseWireInterfaceID("HmIP-RF"), fake)
 	h.SetWriter(w)
@@ -66,10 +68,7 @@ func TestReaddedDeviceRefreshesInventoryOnceRegardlessOfAddressCount(t *testing.
 		t.Fatalf("ReaddedDevice: %v", err)
 	}
 
-	// Stop() cancels the handler context and waits for the background
-	// goroutine ReaddedDevice spawned, so the refresh has run by the time
-	// this returns.
-	h.Stop()
+	waitInventorySettled(t, h)
 
 	if got := fake.callCount(); got != 1 {
 		t.Fatalf("ListDevices called %d times for 3 re-paired addresses, want exactly 1", got)

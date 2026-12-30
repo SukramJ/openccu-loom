@@ -58,6 +58,7 @@ func newRehydrationHandlers(t *testing.T, name string, inventory []hmproto.Devic
 	w := client.NewValueWriter()
 	w.Register(c.Name(), hmtypes.ParseWireInterfaceID("HmIP-RF"), fake)
 	h.SetWriter(w)
+	h.inventoryDelays = testInventoryDelays
 	return c, h, hmtypes.ParseWireInterfaceID(h.canonicalInterfaceID("HmIP-RF"))
 }
 
@@ -98,8 +99,7 @@ func TestUpdateDeviceFirmwareRehydratesParamsetDescriptions(t *testing.T) {
 	if err := h.UpdateDevice(context.Background(), "HmIP-RF", addr, 0); err != nil {
 		t.Fatalf("UpdateDevice: %v", err)
 	}
-	// Stop waits for the background refresh goroutine.
-	h.Stop()
+	waitInventorySettled(t, h)
 
 	assertValuesRehydrated(t, c, iface, addr+":1")
 }
@@ -117,7 +117,7 @@ func TestReaddedDeviceRehydratesParamsetDescriptions(t *testing.T) {
 	if err := h.ReaddedDevice(context.Background(), "HmIP-RF", []string{a1, a2}); err != nil {
 		t.Fatalf("ReaddedDevice: %v", err)
 	}
-	h.Stop()
+	waitInventorySettled(t, h)
 
 	assertValuesRehydrated(t, c, iface, a1+":1")
 	assertValuesRehydrated(t, c, iface, a2+":1")
@@ -135,7 +135,7 @@ func TestReplaceDeviceRehydratesParamsetDescriptions(t *testing.T) {
 	if err := h.ReplaceDevice(context.Background(), "HmIP-RF", oldAddr, newAddr); err != nil {
 		t.Fatalf("ReplaceDevice: %v", err)
 	}
-	h.Stop()
+	waitInventorySettled(t, h)
 
 	assertValuesRehydrated(t, c, iface, newAddr+":1")
 	if _, ok := c.ParamsetReg.Get(iface, oldAddr+":1", hmenum.ParamsetKeyValues); ok {

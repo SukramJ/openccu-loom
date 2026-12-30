@@ -92,6 +92,7 @@ func TestNewDevicesInvokesInstalledHotplugIngestorAsynchronously(t *testing.T) {
 
 	// The raw wire id carries the instance-name prefix; the ingestor must see
 	// the stripped canonical form used everywhere else in the model.
+	serveListing(t, h, "loom1-ccu-hotplug-HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h.NewDevices(context.Background(), "loom1-ccu-hotplug-HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}
@@ -135,6 +136,7 @@ func TestNewDevicesEventFiresOnlyAfterIngestorReturns(t *testing.T) {
 	fake.release = make(chan struct{})
 	c.SetDeviceIngestFn(fake.ingest)
 
+	serveListing(t, h, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}
@@ -186,6 +188,7 @@ func TestNewDevicesWithoutIngestorStillHandlesNewDevices(t *testing.T) {
 	defer h.Stop()
 	// No SetDeviceIngestFn call: hotplugIngest stays nil.
 
+	serveListing(t, h, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}
@@ -221,6 +224,7 @@ func TestNewDevicesDeferredCreationSkipsIngestorAndEvent(t *testing.T) {
 	fake := newFakeHotplugIngestor()
 	c.SetDeviceIngestFn(fake.ingest)
 
+	serveListing(t, h, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}
@@ -272,6 +276,7 @@ func TestNewDevicesIngestorErrorStillHandlesNewDevices(t *testing.T) {
 	fake.err = errors.New("simulated ingest failure")
 	c.SetDeviceIngestFn(fake.ingest)
 
+	serveListing(t, h, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}
@@ -305,6 +310,7 @@ func TestStopDrainsInFlightHotplugIngestGoroutine(t *testing.T) {
 	fake.release = make(chan struct{})
 	c.SetDeviceIngestFn(fake.ingest)
 
+	serveListing(t, h, "HmIP-RF", hmproto.DeviceDescription{Address: "DELAY001", Type: "HmIP-STH"})
 	if err := h.NewDevices(context.Background(), "HmIP-RF", newDeviceDescs()); err != nil {
 		t.Fatalf("NewDevices: %v", err)
 	}
@@ -345,6 +351,7 @@ func TestIngestDescriptionsTakesTheNewDevicesPath(t *testing.T) {
 	c.SetDeviceIngestFn(fake.ingest)
 
 	descs := []hmproto.DeviceDescription{{Address: "TYPED001", Type: "HmIP-PS", Children: []string{"TYPED001:1"}}}
+	serveListing(t, h, "loom1-ccu-typed-HmIP-RF", descs...)
 	if err := h.IngestDescriptions(context.Background(), "loom1-ccu-typed-HmIP-RF", descs); err != nil {
 		t.Fatalf("IngestDescriptions: %v", err)
 	}
@@ -378,6 +385,7 @@ func TestIngestDescriptionsParksWhileCreationIsDeferred(t *testing.T) {
 	c.SetDeviceIngestFn(fake.ingest)
 
 	descs := []hmproto.DeviceDescription{{Address: "TYPED002", Type: "HmIP-PS", Children: []string{"TYPED002:1"}}}
+	serveListing(t, h, "HmIP-RF", descs...)
 	if err := h.IngestDescriptions(context.Background(), "HmIP-RF", descs); err != nil {
 		t.Fatalf("IngestDescriptions: %v", err)
 	}
