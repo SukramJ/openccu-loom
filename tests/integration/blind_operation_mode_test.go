@@ -7,13 +7,16 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/ccudata"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
+	"github.com/SukramJ/openccu-loom/internal/model/custom/cdpkind"
 	"github.com/SukramJ/openccu-loom/internal/model/custom/cover"
 	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -65,5 +68,31 @@ func TestBlindStateCarriesTheConfiguredOperationMode(t *testing.T) {
 		if !ok || state.OperationMode != mode {
 			t.Errorf("%s: state = %+v, want operation_mode %s", address, blind.State(), mode)
 		}
+		if got, want := cdpkind.Capabilities(blind)["tilt"], mode == "BLIND"; got != want {
+			t.Errorf("%s in %s mode: capability tilt = %v, want %v", address, mode, got, want)
+		}
+		if cfg, ok := blind.Config().(*payload.BlindConfig); !ok || cfg.SupportsTilt != (mode == "BLIND") {
+			t.Errorf("%s in %s mode: config = %+v", address, mode, blind.Config())
+		}
+	}
+
+	// The CCU keeps the BLIND channel type in both modes and shows a channel
+	// set to roller shutter under the SHUTTER one: the transmitter and every
+	// receiver behind it.
+	for number, wantType := range map[int]string{
+		1: "BLIND_TRANSMITTER", 2: "BLIND_VIRTUAL_RECEIVER", 3: "BLIND_VIRTUAL_RECEIVER", 4: "BLIND_VIRTUAL_RECEIVER",
+		5: "SHUTTER_TRANSMITTER", 6: "SHUTTER_VIRTUAL_RECEIVER", 7: "SHUTTER_VIRTUAL_RECEIVER", 8: "SHUTTER_VIRTUAL_RECEIVER",
+	} {
+		ch := dev.Channel(fmt.Sprintf("%s:%d", device, number))
+		if got := ch.LabelType(); got != wantType {
+			t.Errorf("channel %d (%s): label type = %q, want %q", number, ch.Type, got, wantType)
+		}
+	}
+	translations, err := ccudata.LoadTranslationsEmbedded()
+	if err != nil {
+		t.Fatalf("translations: %v", err)
+	}
+	if got := translations.ChannelType("de", dev.Channel(device+":6").LabelType()); got != "Rollladenaktor" {
+		t.Errorf("German label of %s:6 = %q, want Rollladenaktor", device, got)
 	}
 }

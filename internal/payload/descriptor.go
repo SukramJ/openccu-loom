@@ -60,8 +60,8 @@ type CoverConfig struct {
 	SupportsTilt    bool `json:"supports_tilt"`
 }
 
-// BlindConfig describes a blind (position + tilt). SupportsTilt is
-// always true — kept on the struct to mirror the wire shape.
+// BlindConfig describes a blind (position + tilt). SupportsTilt is false
+// while the actuator is set to drive a roller shutter.
 type BlindConfig struct {
 	InvertedControl bool `json:"inverted_control"`
 	SupportsStop    bool `json:"supports_stop"`

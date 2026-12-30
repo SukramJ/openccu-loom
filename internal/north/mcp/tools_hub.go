@@ -637,7 +637,7 @@ func registerListChannels(s *mcpsdk.Server, d Deps) {
 		for _, ch := range dev.Channels() {
 			typeLabel := ""
 			if d.ChannelTypes != nil {
-				typeLabel = d.ChannelTypes.ChannelTypeLabel(ch.Type)
+				typeLabel = d.ChannelTypes.ChannelTypeLabel(ch.LabelType())
 			}
 			out.Channels = append(out.Channels, channelSummary{
 				Address:     ch.Address,

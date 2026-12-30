@@ -136,3 +136,19 @@ describe("CoverTile — blind open state", () => {
     expect(icon?.classList.contains("active")).toBe(false);
   });
 });
+
+describe("CoverTile — slats", () => {
+  const slats = { ...levelDP(0.4), parameter: "LEVEL_2" } as DataPointSummary;
+
+  it.each([
+    ["shows the slats of a blind", true],
+    ["shows none on an actuator set to roller shutter, which still has LEVEL_2", false],
+  ])("%s", async (_name, tilt) => {
+    mockListDataPoints.mockResolvedValue([levelDP(0.5), slats]);
+    const cdp = { ...blindCdp, capabilities: { position: true, stop: true, tilt } } as CustomDPSummary;
+    render(CoverTile, { props: { address: ADDRESS, cdp } });
+
+    await waitFor(() => expect(screen.getByText(/cdp\.cover\.secondary_open/)).toBeTruthy());
+    expect(screen.queryByText(/cdp\.cover\.secondary_slats/) !== null).toBe(tilt);
+  });
+});

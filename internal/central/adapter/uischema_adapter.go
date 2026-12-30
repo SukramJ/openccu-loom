@@ -71,13 +71,17 @@ func (a *UISchemaAdapter) UISchema(ctx context.Context, req hmapi.UISchemaReques
 	}
 
 	channelType := a.channelTypeOf(dev, ch)
+	labelType := channelType
+	if t := ch.LabelType(); t != ch.Type {
+		labelType = t
+	}
 	schema := &hmapi.UISchema{
 		Channel: hmapi.UISchemaChannel{
 			Address:  ch.Address,
 			Number:   ch.Number,
 			Type:     channelType,
 			Device:   dev.Address,
-			Label:    a.channelLabel(locale, channelType),
+			Label:    a.channelLabel(locale, labelType),
 			Paramset: string(paramsetKey),
 		},
 		ModelDescription: dev.ModelLabel,

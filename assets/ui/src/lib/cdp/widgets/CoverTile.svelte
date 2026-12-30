@@ -56,7 +56,9 @@
   }
   const levelDP = $derived(dp("LEVEL"));
   // HmIP blinds use LEVEL_2 for slat tilt, RF jalousies LEVEL_SLATS.
-  const tiltDP = $derived(dp("LEVEL_2") ?? dp("LEVEL_SLATS"));
+  // An actuator set to drive a roller shutter still carries the data point,
+  // but has no slats.
+  const tiltDP = $derived(hasTilt ? (dp("LEVEL_2") ?? dp("LEVEL_SLATS")) : undefined);
   const stateDP = $derived(dp("DOOR_STATE"));
 
   const level = $derived(typeof levelDP?.value === "number" ? levelDP.value : 0);

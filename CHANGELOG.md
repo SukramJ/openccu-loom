@@ -81,6 +81,13 @@ points before you do if Loom runs in Docker or as a Home Assistant add-on.
   Loom now reports whether a channel of an actuator such as the HmIPW-DRBL4 is
   set to roller shutter or blind on the CCU (`operation_mode` in the state of
   the cover). API 21.23.0.
+- **The Config UI shows a HmIP blind actuator set to roller shutter as one**:
+  its channels are named "Rollladenaktor" instead of "Jalousieaktor", and the
+  tile has no slats any more.
+- **Matter: a HmIP blind actuator set to roller shutter has no slats any more.**
+  A shutter that is already paired loses its tilt control in the controller;
+  position, open, close and stop stay. A change of the setting on the CCU is
+  taken over without a restart.
 - **MQTT: a HmIP blind actuator set to roller shutter has no slats any more**
   in Home Assistant. An existing cover of such a channel loses its tilt control;
   position, open, close and stop stay. After a change of the setting on the CCU,

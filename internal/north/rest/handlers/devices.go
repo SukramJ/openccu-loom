@@ -809,7 +809,7 @@ func toChannelSummary(ch *device.Channel, labels ParameterLabeler, serialSuffix 
 		Address:      ch.Address,
 		Number:       ch.Number,
 		Type:         ch.Type,
-		TypeLabel:    channelTypeLabel(labels, ch.Type),
+		TypeLabel:    channelTypeLabel(labels, ch.LabelType()),
 		Category:     ch.Type,
 		Name:         ch.Name(),
 		ParamsetKey:  string(ch.ParamsetIn),

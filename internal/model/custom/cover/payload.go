@@ -189,7 +189,8 @@ func (b *Blind) Info() payload.InfoPayload {
 	return out
 }
 
-// Config returns blind capabilities — tilt always present.
+// Config returns blind capabilities — tilt unless the actuator is set to drive
+// a roller shutter.
 func (b *Blind) Config() payload.ConfigPayload {
 	if b == nil {
 		return nil
@@ -197,7 +198,7 @@ func (b *Blind) Config() payload.ConfigPayload {
 	return &payload.BlindConfig{
 		InvertedControl: b.Capabilities.InvertedControl,
 		SupportsStop:    b.Capabilities.SupportsStop,
-		SupportsTilt:    true,
+		SupportsTilt:    b.HasSlats(),
 	}
 }
 
@@ -528,7 +529,7 @@ func (b *Blind) HADiscoveryEntity() hamodel.Entity {
 	// An actuator set to roller shutter has no slats: it is announced as the
 	// plain cover Homematic(IP) Local shows for it. A mode the CCU has not
 	// reported keeps the tilt.
-	entity.tilt = !b.drivesShutter()
+	entity.tilt = b.HasSlats()
 	return entity
 }
 

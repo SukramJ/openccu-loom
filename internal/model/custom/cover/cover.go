@@ -143,13 +143,13 @@ type Cover struct {
 
 	// matterDevice holds the one WindowCovering device the cover serves
 	// (shared with the Blind subtype via the embedded Cover), matterPorts
-	// the operations and the tilt axis the variant handed its builder,
+	// the operations and the tilt axis the held device was built with,
 	// and matterCommanded whether a Matter command's target is in effect
 	// — set by the Mover, cleared by Stop and by the moving→stopped
 	// transition the CCU reports, so a confirmed position snaps the
 	// target only when no command is pursuing one.
 	matterDevice    generic.MatterDeviceHolder
-	matterPorts     wcPorts
+	matterPorts     atomic.Pointer[wcPorts]
 	matterCommanded atomic.Bool
 
 	// matterGoTo debounces GoTo*Percentage slider gestures into a

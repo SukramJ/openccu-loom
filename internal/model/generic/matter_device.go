@@ -21,17 +21,24 @@ import (
 // and the bridge keeps the servers it already serves; a device rebuilt
 // each time would lose its servers' timers, data versions and the
 // subscription state behind them. The holder builds a new device only
-// when the host's facts change ([interfaces.MatterHostFacts]), which
-// go-fabric takes only at construction.
+// when what go-fabric takes only at construction changes: the host's facts
+// ([interfaces.MatterHostFacts]) or the source's own
+// [MatterDeviceBuild.Shape].
 type MatterDeviceHolder struct {
 	mu    sync.Mutex
 	dev   *fabricdevice.Device
 	facts interfaces.MatterHostFacts
+	shape string
 	bound bool
 }
 
 // MatterDeviceBuild is how a source builds its device.
 type MatterDeviceBuild struct {
+	// Shape names what the source serves when that can change while it
+	// lives, such as the axes of a cover: another Shape is another device.
+	// Empty accepts the held device whatever its Shape, which is right for a
+	// source whose clusters and features are fixed.
+	Shape string
 	// New builds the device from the source's current state under ctx,
 	// with host appended to the source's own declarations.
 	New func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error)
@@ -48,14 +55,14 @@ type MatterDeviceBuild struct {
 }
 
 // Device returns the held device for req, building it under ctx through b on first
-// use and building a new one when req.Host differs from the facts the
+// use and building a new one when req.Host or b.Shape differs from what the
 // held device was built with. A build that fails holds nothing new: the
 // first build is tried again on the next assembly, and a failed rebuild
 // keeps the previous device held and returns the error. A build that
 // returns a nil device holds nothing either.
 func (h *MatterDeviceHolder) Device(ctx context.Context, req interfaces.MatterDeviceRequest, b MatterDeviceBuild) (*fabricdevice.Device, error) {
 	h.mu.Lock()
-	if h.dev != nil && h.facts == req.Host {
+	if h.dev != nil && h.facts == req.Host && (b.Shape == "" || h.shape == b.Shape) {
 		d := h.dev
 		h.mu.Unlock()
 		return d, nil
@@ -65,7 +72,7 @@ func (h *MatterDeviceHolder) Device(ctx context.Context, req interfaces.MatterDe
 		h.mu.Unlock()
 		return nil, err
 	}
-	h.dev, h.facts = d, req.Host
+	h.dev, h.facts, h.shape = d, req.Host, b.Shape
 	bind := !h.bound && b.Bind != nil
 	h.bound = h.bound || b.Bind != nil
 	h.mu.Unlock()

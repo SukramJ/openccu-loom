@@ -220,9 +220,13 @@ func motionForOpeningClosing(opening, closing bool) uint8 {
 // FeatureMap it serves and the device operations behind the Mover. The
 // Blind supplies its own open / close / stop / position methods (they
 // drive both axes through one combined write) and the tilt axis; a
-// plain Cover leaves the tilt fields nil.
+// plain Cover leaves the tilt fields nil, and a Blind set to drive a
+// roller shutter fills only onTiltConfirmed of them: the hook is
+// registered once, and the slats may come back with the setting.
 type wcPorts struct {
 	features             windowcoveringspec.Feature
+	shape                string // [generic.MatterDeviceBuild.Shape]; empty on a plain Cover
+	variant              CoverVariant
 	open, close, stop    func(ctx context.Context, priority hmenum.CommandPriority) error
 	setPosition, setTilt func(ctx context.Context, level float64, priority hmenum.CommandPriority) error
 	tiltPosition         func() (custom.Position, bool)
@@ -355,6 +359,7 @@ const wcLiftTiltFeatures = wcLiftFeatures | windowcoveringspec.FeatureTilt | win
 func (c *Cover) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
 	return c.matterWindowCoveringDevice(ctx, c, req, wcPorts{
 		features:    wcLiftFeatures,
+		variant:     c.Variant,
 		open:        c.Open,
 		close:       c.Close,
 		stop:        c.Stop,
@@ -368,28 +373,38 @@ func (c *Cover) MatterDevice(ctx context.Context, req interfaces.MatterDeviceReq
 func (b *Blind) MatterDeviceType() datatype.DeviceTypeID { return matterDeviceTypeWindowCovering }
 
 // MatterDevice for Blind is the lift+tilt projection, with the Blind's
-// combined-write operations behind the Mover. Shadows the embedded
+// combined-write operations behind the Mover, or the lift-only one of a
+// roller shutter while the actuator is set to drive one. Shadows the embedded
 // Cover's method; the device is the one held on the embedded Cover, so
 // whichever method the assembler reaches first builds it.
 func (b *Blind) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return b.matterWindowCoveringDevice(ctx, b, req, wcPorts{
-		features:     wcLiftTiltFeatures,
-		open:         b.Open,
-		close:        b.Close,
-		stop:         b.Stop,
-		setPosition:  b.SetPosition,
-		setTilt:      b.SetTilt,
-		tiltPosition: b.TiltPosition,
+	ports := wcPorts{
+		features:    wcLiftFeatures,
+		shape:       "lift",
+		variant:     VariantShutter,
+		open:        b.Open,
+		close:       b.Close,
+		stop:        b.Stop,
+		setPosition: b.SetPosition,
 		onTiltConfirmed: func(fn func()) {
 			if b.level2 != nil {
 				_ = b.level2.OnConfirmedUpdate(func(_, _ float64) { fn() })
 			}
 		},
-	})
+	}
+	if b.HasSlats() {
+		ports.features = wcLiftTiltFeatures
+		ports.shape = "lift+tilt"
+		ports.variant = b.Variant
+		ports.setTilt = b.SetTilt
+		ports.tiltPosition = b.TiltPosition
+	}
+	return b.matterWindowCoveringDevice(ctx, b, req, ports)
 }
 
 // matterWindowCoveringDevice holds the cover's WindowCovering device,
-// rebuilt only when the host's facts change: the WindowCovering cluster declared with the variant's Type /
+// rebuilt only when the host's facts or the served axes change: the
+// WindowCovering cluster declared with the variant's Type /
 // EndProductType and features, the position the CCU last reported as the
 // initial value (null — unknown — until the first report) and the cover's operations
 // as its Mover; source is the variant (any: the Cover or the Blind that
@@ -402,10 +417,11 @@ func (b *Blind) MatterDevice(ctx context.Context, req interfaces.MatterDeviceReq
 // the server through [Cover.OnDirection] → [Cover.syncMatterMotion].
 func (c *Cover) matterWindowCoveringDevice(ctx context.Context, source any, req interfaces.MatterDeviceRequest, ports wcPorts) (*fabricdevice.Device, error) {
 	return c.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
+		Shape: ports.shape,
 		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
-			c.matterPorts = ports
-			wcType := coverTypeFor(c.Variant)
-			endProduct := coverEndProductTypeFor(c.Variant)
+			c.matterPorts.Store(&ports)
+			wcType := coverTypeFor(ports.variant)
+			endProduct := coverEndProductTypeFor(ports.variant)
 			if ports.tiltPosition != nil {
 				// The lift+tilt interior product (window-covering-cluster.
 				// element.ts:177); TiltOnlyInteriorBlind (9) would drop the
@@ -527,10 +543,11 @@ func (c *Cover) matterLiftPosition() (uint16, bool) {
 // percent100ths, false while unobserved or on a cover without a tilt
 // axis.
 func (c *Cover) matterTiltPosition() (uint16, bool) {
-	if c.matterPorts.tiltPosition == nil {
+	ports := c.matterPorts.Load()
+	if ports == nil || ports.tiltPosition == nil {
 		return 0, false
 	}
-	pos, ok := c.matterPorts.tiltPosition()
+	pos, ok := ports.tiltPosition()
 	if !ok {
 		return 0, false
 	}

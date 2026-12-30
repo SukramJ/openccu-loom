@@ -535,7 +535,7 @@ func (d *LinksDomain) channelTypeLabel(locale string, ch *device.Channel) string
 	if d.translations == nil {
 		return ch.Type
 	}
-	return d.translations.ChannelType(locale, ch.Type)
+	return d.translations.ChannelType(locale, ch.LabelType())
 }
 
 func channelOf(dev *device.Device, channelAddress string) *device.Channel {
