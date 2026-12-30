@@ -80,11 +80,10 @@ type Blind struct {
 	commandLock chan struct{}
 	initOnce    sync.Once
 
-	// operationMode holds the last observed OPERATION_MODE parameter value (IP
-	// blinds only). Guarded by muOp.
-	muOp          sync.RWMutex
-	operationMode string
-	hasOpMode     bool
+	// modeChannel is the channel whose CHANNEL_OPERATION_MODE says whether the
+	// actuator drives a blind or a roller shutter: the state channel of the
+	// HmIP profiles, not the blind's own one.
+	modeChannel *device.Channel
 
 	// combinedAddr / combinedParam are the joint-axis write target resolved
 	// once at construction through the profile's channel-group schema. Which
@@ -127,10 +126,14 @@ func NewBlind(cfg BlindConfig) *Blind {
 	tiltChannel, tiltParam := custom.ResolveSlotOr(
 		cfg.Channel, cfg.Group, hmenum.FieldLevel2, hmenum.ParameterLevel2,
 	)
+	modeChannel, _ := custom.ResolveSlotOr(
+		cfg.Channel, cfg.Group, hmenum.FieldOperationMode, hmenum.ParameterChannelOperationMode,
+	)
 	b := &Blind{
-		Cover:  cov,
-		Kind:   cfg.Kind,
-		level2: custom.FloatField(tiltChannel, tiltParam),
+		Cover:       cov,
+		Kind:        cfg.Kind,
+		level2:      custom.FloatField(tiltChannel, tiltParam),
+		modeChannel: modeChannel,
 	}
 	if cov != nil && cov.Float != nil {
 		b.registerBlindServices()
@@ -477,40 +480,6 @@ func (b *Blind) StopTilt(ctx context.Context, priority hmenum.CommandPriority) e
 	return b.Stop(ctx, priority)
 }
 
-// Subscribe wires LEVEL_2 and OPERATION_MODE (IP blinds) in addition to the
-// [Cover.Subscribe] LEVEL+DIRECTION wiring. Replays the wire DP's currently
-// observed value through the same handler so the OPERATION_MODE-cached state
-// lands in sync with the CCU at boot, not only on the next push.
-func (b *Blind) Subscribe(ch *device.Channel) func() {
-	cov := b.Cover.Subscribe(ch)
-	var unsubs []func()
-	if cov != nil {
-		unsubs = append(unsubs, cov)
-	}
-	applyOpMode := func(next any) {
-		if s, ok := next.(string); ok {
-			b.OnOperationMode(s)
-		}
-	}
-	if ch != nil {
-		// CHANNEL_OPERATION_MODE lives on MASTER for most IP blinds —
-		// fall back to MASTER if the VALUES paramset does not carry it.
-		if dp := custom.ParamFromAnyParamset(ch, hmenum.ParameterChannelOperationMode); dp != nil {
-			unsubs = append(unsubs, dp.OnAnyUpdate(func(_, next any) {
-				applyOpMode(next)
-			}))
-			custom.ReplayCurrentValue(dp, applyOpMode)
-		}
-	}
-	return func() {
-		for _, u := range unsubs {
-			if u != nil {
-				u()
-			}
-		}
-	}
-}
-
 // IsStateChange reports whether either the vertical-position or the tilt
 // target differs from the last observed state. Pass NaN to indicate "don't
 // change this axis".
@@ -565,23 +534,15 @@ func (b *Blind) IsStateChangeArgs(args StateChangeArgs) bool {
 // embedded *Cover.
 func (b *Blind) Address() string { return b.Cover.Address() }
 
-// OperationMode returns the last observed OPERATION_MODE value and whether it
-// has been received. Exclusive to IP blinds (HmIP-BBL, HmIP-FBL, HmIP-DRBLI4,
-// HmIPW-DRBL4, HmIP-HDM).
-func (b *Blind) OperationMode() (string, bool) {
-	b.muOp.RLock()
-	defer b.muOp.RUnlock()
-	return b.operationMode, b.hasOpMode
-}
-
-// OnOperationMode records a CCU-emitted OPERATION_MODE update.
-// Called from a wire-side subscription when the channel exposes the
-// OPERATION_MODE parameter (IP blinds only).
-func (b *Blind) OnOperationMode(mode string) {
-	b.muOp.Lock()
-	b.operationMode = mode
-	b.hasOpMode = true
-	b.muOp.Unlock()
+// OperationMode returns the configured CHANNEL_OPERATION_MODE ("SHUTTER" or
+// "BLIND"), or "" while the CCU has not reported one and for a blind whose
+// device has no such setting. It is read from the channel on every call, so a
+// change in the CCU shows without a subscription.
+func (b *Blind) OperationMode() string {
+	if b.modeChannel == nil {
+		return ""
+	}
+	return b.modeChannel.OperationMode()
 }
 
 // CurrentChannelTiltPosition returns the raw per-channel LEVEL_2 value

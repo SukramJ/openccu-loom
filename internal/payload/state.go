@@ -74,6 +74,10 @@ type BlindState struct {
 	CurrentTiltPosition int      `json:"current_tilt_position"`
 	TiltLevel           float64  `json:"tilt_level"`
 	Direction           string   `json:"direction,omitempty"`
+	// OperationMode is the CHANNEL_OPERATION_MODE of a HmIP blind actuator.
+	// In "SHUTTER" the actuator drives a roller shutter and has no slats to
+	// tilt. Absent for blinds without the setting.
+	OperationMode string `json:"operation_mode,omitempty"`
 }
 
 // GarageState is the live garage-door state.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/model/calculated"
+	"github.com/SukramJ/openccu-loom/internal/model/combined"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -147,6 +148,40 @@ func TestCalculatedDPSummary_TrivialMultiplierOmitsDisplayValue(t *testing.T) {
 	s := toCalculatedDPSummary(dps[0], ch, nil, "")
 	if s.DisplayValue != nil {
 		t.Fatalf("display_value = %#v, want absent for the trivial multiplier", s.DisplayValue)
+	}
+}
+
+// TestCalculatedDataPoints_LeaveOutInternalOnes pins that a combined data point
+// the model keeps to itself is neither listed nor served by name: a client
+// built an entity from the listed `COMBINED/LEVEL_COMBINED` and got a 404 on
+// every re-read, because the slash ends the path segment.
+func TestCalculatedDataPoints_LeaveOutInternalOnes(t *testing.T) {
+	t.Parallel()
+	d := newTestDevice("DEV0013", "HmIPW-DRBL4")
+	addCalculatedDP(d, "DEV0013", "DEW_POINT", 2, hmenum.DataPointCategorySensor, 12.5)
+	internal := combined.NewLevelCombined("DEV0013:2", hmenum.ParameterLevel, hmenum.ParameterLevel2)
+	d.Channel("DEV0013:2").AttachCalculatedDataPoint(internal)
+	idx := &stubDeviceIndex{devices: map[string]*device.Device{"DEV0013": d}}
+
+	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV0013", "no": "2"}))
+	w := httptest.NewRecorder()
+	ListCalculatedDataPoints(idx, nil).ServeHTTP(w, req)
+	var out []CalculatedDPSummary
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("unmarshal: %v body=%s", err, w.Body.String())
+	}
+	if len(out) != 1 || out[0].Name != "DEW_POINT" {
+		t.Errorf("listed %+v, want DEW_POINT alone", out)
+	}
+
+	name := internal.DataPointKey().Parameter
+	req = httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV0013", "no": "2", "name": name}))
+	w = httptest.NewRecorder()
+	GetCalculatedDataPoint(idx, nil).ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("GET %s = %d, want 404", name, w.Code)
 	}
 }
 

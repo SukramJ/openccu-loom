@@ -426,16 +426,29 @@ func TestBlindHADiscoveryPayload_StateParity(t *testing.T) {
 	}
 }
 
-func TestBlindHADiscoveryPayload_TiltOpenedClosedValues(t *testing.T) {
+// TestBlindHADiscoveryPayload_LeavesTiltEndsToTheDefaults pins that the blind
+// keeps its tilt surface but names no open and closed tilt value. The loom
+// scale (open at 100, closed at 0) is Home Assistant's default; the options
+// that spelled it out are deprecated and log a warning per cover, and Home
+// Assistant 2027.7 drops them.
+func TestBlindHADiscoveryPayload_LeavesTiltEndsToTheDefaults(t *testing.T) {
 	t.Parallel()
 	b := newBlindRig(t, "HmIP-BBL:3", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 	_, body := haEntity(t, b.HADiscoveryEntity(), discoveryCtx{})
 
-	if v := haNum(t, body, "tilt_opened_value"); v != 100 {
-		t.Errorf("tilt_opened_value = %v, want 100", v)
+	for _, key := range []string{"tilt_opened_value", "tilt_closed_value"} {
+		if v, ok := body[key]; ok {
+			t.Errorf("body[%q] = %v, want the deprecated option absent", key, v)
+		}
 	}
-	if v := haNum(t, body, "tilt_closed_value"); v != 0 {
-		t.Errorf("tilt_closed_value = %v, want 0", v)
+	if v, _ := body["tilt_command_topic"].(string); v == "" {
+		t.Error("tilt_command_topic is missing: the blind lost its tilt surface")
+	}
+	if v := haNum(t, body, "tilt_min"); v != 0 {
+		t.Errorf("tilt_min = %v, want 0", v)
+	}
+	if v := haNum(t, body, "tilt_max"); v != 100 {
+		t.Errorf("tilt_max = %v, want 100", v)
 	}
 }
 
