@@ -60,13 +60,34 @@ var ErrPasswordChanged = errors.New("sqlite: password changed meanwhile")
 // account out.
 var ErrPasswordIsHash = errors.New("sqlite: password must not be a password hash")
 
-// hashNewPassword turns a password somebody chose into the value to store.
-func hashNewPassword(password string) (string, error) {
+// minPasswordLength is the shortest password an account can be given, in
+// bytes. Passwords stored before keep working.
+const minPasswordLength = 8
+
+// maxPasswordLength is the longest password bcrypt can hash, in bytes.
+const maxPasswordLength = 72
+
+// ErrPasswordLength is returned when a new password is too short or too long.
+var ErrPasswordLength = fmt.Errorf("sqlite: password must have %d to %d bytes", minPasswordLength, maxPasswordLength)
+
+// CheckNewPassword reports why password cannot be given to an account, nil
+// when it can.
+func CheckNewPassword(password string) error {
 	switch {
 	case password == "":
-		return "", errors.New("sqlite: user password required")
+		return errors.New("sqlite: password required")
 	case auth.IsPasswordHash(password):
-		return "", ErrPasswordIsHash
+		return ErrPasswordIsHash
+	case len(password) < minPasswordLength, len(password) > maxPasswordLength:
+		return ErrPasswordLength
+	}
+	return nil
+}
+
+// hashNewPassword turns a password somebody chose into the value to store.
+func hashNewPassword(password string) (string, error) {
+	if err := CheckNewPassword(password); err != nil {
+		return "", err
 	}
 	hash, err := auth.HashPassword(password)
 	if err != nil {

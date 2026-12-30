@@ -56,6 +56,11 @@ func SecurityHeaders(next http.Handler) http.Handler {
 		if h.Get("X-Content-Type-Options") == "" {
 			h.Set("X-Content-Type-Options", "nosniff")
 		}
+		// Behind Home Assistant the address of a page holds the add-on's
+		// ingress path, which no other site needs to learn.
+		if h.Get("Referrer-Policy") == "" {
+			h.Set("Referrer-Policy", "same-origin")
+		}
 		next.ServeHTTP(w, r)
 	})
 }

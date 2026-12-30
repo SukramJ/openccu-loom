@@ -6,6 +6,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -180,10 +181,17 @@ func registerListInterfaces(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name:        "list_interfaces",
 		Description: "List the configured CCU interfaces with their connectivity state (connected, duty cycle, carrier sense) and how a new device is paired on each (pairing: window or search). Read-only: reconnecting an interface actuates the radio link and is not exposed here.",
-	}, func(_ context.Context, _ *mcpsdk.CallToolRequest, _ listInterfacesIn) (*mcpsdk.CallToolResult, listInterfacesOut, error) {
+	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, _ listInterfacesIn) (*mcpsdk.CallToolResult, listInterfacesOut, error) {
 		ifaces := d.Interfaces.Interfaces()
 		if ifaces == nil {
 			ifaces = []hmapi.InterfaceState{}
+		}
+		// The address of the CCU is for administrators, as over REST.
+		if !callerIsAdmin(ctx) {
+			ifaces = slices.Clone(ifaces)
+			for i := range ifaces {
+				ifaces[i].Host = ""
+			}
 		}
 		return nil, listInterfacesOut{Interfaces: ifaces}, nil
 	})

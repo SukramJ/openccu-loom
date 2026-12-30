@@ -861,12 +861,31 @@ func buildOIDCClient(cfg *config.Config, logger *slog.Logger) *oidc.Client {
 		ClientSecret: oc.ClientSecret,
 		RedirectURL:  oc.RedirectURL,
 		RoleClaim:    oc.RoleClaim,
+
+		RoleMapping:      parseOIDCRoleMapping(oc.RoleMapping, logger),
+		AllowWithoutRole: oc.AllowWithoutRole,
 	}, nil)
 	if err != nil {
 		logger.Warn("oidc.discovery", slog.String("err", err.Error()))
 		return nil
 	}
 	return client
+}
+
+// parseOIDCRoleMapping converts the configured claim values into roles. A
+// value with a role that does not exist is skipped with a warning, so a typo
+// cannot grant another role.
+func parseOIDCRoleMapping(m map[string]string, logger *slog.Logger) map[string]auth.Role {
+	out := make(map[string]auth.Role, len(m))
+	for name, role := range m {
+		switch r := auth.Role(role); r {
+		case auth.RoleAdmin, auth.RoleOperator, auth.RoleViewer:
+			out[name] = r
+		default:
+			logger.Warn("auth.oidc.role_mapping.bad_role", slog.String("role", role))
+		}
+	}
+	return out
 }
 
 // buildMQTT assembles one MQTT stack generation (client, bridge, lifecycle)

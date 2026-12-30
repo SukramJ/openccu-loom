@@ -117,12 +117,12 @@ func TestIdentityFromSubjectPreference(t *testing.T) {
 	c := &Client{}
 
 	id := c.IdentityFrom(&IDClaims{PreferredUser: "alice", Subject: "sub-123"})
-	if id.Subject != "alice" {
+	if id.Subject != "oidc:alice" {
 		t.Fatalf("subject = %q, want preferred_username to win", id.Subject)
 	}
 
 	id = c.IdentityFrom(&IDClaims{Subject: "sub-123"})
-	if id.Subject != "sub-123" {
+	if id.Subject != "oidc:sub-123" {
 		t.Fatalf("subject = %q, want fallback to Subject", id.Subject)
 	}
 }

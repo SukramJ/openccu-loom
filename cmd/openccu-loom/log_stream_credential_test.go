@@ -97,7 +97,7 @@ func TestLogStreamEndsWithItsCredential(t *testing.T) {
 	}{
 		{"logout", withSession, http.MethodPost, "/api/v1/auth/logout", "", withSession},
 		{"role change", basicAs("demoted", "a-password"), http.MethodPatch, "/api/v1/users/demoted", `{"role":"viewer"}`, admin},
-		{"new password", basicAs("changed", "a-password"), http.MethodPatch, "/api/v1/users/changed", `{"password":"another"}`, admin},
+		{"new password", basicAs("changed", "a-password"), http.MethodPatch, "/api/v1/users/changed", `{"password":"another-password"}`, admin},
 		{"deletion", basicAs("gone", "a-password"), http.MethodDelete, "/api/v1/users/gone", "", admin},
 		{"token revoked", bearerAs(token.Token), http.MethodDelete, "/api/v1/auth/tokens/v2/" + token.Fingerprint, "", admin},
 	} {
@@ -150,7 +150,7 @@ func TestIngressAndALocalAccountOfItsNameAreTwoPrincipals(t *testing.T) {
 		if err != nil {
 			t.Fatalf("issue: %v", err)
 		}
-		local := dialUpgradedWSAt(t, server, "/api/v1/events", sess.ID)
+		local := dialUpgradedWSAt(t, server, "/api/v1/events", sess.Cookie)
 		ingress := dialUpgradedWSWith(t, server, "/api/v1/events", ingressHeader)
 		waitForHubClients(t, hub, 2)
 
@@ -158,7 +158,7 @@ func TestIngressAndALocalAccountOfItsNameAreTwoPrincipals(t *testing.T) {
 		if ingressLeaves {
 			req.Header.Set("X-Ingress-Path", "/api/hassio_ingress/abc")
 		} else {
-			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
+			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.Cookie})
 		}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -169,7 +169,7 @@ func TestIngressAndALocalAccountOfItsNameAreTwoPrincipals(t *testing.T) {
 			t.Fatalf("logout = %d, want 204", resp.StatusCode)
 		}
 
-		if got := sessions.Lookup(sess.ID) != nil; got != ingressLeaves {
+		if got := sessions.Lookup(sess.Cookie) != nil; got != ingressLeaves {
 			t.Errorf("ingress leaves=%v: local session alive = %v, want %v", ingressLeaves, got, ingressLeaves)
 		}
 		if got := connectionOpen(t, local); got != ingressLeaves {

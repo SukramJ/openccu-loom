@@ -1522,6 +1522,8 @@ const EN: Catalog = {
   "config.field.north.rest.auth.tokens": "Bootstrap API tokens",
   "config.field.north.rest.auth.oidc.client_secret": "OIDC client secret",
   "config.field.north.rest.auth.oidc.role_claim": "OIDC role claim",
+  "config.field.north.rest.auth.oidc.role_mapping": "OIDC role mapping",
+  "config.field.north.rest.auth.oidc.allow_without_role": "Allow OIDC login without a role",
   "config.field.north.rest.auth.ccu.enabled": "CCU login enabled",
   "config.field.north.rest.auth.ccu.primary": "CCU is primary",
   "config.field.north.rest.auth.ccu.central": "Central (CCU)",
@@ -1864,7 +1866,11 @@ const EN: Catalog = {
   "config.help.north.rest.auth.oidc.client_secret":
     "Confidential client secret registered with the IdP. Leave empty for public clients (PKCE-only). Prefer setting via environment variable.",
   "config.help.north.rest.auth.oidc.role_claim":
-    "Claim the daemon reads the role from (admin, operator; anything else becomes viewer). Nested paths such as realm_access.roles are possible. Default: \"role\".",
+    "Claim the daemon reads the role from: admin, operator, viewer or a value of the role mapping. Without such a role the login is refused. Nested paths such as realm_access.roles are possible. Default: \"role\".",
+  "config.help.north.rest.auth.oidc.role_mapping":
+    "Gives further values of the role claim a role, for example a group of the provider. The key is the value of the claim, the value is \"admin\", \"operator\" or \"viewer\". Upper and lower case do not matter.",
+  "config.help.north.rest.auth.oidc.allow_without_role":
+    "Also lets in people whose role claim gives no role; they can then read everything. Off (default): somebody without a role is refused. Switch it on only if everybody with an account at the provider may read.",
   "config.help.north.rest.auth.ccu.enabled":
     "Delegate login to the named CCU's user database. Users sign in with their CCU accounts; local users remain as a break-glass fallback. Restart required.",
   "config.help.north.rest.auth.ccu.primary":
@@ -4009,6 +4015,9 @@ const EN: Catalog = {
   "lock.unlocked": "Unlocked",
   "login.password": "Password",
   "login.sso": "Single Sign-On (OIDC)",
+  "login.sso_failed": "The single sign-on did not work. Try again; the daemon log has the reason.",
+  "login.sso_no_role":
+    "Your account has no role in OpenCCU-Loom. An administrator can give it one at the identity provider or in the OIDC role mapping.",
   "login.ccu_hint": "You can sign in with your CCU account.",
   "login.submit": "Sign in",
   "login.submitting": "Signing in…",
@@ -6016,6 +6025,8 @@ const DE: Catalog = {
   "config.field.north.rest.auth.tokens": "Bootstrap-API-Tokens",
   "config.field.north.rest.auth.oidc.client_secret": "OIDC Client-Secret",
   "config.field.north.rest.auth.oidc.role_claim": "OIDC-Rollen-Claim",
+  "config.field.north.rest.auth.oidc.role_mapping": "OIDC-Rollen-Zuordnung",
+  "config.field.north.rest.auth.oidc.allow_without_role": "OIDC-Anmeldung ohne Rolle erlauben",
   "config.field.north.rest.auth.ccu.enabled": "CCU-Anmeldung aktiv",
   "config.field.north.rest.auth.ccu.primary": "CCU ist primär",
   "config.field.north.rest.auth.ccu.central": "Zentrale (CCU)",
@@ -6359,7 +6370,11 @@ const DE: Catalog = {
   "config.help.north.rest.auth.oidc.client_secret":
     "Vertrauliches Client-Secret des IdP. Leer für Public Clients (PKCE-only). Bevorzugt per Umgebungsvariable setzen.",
   "config.help.north.rest.auth.oidc.role_claim":
-    "Claim, aus dem der Daemon die Rolle liest (admin, operator; alles andere wird viewer). Verschachtelte Pfade wie realm_access.roles sind möglich. Standard: \"role\".",
+    "Claim, aus dem der Daemon die Rolle liest: admin, operator, viewer oder ein Wert aus der Rollen-Zuordnung. Ohne eine solche Rolle wird die Anmeldung abgelehnt. Verschachtelte Pfade wie realm_access.roles sind möglich. Standard: \"role\".",
+  "config.help.north.rest.auth.oidc.role_mapping":
+    "Gibt weiteren Werten des Rollen-Claims eine Rolle, zum Beispiel einer Gruppe des Anbieters. Schlüssel ist der Wert des Claims, Wert ist \"admin\", \"operator\" oder \"viewer\". Groß- und Kleinschreibung ist egal.",
+  "config.help.north.rest.auth.oidc.allow_without_role":
+    "Lässt auch Personen herein, deren Rollen-Claim keine Rolle ergibt; sie dürfen dann alles lesen. Aus (Standard): Wer keine Rolle hat, wird abgelehnt. Nur einschalten, wenn jeder mit einem Konto beim Anbieter lesen darf.",
   "config.help.north.rest.auth.ccu.enabled":
     "Anmeldung an die Benutzerdatenbank der genannten CCU delegieren. Nutzer melden sich mit ihren CCU-Konten an; lokale Nutzer bleiben als Break-Glass-Fallback. Neustart erforderlich.",
   "config.help.north.rest.auth.ccu.primary":
@@ -8491,6 +8506,9 @@ const DE: Catalog = {
   "lock.unlocked": "Auf",
   "login.password": "Passwort",
   "login.sso": "Single Sign-On (OIDC)",
+  "login.sso_failed": "Die Anmeldung per Single Sign-On hat nicht geklappt. Versuchen Sie es erneut; der Grund steht im Log des Daemons.",
+  "login.sso_no_role":
+    "Ihr Konto hat in OpenCCU-Loom keine Rolle. Ein Administrator kann sie beim Identitätsanbieter oder in der OIDC-Rollen-Zuordnung vergeben.",
   "login.ccu_hint": "Sie können sich mit Ihrem CCU-Konto anmelden.",
   "login.submit": "Anmelden",
   "login.submitting": "Anmelden…",

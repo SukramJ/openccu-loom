@@ -231,7 +231,7 @@ func TestDormantBearerSchemeIsLoggedInsteadOfOpeningSetup(t *testing.T) {
 	cfg := config.Default()
 	cfg.North.REST.Auth.CCU.Enabled = new(false)
 	cfg.North.REST.Auth.BearerEnabled = new(false)
-	cfg.North.REST.Auth.Tokens = map[string]string{"s3cr3t": "admin"}
+	cfg.North.REST.Auth.Tokens = map[string]string{"s3cr3t-s3cr3t-s3cr3t": "admin"}
 
 	src := authSources{}
 	if firstRunNeedsSetup(cfg, src) {
@@ -259,7 +259,7 @@ func TestDormantBearerSchemeIsLoggedInsteadOfOpeningSetup(t *testing.T) {
 
 	// Once that token is deleted, the config file still names it but it
 	// signs nobody in.
-	if err := tokens.Delete(ctx, sqlitestore.TokenFingerprint("s3cr3t")); err != nil {
+	if err := tokens.Delete(ctx, sqlitestore.TokenFingerprint("s3cr3t-s3cr3t-s3cr3t")); err != nil {
 		t.Fatalf("delete token: %v", err)
 	}
 	warnOnDormantOnboarding(ctx, cfg, sqlitestore.NewUserStore(db), tokens, nil, logger)
@@ -320,7 +320,7 @@ func TestBuildAuthStores_SchemeGates(t *testing.T) {
 			t.Fatalf("issue session: %v", err)
 		}
 		if !resolveWithHeaders(t, st, func(r *http.Request) {
-			r.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
+			r.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.Cookie})
 		}) {
 			t.Fatal("session login must keep working with basic disabled")
 		}

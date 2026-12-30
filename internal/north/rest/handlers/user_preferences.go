@@ -112,6 +112,11 @@ func PutPreference(svc UserPreferencesService) http.HandlerFunc {
 			return
 		}
 		if err := svc.Set(r.Context(), subject, key, string(body)); err != nil {
+			if errors.Is(err, sqlite.ErrTooManyPreferences) {
+				problem.Write(w, http.StatusConflict,
+					problem.New(problem.TypeConflict, r, "Too many preferences", "delete one that is not needed any more"))
+				return
+			}
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Preference write failed", err)
 			return
 		}

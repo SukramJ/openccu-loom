@@ -363,7 +363,7 @@ func TestUpdateUser_RevokesSessionIssuedWithDifferentCasing(t *testing.T) {
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d body=%s", w.Code, w.Body.String())
 	}
-	if sessions.Lookup(sess.ID) != nil {
+	if sessions.Lookup(sess.Cookie) != nil {
 		t.Error("session survived the password reset that was supposed to kill it")
 	}
 }
@@ -606,7 +606,7 @@ func TestDeleteUser_RevokesSessionIssuedWithDifferentCasing(t *testing.T) {
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d body=%s", w.Code, w.Body.String())
 	}
-	if sessions.Lookup(sess.ID) != nil {
+	if sessions.Lookup(sess.Cookie) != nil {
 		t.Error("session survived the deletion of the account it belongs to")
 	}
 	if len(tokens.deleteBySubjectCalls) != 1 || tokens.deleteBySubjectCalls[0] != "markus" {

@@ -135,14 +135,6 @@ func (c *setupCCU) centralConfig() *config.CentralConfig {
 	}
 }
 
-// minSetupPasswordLen is the least length of the first admin password.
-const minSetupPasswordLen = 8
-
-// maxSetupPasswordLen is the longest password bcrypt can hash, in bytes. A
-// longer one fails when the user is written, which is the last step, after
-// the other settings are stored.
-const maxSetupPasswordLen = 72
-
 // SetupStatus reports whether first-run onboarding is still required. The SPA
 // probes it on boot to decide between the setup wizard and the login screen.
 // Leaks only a single boolean.
@@ -188,18 +180,28 @@ func Setup(s *SetupService) http.HandlerFunc {
 		}
 		// Single-shot guarantee: refuse once any auth source exists. This is the
 		// security gate — the endpoint is otherwise open to anyone on the network.
-		// Held through finalizeSetup so the probe and the write are one step.
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if !setupRequired(r.Context(), s) {
+		refused := func() bool {
+			if setupRequired(r.Context(), s) {
+				return false
+			}
 			problem.Write(w, http.StatusConflict,
 				problem.New(problem.TypeConflict, r, "Setup already completed", "an authentication source already exists"))
+			return true
+		}
+		if refused() {
 			return
 		}
 		var req setupRequest
 		if err := DecodeJSON(r, &req); err != nil {
 			problem.Write(w, DecodeJSONStatus(err),
 				problem.New(problem.TypeBadRequest, r, "Invalid JSON", err.Error()))
+			return
+		}
+		// Held through finalizeSetup, so that this probe and the write are one
+		// step. Not before: the body comes at the speed of its sender.
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if refused() {
 			return
 		}
 		if req.CCU != nil && req.CCU.PairingID != "" {
@@ -278,14 +280,9 @@ func validateSetup(req *setupRequest) string {
 	if reservedUsername(req.Admin.Username) {
 		return "admin.username must not start with '" + pairing.SubjectPrefix + "'"
 	}
-	if len(req.Admin.Password) < minSetupPasswordLen {
-		return "admin.password must be at least 8 characters"
-	}
-	if len(req.Admin.Password) > maxSetupPasswordLen {
-		return "admin.password must be at most 72 bytes"
-	}
-	if auth.IsPasswordHash(req.Admin.Password) {
-		return "admin.password must not be a password hash"
+	// Checked before anything is stored: the user is written last.
+	if err := sqlite.CheckNewPassword(req.Admin.Password); err != nil {
+		return "admin." + strings.TrimPrefix(err.Error(), "sqlite: ")
 	}
 	if req.Locale.Locale != "de" && req.Locale.Locale != "en" {
 		return "locale.locale must be one of: de, en"

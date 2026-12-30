@@ -5,9 +5,11 @@ package handlers
 
 import (
 	"crypto/subtle"
+	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/middleware"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
@@ -55,7 +57,8 @@ func InboundWebhookAuth(token string) func(http.Handler) http.Handler {
 			if token != "" {
 				if bearer := bearerToken(r); bearer != "" &&
 					subtle.ConstantTimeCompare([]byte(bearer), []byte(token)) == 1 {
-					next.ServeHTTP(w, r)
+					// The token names nobody; the change log names the way in.
+					next.ServeHTTP(w, r.WithContext(audit.WithActor(r.Context(), audit.Actor{User: webhookActor})))
 					return
 				}
 			}
@@ -66,6 +69,9 @@ func InboundWebhookAuth(token string) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// webhookActor stands in the change log for a caller with the inbound token.
+const webhookActor = "webhook"
 
 // bearerToken extracts the token from an `Authorization: Bearer <token>`
 // header, or "" when absent.
@@ -82,7 +88,7 @@ func bearerToken(r *http.Request) string {
 // paths use; the value is coerced against the descriptor inside the writer.
 // centrals checks the `central` of the body; nil answers 503 for a request
 // that names one, rather than serving it unscoped.
-func WebhookInboundValue(writer DataPointWriter, centrals middleware.DeviceCentralLocator) http.HandlerFunc {
+func WebhookInboundValue(writer DataPointWriter, centrals middleware.DeviceCentralLocator, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if writer == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -133,6 +139,10 @@ func WebhookInboundValue(writer DataPointWriter, centrals middleware.DeviceCentr
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Set failed", err)
 			return
 		}
+		audit.RecordFrom(ctx, rec, audit.Entry{
+			Action: audit.ActionDataPointWrite, DeviceAddress: address, Parameter: strings.TrimSpace(req.Parameter),
+			Note: fmt.Sprintf("value=%v source=webhook", req.Value),
+		})
 		w.WriteHeader(http.StatusAccepted)
 	}
 }

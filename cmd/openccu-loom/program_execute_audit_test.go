@@ -149,3 +149,22 @@ func (auditBackupTrigger) TriggerBackup(context.Context) error { return nil }
 func (auditBackupTrigger) BackupStatus(context.Context) (string, error) {
 	return "", nil
 }
+
+// TestWireProgramExecuteAuditNamesTheActor pins the author of the row.
+func TestWireProgramExecuteAuditNamesTheActor(t *testing.T) {
+	t.Parallel()
+	unit, err := central.New(central.Config{Name: "GoOtto"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := central.NewRegistry()
+	if err := reg.Register(unit); err != nil {
+		t.Fatal(err)
+	}
+	buf := audit.NewBuffer(10)
+	defer wireProgramExecuteAudit(reg, buf, nil)()
+	unit.EventBus.Publish(hmevent.ProgramExecutedEvent{CentralName: "GoOtto", ProgramID: "1", User: "anna", OnBehalfOf: "bert"})
+	if rows := buf.List(10); len(rows) != 1 || rows[0].User != "anna" || rows[0].OnBehalfOf != "bert" {
+		t.Errorf("rows = %+v", rows)
+	}
+}

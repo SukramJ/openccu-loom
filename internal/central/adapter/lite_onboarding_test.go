@@ -9,6 +9,8 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
@@ -210,4 +212,29 @@ func TestLitePairingSessionExpiresWithItsToken(t *testing.T) {
 			t.Fatalf("sessions after the TTL = %d, want 0 — the token must not outlive its session", left)
 		}
 	})
+}
+
+// TestPairingStatusRepeatsNothingOfTheAnswer pins that a failed poll says no
+// more than that: whoever may ask for the status could otherwise read what
+// any address the daemon reaches answers.
+func TestPairingStatusRepeatsNothingOfTheAnswer(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{"inside words", `{"error":{"code":"inside","message":"inside words"}}`} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTeapot)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		client, err := occulited.New(occulited.Config{BaseURL: srv.URL, Logger: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		o := NewLiteOnboarding("loom-test", nil, "en", slog.New(slog.DiscardHandler))
+		o.sessions["s1"] = &liteSession{client: client, pairing: &occulited.Pairing{ID: "p"}, created: time.Now(), state: "pending"}
+		got, err := o.PairingStatus(t.Context(), "s1", 0)
+		if err != nil || got.State != "error" || got.Error == "" || strings.Contains(got.Error, "inside") {
+			t.Errorf("%s: %+v, %v", body, got, err)
+		}
+	}
 }

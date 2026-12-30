@@ -19,7 +19,7 @@ func TestIdentityFromFoldsPreferredUsername(t *testing.T) {
 	t.Parallel()
 	c := &Client{}
 	id := c.IdentityFrom(&IDClaims{PreferredUser: " Markus@Example.COM ", Subject: "sub-123"})
-	if id.Subject != "markus@example.com" {
+	if id.Subject != "oidc:markus@example.com" {
 		t.Fatalf("subject = %q, want the folded preferred_username", id.Subject)
 	}
 }
@@ -31,7 +31,7 @@ func TestIdentityFromKeepsSubjectClaimVerbatim(t *testing.T) {
 	t.Parallel()
 	c := &Client{}
 	id := c.IdentityFrom(&IDClaims{Subject: "AbC123"})
-	if id.Subject != "AbC123" {
+	if id.Subject != "oidc:AbC123" {
 		t.Fatalf("subject = %q, want the sub claim byte-for-byte", id.Subject)
 	}
 }

@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -789,21 +791,24 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			r.Post("/auth/logout", handlers.Logout(d.Auth, d.SessionRevoker))
 			r.Get("/auth/me", handlers.Me())
 		}
+		// Routes that ask for no credential but start work or keep state have
+		// the login's kind of speed bump with a budget of their own per route.
+		// They must not draw on the one of the logins: a web page can make a
+		// visitor's browser send them, and would use up that visitor's
+		// attempts.
+		limited := func(h http.HandlerFunc) http.Handler {
+			if d.LoginRateLimit == nil {
+				return h
+			}
+			return middleware.NewLoginRateLimiter().Middleware()(h)
+		}
 		// First-run onboarding. Unauthenticated: no admin exists yet when the
 		// wizard runs. POST /setup hard-gates itself on the first-run probe.
 		r.Get("/setup/status", handlers.SetupStatus(d.Setup))
 		r.Post("/setup", handlers.Setup(d.Setup))
 		if d.Onboarding != nil {
 			// The wizard identifies and pairs its system before any admin
-			// exists. Each route gates itself on the first-run state, and the
-			// two that start work on the network get the login's per-IP
-			// speed bump.
-			limited := func(h http.HandlerFunc) http.Handler {
-				if d.LoginRateLimit != nil {
-					return d.LoginRateLimit.Middleware()(h)
-				}
-				return h
-			}
+			// exists. Each route gates itself on the first-run state.
 			r.Method(http.MethodPost, "/setup/probe", limited(handlers.SetupProbeCentral(d.Onboarding, d.Setup)))
 			r.Method(http.MethodPost, "/setup/pairing", limited(handlers.SetupStartCentralPairing(d.Onboarding, d.Setup)))
 			r.Get("/setup/pairing/{id}", handlers.SetupCentralPairingStatus(d.Onboarding, d.Setup))
@@ -812,31 +817,17 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 		// Client token pairing (ADR 0076): an external client asks
 		// unauthenticated and its request only ever becomes a credential
 		// through a code an administrator types. The POST mints
-		// server-side state, so it shares the login's per-IP speed bump;
-		// the poll and withdraw authenticate with the request's own poll
-		// secret and are throttled by the protocol itself.
-		{
-			limited := func(h http.HandlerFunc) http.Handler {
-				if d.LoginRateLimit != nil {
-					return d.LoginRateLimit.Middleware()(h)
-				}
-				return h
-			}
-			r.Method(http.MethodPost, "/pairing", limited(handlers.StartPairing(d.Pairing)))
-			r.Get("/pairing/{id}", handlers.PollPairing(d.Pairing))
-			r.Delete("/pairing/{id}", handlers.WithdrawPairing(d.Pairing))
-		}
+		// server-side state, so it is limited, after the refusal of web
+		// pages; the poll and withdraw authenticate with the request's own
+		// poll secret and are throttled by the protocol itself.
+		r.Method(http.MethodPost, "/pairing", handlers.RefuseWebPages(limited(handlers.StartPairing(d.Pairing))))
+		r.Get("/pairing/{id}", handlers.PollPairing(d.Pairing))
+		r.Delete("/pairing/{id}", handlers.WithdrawPairing(d.Pairing))
 		if d.OIDC != nil {
 			// The start route is pre-auth and mints server-held state on
-			// every call, so it gets the same per-IP speed bump as the login
-			// POST. The callback consumes state instead of creating it and
-			// needs no limiter. Nil limiter ⇒ plain handler (test fixtures).
-			start := handlers.OIDCStart(d.OIDC)
-			if d.LoginRateLimit != nil {
-				r.With(d.LoginRateLimit.Middleware()).Get("/auth/oidc/start", start)
-			} else {
-				r.Get("/auth/oidc/start", start)
-			}
+			// every call, so it is limited. The callback consumes state instead
+			// of creating it and needs no limiter.
+			r.Method(http.MethodGet, "/auth/oidc/start", limited(handlers.OIDCStart(d.OIDC)))
 			r.Get("/auth/oidc/callback", handlers.OIDCCallback(d.OIDC))
 		}
 
@@ -889,7 +880,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 		// (restart-required). These are real device writes / program runs.
 		if d.WebhookInboundEnabled {
 			inboundAuth := handlers.InboundWebhookAuth(d.WebhookInboundToken)
-			r.With(inboundAuth).Post("/webhook/value", handlers.WebhookInboundValue(d.DPWriter, d.DeviceCentrals))
+			r.With(inboundAuth).Post("/webhook/value", handlers.WebhookInboundValue(d.DPWriter, d.DeviceCentrals, d.AuditRecorder))
 			r.With(inboundAuth).Post("/webhook/program", handlers.WebhookInboundProgram(d.Hub))
 		}
 
@@ -1700,7 +1691,7 @@ func nodeUIHandler(d Deps) http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	return forwardedHost(auditNodeWrites(d.AuditRecorder, h))
+	return forwardedHost(d.NodeAllowedHosts, auditNodeWrites(d.AuditRecorder, h))
 }
 
 // forwardedHost hands go-fabric-ui the host the browser addressed when a
@@ -1710,13 +1701,14 @@ func nodeUIHandler(d Deps) http.Handler {
 // Origin never matches the upstream address, so every admin route — every
 // node read since go-fabric-ui 0.10 — would answer 403. The WebSocket
 // handler applies the same rule to its Origin check. A cross-origin page
-// cannot send the header without a CORS preflight the daemon refuses, and a
-// page that reached the daemon under a rebound name still presents its own
-// Origin, which the module refuses on every admin route. With several
-// proxies in a chain the first entry is the browser's.
-func forwardedHost(next http.Handler) http.Handler {
+// cannot send the header without a CORS preflight the daemon refuses. A page
+// that reached the daemon under a rebound name can, so the header counts only
+// where Host is an address a proxy uses and such a page cannot have, see
+// [upstreamHost]. With several proxies in a chain the first entry is the
+// browser's.
+func forwardedHost(allowed []string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if xfh := r.Header.Get("X-Forwarded-Host"); xfh != "" {
+		if xfh := r.Header.Get("X-Forwarded-Host"); xfh != "" && upstreamHost(r.Host, allowed) {
 			host, _, _ := strings.Cut(xfh, ",")
 			if host = strings.TrimSpace(host); host != "" {
 				r2 := r.Clone(r.Context())
@@ -1726,4 +1718,23 @@ func forwardedHost(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// upstreamHost reports whether host names this daemon in a way no public DNS
+// name does: an IP address, a name without a dot (a container, localhost), a
+// name in a zone the public DNS does not hold, or one of allowed.
+func upstreamHost(host string, allowed []string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if net.ParseIP(host) != nil || !strings.Contains(host, ".") {
+		return true
+	}
+	for _, zone := range []string{".local", ".internal", ".home.arpa", ".localhost"} {
+		if strings.HasSuffix(host, zone) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(allowed, func(a string) bool { return strings.EqualFold(a, host) })
 }

@@ -9,6 +9,7 @@ import (
 	"maps"
 	"sync"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/observability"
@@ -233,6 +234,7 @@ func (h *HubCoordinator) NotifyProgramExecuted(ctx context.Context, programID st
 	if rc, ok := hmreqctx.FromContext(ctx); ok {
 		source = rc.Operation
 	}
+	actor, _ := audit.ActorFrom(ctx)
 	h.bus.Publish(hmevent.ProgramExecutedEvent{
 		Base:        hmevent.NewBase(),
 		CentralName: h.centralName,
@@ -240,6 +242,8 @@ func (h *HubCoordinator) NotifyProgramExecuted(ctx context.Context, programID st
 		Trigger:     trigger,
 		Success:     success,
 		Source:      source,
+		User:        actor.User,
+		OnBehalfOf:  actor.OnBehalfOf,
 	})
 }
 

@@ -231,7 +231,12 @@ func (o *LiteOnboarding) PairingStatus(ctx context.Context, id string, wait time
 		if errors.As(err, &apiErr) && apiErr.Code == occulited.CodeSlowDown {
 			return hmapi.CentralPairingStatus{State: "pending"}, nil
 		}
-		return hmapi.CentralPairingStatus{State: "error", Error: err.Error()}, nil
+		// The status is open to anyone during the first run, and the error
+		// repeats what the other side answered.
+		o.logger.WarnContext(ctx, "onboarding.pairing.poll_failed", slog.String("err", err.Error()))
+		return hmapi.CentralPairingStatus{
+			State: "error", Error: "the system did not answer as expected; the daemon log has the details",
+		}, nil
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()

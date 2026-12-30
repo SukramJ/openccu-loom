@@ -2012,6 +2012,12 @@ type OIDCConfig struct {
 	ClientSecret string `yaml:"client_secret" json:"client_secret" cfg:"secret"`
 	RedirectURL  string `yaml:"redirect_url" json:"redirect_url" cfg:"basic"`
 	RoleClaim    string `yaml:"role_claim" json:"role_claim" cfg:"expert"`
+	// RoleMapping gives values of the claim a role ("admin", "operator",
+	// "viewer"), beside those three names themselves.
+	RoleMapping map[string]string `yaml:"role_mapping" json:"role_mapping" cfg:"expert"`
+	// AllowWithoutRole signs somebody the provider vouches for in as a viewer
+	// when their claim gives no role. Off, they are refused.
+	AllowWithoutRole bool `yaml:"allow_without_role" json:"allow_without_role" cfg:"expert"`
 }
 
 // CentralConfig describes one configured CCU.
@@ -3330,6 +3336,44 @@ func (c *Config) ValidateURLsForSave(section string) error {
 		case urlCarriesMask(rawURL):
 			return fmt.Errorf("config: %s: *** stands for a part of the stored URL that is not shown "+
 				"and cannot be used in another one; enter the whole URL again (https://user:password@host/...)", path)
+		}
+	}
+	return nil
+}
+
+// MinTokenLength is the least length of a token somebody chooses for the
+// daemon to accept. Wrong tokens are not counted, so it has to be long enough
+// that guessing leads nowhere.
+const MinTokenLength = 16
+
+// ShortTokens names the settings that hold a token shorter than
+// [MinTokenLength], without the tokens.
+func (c *Config) ShortTokens() []string {
+	var out []string
+	if t := c.North.Webhook.Inbound.Token; t != "" && len(t) < MinTokenLength {
+		out = append(out, "north.webhook.inbound.token")
+	}
+	for t := range c.North.REST.Auth.Tokens {
+		if len(t) < MinTokenLength {
+			return append(out, "north.rest.auth.tokens")
+		}
+	}
+	return out
+}
+
+// ValidateTokensForSave refuses a token that is too short and that prev, the
+// configuration in effect, does not hold. One that is in use stays in use:
+// refusing it would keep every other setting of its section from being saved.
+func (c *Config) ValidateTokensForSave(prev *Config) error {
+	short := func(path string) error {
+		return fmt.Errorf("config: %s: a token needs at least %d characters", path, MinTokenLength)
+	}
+	if t := c.North.Webhook.Inbound.Token; t != "" && len(t) < MinTokenLength && t != prev.North.Webhook.Inbound.Token {
+		return short("north.webhook.inbound.token")
+	}
+	for t := range c.North.REST.Auth.Tokens {
+		if _, known := prev.North.REST.Auth.Tokens[t]; len(t) < MinTokenLength && !known {
+			return short("north.rest.auth.tokens")
 		}
 	}
 	return nil

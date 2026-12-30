@@ -6,6 +6,7 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -124,5 +125,31 @@ func TestPreferenceDeleteMissingKeyIsNoError(t *testing.T) {
 	s := newUserPreferencesStore(t)
 	if err := s.Delete(context.Background(), "alice", "nonexistent"); err != nil {
 		t.Fatalf("Delete missing key: want nil, got %v", err)
+	}
+}
+
+// TestUserPreferencesAreLimitedPerUser pins the number of keys: the last one
+// that fits, the one after it, a change of one that is there, another user.
+func TestUserPreferencesAreLimitedPerUser(t *testing.T) {
+	t.Parallel()
+	db, err := Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	s := NewUserPreferencesStore(db)
+	for i := range maxPreferencesPerSubject {
+		if err := s.Set(t.Context(), "alice", fmt.Sprint("key", i), "1"); err != nil {
+			t.Fatalf("key %d: %v", i, err)
+		}
+	}
+	if err := s.Set(t.Context(), "alice", "one-more", "1"); !errors.Is(err, ErrTooManyPreferences) {
+		t.Errorf("one more: %v, want ErrTooManyPreferences", err)
+	}
+	if err := s.Set(t.Context(), "alice", "key0", "2"); err != nil {
+		t.Errorf("a change: %v", err)
+	}
+	if err := s.Set(t.Context(), "bob", "one-more", "1"); err != nil {
+		t.Errorf("another user: %v", err)
 	}
 }

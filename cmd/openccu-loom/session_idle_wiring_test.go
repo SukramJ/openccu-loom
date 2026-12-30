@@ -27,11 +27,11 @@ func TestBuildSessionStoreCarriesTheConfiguredIdleTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
-	if idle.Lookup(sess.ID) == nil {
+	if idle.Lookup(sess.Cookie) == nil {
 		t.Fatal("a fresh session must resolve")
 	}
 	time.Sleep(60 * time.Millisecond)
-	if idle.Lookup(sess.ID) != nil {
+	if idle.Lookup(sess.Cookie) != nil {
 		t.Fatal("a session idle beyond the configured timeout still resolved; the configured value did not reach the store")
 	}
 
@@ -41,7 +41,7 @@ func TestBuildSessionStoreCarriesTheConfiguredIdleTimeout(t *testing.T) {
 		t.Fatalf("Issue: %v", err)
 	}
 	time.Sleep(60 * time.Millisecond)
-	if never.Lookup(sess.ID) == nil {
+	if never.Lookup(sess.Cookie) == nil {
 		t.Fatal("with session_idle_timeout unset a session must not be evicted for idling")
 	}
 }

@@ -387,7 +387,7 @@ func TestIdentityFromAdminRole(t *testing.T) {
 	}
 	// operator role via preferred_username.
 	id = c.IdentityFrom(&IDClaims{PreferredUser: "alice", Role: "operator"})
-	if id.Subject != "alice" || id.Role != auth.RoleOperator {
+	if id.Subject != "oidc:alice" || id.Role != auth.RoleOperator {
 		t.Fatalf("operator identity: %+v", id)
 	}
 	// fallback: unknown role → Viewer.

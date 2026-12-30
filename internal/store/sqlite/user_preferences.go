@@ -15,6 +15,14 @@ import (
 // (subject, key) pair.
 var ErrPreferenceNotFound = errors.New("sqlite: preference not found")
 
+// maxPreferencesPerSubject is how many keys one user can store. The web
+// interface uses a handful.
+const maxPreferencesPerSubject = 100
+
+// ErrTooManyPreferences is returned by [UserPreferencesStore.Set] for a new
+// key of a user who has the most a user can have.
+var ErrTooManyPreferences = errors.New("sqlite: too many stored preferences")
+
 // UserPreferencesStore persists per-user UI state as opaque JSON blobs
 // addressed by (subject, key). The daemon never interprets the value;
 // the SPA owns its schema (e.g. key "start_route" holds the view an
@@ -56,17 +64,21 @@ func (s *UserPreferencesStore) Set(ctx context.Context, subject, key, valueJSON 
 	if s == nil || s.db == nil {
 		return errors.New("sqlite: user-preferences store unavailable")
 	}
-	_, err := s.db.ExecContext(
+	res, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO user_preferences (subject, key, value_json, updated_unix)
-         VALUES (?, ?, ?, ?)
+         SELECT ?, ?, ?, ?
+         WHERE (SELECT COUNT(*) FROM user_preferences WHERE subject = ? AND key <> ?) < ?
          ON CONFLICT(subject, key) DO UPDATE SET
            value_json = excluded.value_json,
            updated_unix = excluded.updated_unix`,
-		subject, key, valueJSON, time.Now().Unix(),
+		subject, key, valueJSON, time.Now().Unix(), subject, key, maxPreferencesPerSubject,
 	)
 	if err != nil {
 		return fmt.Errorf("sqlite: set preference: %w", err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return ErrTooManyPreferences
 	}
 	return nil
 }

@@ -3229,6 +3229,7 @@ paths:
         "204": { description: Stored }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "413": { description: Preference too large }
     delete:
       operationId: deletePreference

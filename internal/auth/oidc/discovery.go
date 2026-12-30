@@ -6,6 +6,7 @@ package oidc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -49,13 +50,9 @@ func Discover(ctx context.Context, client *http.Client, issuer string) (*Provide
 		return nil, fmt.Errorf("oidc.Discover: %w", err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // discovery read-only
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("oidc.Discover: status=%d body=%s", resp.StatusCode, body)
-	}
 	var p Providers
-	if err := json.NewDecoder(resp.Body).Decode(&p); err != nil {
-		return nil, fmt.Errorf("oidc.Discover: decode: %w", err)
+	if err := decodeResponse(resp, &p); err != nil {
+		return nil, fmt.Errorf("oidc.Discover: %w", err)
 	}
 	if p.AuthorizationEndpoint == "" || p.TokenEndpoint == "" {
 		return nil, fmt.Errorf("oidc.Discover: endpoints missing for issuer %s", issuer)
@@ -72,6 +69,35 @@ func Discover(ctx context.Context, client *http.Client, issuer string) (*Provide
 		}
 	}
 	return &p, nil
+}
+
+// maxResponseBytes bounds what is read of a provider's answer. The documents
+// and tokens of real providers are a few KiB.
+const maxResponseBytes = 1 << 20
+
+// maxErrorBody bounds what an error message, and with it the log, repeats of
+// an answer that is no success.
+const maxErrorBody = 256
+
+// decodeResponse reads the JSON answer of a provider into out.
+func decodeResponse(resp *http.Response, out any) error {
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
+		return fmt.Errorf("status=%d body=%q", resp.StatusCode, body)
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(out); err != nil {
+		return fmt.Errorf("decode: %w", err)
+	}
+	return nil
+}
+
+// refuseInsecureRedirect is the redirect rule of every request to a provider:
+// the address it leads to is held to what a configured one is held to.
+func refuseInsecureRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("oidc: stopped after 10 redirects")
+	}
+	return requireHTTPSURL(req.URL.String())
 }
 
 // requireHTTPSURL rejects a URL that is not https. Plain http is allowed only

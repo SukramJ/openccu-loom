@@ -411,7 +411,7 @@ func RegisterDefaultCommands(router *Router, cfg DefaultCommandsConfig) {
 		router.Register("config.session.changes", sessionChangesHandler(cfg.Sessions))
 		if cfg.SessionBackend != nil {
 			router.Register("config.session.open", sessionOpenHandler(cfg.Sessions, cfg.SessionBackend))
-			router.Register("config.session.save", sessionSaveHandler(cfg.Sessions, cfg.SessionBackend, cfg.ChangeLog))
+			router.Register("config.session.save", sessionSaveHandler(cfg.Sessions, cfg.SessionBackend, cfg.ChangeLog, cfg.EditLocks))
 		}
 	}
 
@@ -1840,11 +1840,14 @@ func sessionChangesHandler(store *configui.SessionStore) CommandHandler {
 // can render a change history. The central, the channel address and the
 // paramset key form the log's session id, so entries are kept per paramset.
 //
-// Request: { "central_name": str, "channel_address": str, "paramset_key": str }
+// Request: { "central_name": str, "channel_address": str, "paramset_key": str, "edit_token": str }
 // Response: { "saved": bool, "applied": map }.
-func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cl *audit.ChangeLog) CommandHandler {
+func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cl *audit.ChangeLog, locks EditLockVerifier) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
-		var args sessionMutateArgs
+		var args struct {
+			sessionMutateArgs
+			EditToken string `json:"edit_token"`
+		}
 		if err := decodeOrEmpty(raw, &args); err != nil {
 			return nil, err
 		}
@@ -1855,6 +1858,12 @@ func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cl
 		s := store.Get(key)
 		if s == nil {
 			return nil, NewCommandError(CommandErrorBadRequest, "no open session for key")
+		}
+		// The same lock `paramset.put` asks for: a MASTER write needs it.
+		if locks != nil && key.ParamsetKey == hmenum.ParamsetKeyMaster &&
+			!locks.Verify("channel:"+key.ChannelAddress+":"+string(key.ParamsetKey), args.EditToken) {
+			return nil, NewCommandError(CommandErrorLocked,
+				"edit lock required for "+string(key.ParamsetKey)+" write; open an edit session and pass edit_token")
 		}
 		// Snapshot initial values before the write for the changelog diff.
 		beforeValues := s.InitialValues()

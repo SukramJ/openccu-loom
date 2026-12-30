@@ -5,11 +5,13 @@ package handlers
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // TestSetup_ConcurrentFirstRunPostsAdmitExactlyOne pins the single-shot
@@ -69,4 +71,42 @@ func TestSetup_ConcurrentFirstRunPostsAdmitExactlyOne(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("user count = %d after %d concurrent first-run POSTs, want 1", n, callers)
 	}
+}
+
+// TestSetup_ASlowBodyDoesNotHoldUpAnother pins that a request whose body does
+// not arrive keeps nobody else from finishing the setup.
+func TestSetup_ASlowBodyDoesNotHoldUpAnother(t *testing.T) {
+	t.Parallel()
+	reading := make(chan struct{})
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close() })
+	h := Setup(newFullSetupService(t))
+	go h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/setup", &announcingReader{Reader: pr, reading: reading}))
+	<-reading
+	answered := make(chan int, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/setup", strings.NewReader(`{}`)))
+		answered <- w.Code
+	}()
+	select {
+	case code := <-answered:
+		if code != http.StatusUnprocessableEntity {
+			t.Errorf("status = %d, want 422", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the second request waits for the body of the first")
+	}
+}
+
+// announcingReader closes reading when somebody starts to read.
+type announcingReader struct {
+	io.Reader
+	reading chan struct{}
+	once    sync.Once
+}
+
+func (r *announcingReader) Read(p []byte) (int, error) {
+	r.once.Do(func() { close(r.reading) })
+	return r.Reader.Read(p)
 }

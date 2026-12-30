@@ -781,7 +781,7 @@ func PutConfigSection(svc ConfigAdminService, rec audit.Recorder, applier Sectio
 				problem.New(problem.TypeValidation, r, "Section validation failed", err.Error()))
 			return
 		}
-		if err := validateURLForSave(section, candidate); err != nil {
+		if err := errors.Join(validateURLForSave(section, candidate), candidate.ValidateTokensForSave(base)); err != nil {
 			problem.Write(w, http.StatusBadRequest,
 				problem.New(problem.TypeValidation, r, "Section validation failed", err.Error()))
 			return

@@ -79,11 +79,11 @@ func logTokenPurgeFailure(r *http.Request, subject string, err error) {
 // writePasswordRefusal answers a password the user store refuses to take and
 // reports whether err was one.
 func writePasswordRefusal(w http.ResponseWriter, r *http.Request, err error) bool {
-	if !errors.Is(err, sqlite.ErrPasswordIsHash) {
+	if !errors.Is(err, sqlite.ErrPasswordIsHash) && !errors.Is(err, sqlite.ErrPasswordLength) {
 		return false
 	}
 	problem.Write(w, http.StatusBadRequest,
-		problem.New(problem.TypeValidation, r, "Password refused", "the password must not be a password hash"))
+		problem.New(problem.TypeValidation, r, "Password refused", "the "+strings.TrimPrefix(err.Error(), "sqlite: ")))
 	return true
 }
 

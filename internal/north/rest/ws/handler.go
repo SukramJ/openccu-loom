@@ -109,7 +109,7 @@ func Handler(hub *Hub, logger *slog.Logger, allowedOrigins []string, opts ...Han
 			return
 		}
 		// Only validate the Origin for handshakes whose credential a browser can
-		// attach on its own. A non-empty `Authorization: Bearer` header cannot be
+		// attach on its own. A token cannot be
 		// one: nothing in the browser adds a bearer token by itself, so a foreign
 		// page cannot produce an authenticated handshake. That exemption lets the
 		// SPA connect through the remote-proxy add-on, which injects a Bearer
@@ -122,7 +122,7 @@ func Handler(hub *Hub, logger *slog.Logger, allowedOrigins []string, opts ...Han
 		// requests any other site triggers, exactly like a session cookie — the
 		// same reasoning that scopes the REST-side exemption in auth.csrfExempt.
 		// A missing Origin (non-browser client) is likewise allowed.
-		if origin := r.Header.Get("Origin"); !hasBearerAuthHeader(r) &&
+		if origin := r.Header.Get("Origin"); !tokenHandshake(r) &&
 			len(originSet) > 0 && origin != "" {
 			u, err := url.Parse(origin)
 			if err != nil {
@@ -236,14 +236,15 @@ func sameOriginHost(originHost string, r *http.Request) bool {
 	return false
 }
 
-// hasBearerAuthHeader reports whether the handshake carries a non-empty
-// `Authorization: Bearer <token>` header — the one credential class a browser
-// never attaches on its own, and therefore the only one that may skip the
-// Origin gate. An invalid token still fails authentication downstream, so
-// skipping the Origin check for it grants nothing. Mirrors the REST-side
-// predicate of the same name in the auth package, kept local because the
-// handshake path has no access to a resolved identity yet.
-func hasBearerAuthHeader(r *http.Request) bool {
+// tokenHandshake reports whether the handshake carries a token, the one
+// credential a browser never attaches on its own and the only one that skips
+// the Origin gate. With a login the credential it came from decides, because a
+// session cookie next to a bearer header nobody accepted is still a cookie.
+// Without one the header alone does: it grants nothing.
+func tokenHandshake(r *http.Request) bool {
+	if id, ok := auth.IdentityFrom(r.Context()); ok {
+		return id.Scheme == auth.SchemeBearer
+	}
 	h := r.Header.Get("Authorization")
 	return strings.HasPrefix(h, "Bearer ") && strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")) != ""
 }

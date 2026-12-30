@@ -103,8 +103,8 @@ func TestLogoutEndsOnlyThePrincipalThatSignsOut(t *testing.T) {
 					t.Fatalf("issue %s: %v", b.name, err)
 				}
 				browsers = append(browsers, signedIn{
-					name: b.name, sid: sess.ID,
-					conn: dialUpgradedWSAt(t, server, "/api/v1/events", sess.ID),
+					name: b.name, sid: sess.Cookie,
+					conn: dialUpgradedWSAt(t, server, "/api/v1/events", sess.Cookie),
 				})
 			}
 			waitForHubClients(t, hub, len(browsers))
@@ -131,7 +131,7 @@ func TestLogoutEndsOnlyThePrincipalThatSignsOut(t *testing.T) {
 				if got := sessions.Lookup(b.sid) != nil; got != want {
 					t.Errorf("%s: session alive = %v, want %v", b.name, got, want)
 				}
-				if got := slices.ContainsFunc(rows, func(s *auth.Session) bool { return s.ID == b.sid }); got != want {
+				if got := slices.ContainsFunc(rows, func(s *auth.Session) bool { return s.ID == auth.SessionID(b.sid) }); got != want {
 					t.Errorf("%s: persisted session alive = %v, want %v", b.name, got, want)
 				}
 				if got := connectionOpen(t, b.conn); got != want {
@@ -178,7 +178,7 @@ func TestLocalAccountChangeSparesAFederatedPrincipal(t *testing.T) {
 				if err != nil {
 					t.Fatalf("issue: %v", err)
 				}
-				return sess.ID
+				return sess.Cookie
 			}
 			localSID := signIn("markus", auth.SchemeBasic, auth.RoleOperator)
 			oidcSID := signIn("markus", auth.SchemeOIDC, auth.RoleViewer)
@@ -239,7 +239,7 @@ func TestLogoutWithATokenEndsOnlyThePresentedSession(t *testing.T) {
 					t.Fatalf("issue: %v", err)
 				}
 				browsers = append(browsers, signedIn{
-					name: b.name, sid: sess.ID, conn: dialUpgradedWSAt(t, server, "/api/v1/events", sess.ID),
+					name: b.name, sid: sess.Cookie, conn: dialUpgradedWSAt(t, server, "/api/v1/events", sess.Cookie),
 				})
 			}
 			program := dialUpgradedWSWith(t, server, "/api/v1/events", "Authorization: Bearer "+secret+"\r\n")

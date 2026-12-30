@@ -731,6 +731,10 @@ type ProgramExecutedEvent struct {
 	// daemon route reports the same generic trigger tag and a
 	// program-ran-twice report cannot be attributed to a surface.
 	Source string
+	// User is the principal who asked for the run, OnBehalfOf whom that
+	// principal named. Both are empty for a run no request started. They are
+	// for the change log and not for the clients an event is passed on to.
+	User, OnBehalfOf string
 }
 
 // Type implements Event.

@@ -7,7 +7,9 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -24,7 +26,13 @@ const SessionTTL = 12 * time.Hour
 
 // Session is one server-side session record.
 type Session struct {
-	ID       string
+	// ID names the session in the store. It is the hash of the credential
+	// the browser holds, so that neither the database nor a copy of it signs
+	// anybody in.
+	ID string
+	// Cookie is the credential itself. Only the session [SessionStore.Issue]
+	// returns carries it; the store keeps none.
+	Cookie   string
 	Identity Identity
 	Created  time.Time
 	Expires  time.Time
@@ -208,22 +216,33 @@ func (s *SessionStore) IssueSince(mark uint64, id Identity) (*Session, error) {
 		return nil, err
 	}
 	now := time.Now()
-	session := &Session{ID: raw, Identity: id, Created: now, Expires: now.Add(s.TTL), lastSeen: now}
+	sid := SessionID(raw)
+	session := &Session{ID: sid, Identity: id, Created: now, Expires: now.Add(s.TTL), lastSeen: now}
 	s.mu.Lock()
 	if !id.Scheme.Federated() && s.revokedAt[CanonicalSubject(id.Subject)] > mark {
 		s.mu.Unlock()
 		return nil, ErrAccountRevoked
 	}
-	s.items[raw] = session
+	s.items[sid] = session
+	issued := *session
 	s.mu.Unlock()
 	s.savePersisted(session)
-	return session, nil
+	issued.Cookie = raw
+	return &issued, nil
 }
 
-// Lookup returns the session for sid or nil when it is absent, past its
-// absolute expiry, or idle beyond IdleTTL. Evicted sessions are removed
+// SessionID returns the id under which the store keeps the session of a
+// cookie value.
+func SessionID(cookie string) string {
+	sum := sha256.Sum256([]byte(cookie))
+	return hex.EncodeToString(sum[:])
+}
+
+// Lookup returns the session of a cookie value or nil when it is absent, past
+// its absolute expiry, or idle beyond IdleTTL. Evicted sessions are removed
 // on read; a live one has its idle clock refreshed.
-func (s *SessionStore) Lookup(sid string) *Session {
+func (s *SessionStore) Lookup(cookie string) *Session {
+	sid := SessionID(cookie)
 	now := time.Now()
 	s.mu.Lock()
 	sess, ok := s.items[sid]
@@ -243,7 +262,8 @@ func (s *SessionStore) Lookup(sid string) *Session {
 	return sess
 }
 
-// Revoke removes a session id. No-op when absent.
+// Revoke removes the session with the id sid, see [SessionID]. No-op when
+// absent.
 func (s *SessionStore) Revoke(sid string) {
 	s.mu.Lock()
 	s.removeLocked(sid)
@@ -395,7 +415,7 @@ type SessionPrincipal struct {
 }
 
 // Principals returns everybody who has a live session, by name. It never
-// returns a session id: that is the credential.
+// returns a session id: nobody needs it.
 func (s *SessionStore) Principals() []SessionPrincipal {
 	type key struct {
 		scheme  Scheme
@@ -568,7 +588,7 @@ func SessionMiddleware(store *SessionStore) func(http.Handler) http.Handler {
 func WriteSessionCookie(w http.ResponseWriter, sess *Session, secure bool) {
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure is runtime-bound; HttpOnly + SameSite=Lax already set
 		Name:     SessionCookieName,
-		Value:    sess.ID,
+		Value:    sess.Cookie,
 		Path:     "/",
 		Expires:  sess.Expires,
 		HttpOnly: true,

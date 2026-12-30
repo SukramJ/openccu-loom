@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math/big"
 	"net/http"
 	"strings"
@@ -102,13 +101,9 @@ func (c *JWKSCache) refresh(ctx context.Context) error {
 		return fmt.Errorf("%w: %w", ErrJWKSUnreachable, err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // JWKS read-only
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("oidc.JWKS: status=%d body=%s", resp.StatusCode, body)
-	}
 	var out JWKS
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return fmt.Errorf("oidc.JWKS: decode: %w", err)
+	if err := decodeResponse(resp, &out); err != nil {
+		return fmt.Errorf("oidc.JWKS: %w", err)
 	}
 	c.mu.Lock()
 	c.keys = make(map[string]JSONWebKey, len(out.Keys))

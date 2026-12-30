@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
+	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
@@ -3120,5 +3121,21 @@ func TestListPrograms_DeviceLinkExposed(t *testing.T) {
 	if unlinked.Channel != "" || unlinked.DeviceAddress != "" {
 		t.Errorf("unlinked program must omit channel/device_address, got %q/%q",
 			unlinked.Channel, unlinked.DeviceAddress)
+	}
+}
+
+// TestInterfaceHostIsForAdministrators pins that the address of the CCU goes
+// to administrators only, and that hiding it leaves the source alone.
+func TestInterfaceHostIsForAdministrators(t *testing.T) {
+	t.Parallel()
+	all := []InterfaceState{{ID: "a", Host: "192.168.1.5"}}
+	for role, want := range map[auth.Role]string{auth.RoleAdmin: "192.168.1.5", auth.RoleOperator: "", auth.RoleViewer: ""} {
+		ctx := auth.ContextWithIdentity(t.Context(), auth.Identity{Subject: "x", Role: role})
+		if got := InterfacesFor(ctx, all); len(got) != 1 || got[0].Host != want || got[0].ID != "a" {
+			t.Errorf("%s sees %+v", role, got)
+		}
+	}
+	if got := InterfacesFor(t.Context(), all); got[0].Host != "" || all[0].Host == "" {
+		t.Errorf("without a login: %+v, source %+v", got, all)
 	}
 }

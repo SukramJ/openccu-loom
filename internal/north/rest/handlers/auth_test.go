@@ -204,7 +204,7 @@ func TestLogout_WithSession_ClearsCookie(t *testing.T) {
 				t.Fatalf("issue session: %v", err)
 			}
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", http.NoBody)
-			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
+			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.Cookie})
 			req = req.WithContext(auth.ContextWithIdentity(req.Context(), id))
 			w := httptest.NewRecorder()
 			Logout(d, &fakeSessionRevoker{}).ServeHTTP(w, req)
@@ -212,7 +212,7 @@ func TestLogout_WithSession_ClearsCookie(t *testing.T) {
 			if w.Code != http.StatusNoContent {
 				t.Fatalf("expected 204, got %d", w.Code)
 			}
-			if d.Sessions.Lookup(sess.ID) != nil {
+			if d.Sessions.Lookup(sess.Cookie) != nil {
 				t.Fatal("the presented session is still resolvable after logout")
 			}
 		})

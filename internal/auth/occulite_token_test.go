@@ -210,6 +210,7 @@ func TestOcculiteTokenSchemeIsFederatedBoxVouchedAndCSRFExempt(t *testing.T) {
 		}
 	}
 	r := httptest.NewRequest(http.MethodPost, "/api/v1/something", http.NoBody)
+	r.RemoteAddr = "127.0.0.1:40000" // the web server of the box
 	rr, called := applyCSRFAs(r, Identity{Subject: "occulite-token:ha", Scheme: SchemeOcculiteToken, Role: RoleOperator})
 	if !called || rr.Code != http.StatusOK {
 		t.Errorf("tokenless write as SchemeOcculiteToken: status %d, handler called %v; want 200, called", rr.Code, called)

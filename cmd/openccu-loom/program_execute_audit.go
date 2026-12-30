@@ -73,8 +73,9 @@ func subscribeProgramExecuteAudit(u *central.Unit, rec audit.Recorder, logger *s
 			slog.String("program", e.ProgramID),
 			slog.String("source", source),
 			slog.Bool("success", e.Success))
-		// no request: the bus event carries no actor; the trigger is in the note.
-		audit.RecordFrom(context.Background(), rec, audit.Entry{
+		// no request here: the event carries the actor of the one that asked.
+		ctx := audit.WithActor(context.Background(), audit.Actor{User: e.User, OnBehalfOf: e.OnBehalfOf})
+		audit.RecordFrom(ctx, rec, audit.Entry{
 			Action: audit.ActionProgramExecute,
 			Note: fmt.Sprintf("central=%s program=%s trigger=%s source=%s success=%t",
 				e.CentralName, e.ProgramID, e.Trigger, source, e.Success),

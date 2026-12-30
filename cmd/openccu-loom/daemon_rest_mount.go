@@ -884,6 +884,7 @@ func mountMCP(cfg *config.Config, d restMountDeps, router http.Handler, loginLim
 		Links:      d.linksDomain,
 		Schedules:  d.schedulesDomain,
 	}))
+	mcpInner = refuseCrossSite(mcpInner)
 	// Rebuild the same two request-volume guards rest.NewRouter mounts —
 	// see the doc comment above for why the MCP path needs its own copy.
 	// Order mirrors the router: RateLimit closest to the handler,
@@ -1018,4 +1019,19 @@ func mcpDiagnosticReportsFrom(svc *diagnosis.Reports) mcp.DiagnosticReports {
 		return nil
 	}
 	return svc
+}
+
+// refuseCrossSite answers 403 to a request a browser sends for a page of
+// another site, unless an API token signed it in: a browser attaches no token
+// by itself. The MCP mount needs it, as it lies outside the router and its
+// CSRF check.
+func refuseCrossSite(next http.Handler) http.Handler {
+	guarded := http.NewCrossOriginProtection().Handler(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if nodeTokenAuthenticated(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		guarded.ServeHTTP(w, r)
+	})
 }

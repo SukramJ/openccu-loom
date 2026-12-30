@@ -87,7 +87,7 @@ func (rig loginLimitsRig) cookieOf(t *testing.T, id auth.Identity) func(*http.Re
 	if err != nil {
 		t.Fatal(err)
 	}
-	return func(r *http.Request) { r.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID}) }
+	return func(r *http.Request) { r.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.Cookie}) }
 }
 
 // TestManyAddressesDoNotBuyMoreGuesses pins that wrong passwords for one

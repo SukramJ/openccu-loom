@@ -20,6 +20,9 @@
   // Stays false until /info answers, and when it fails, so the SSO link
   // never leads into an unconfigured flow.
   let oidcAuth = $state(false);
+  // The daemon sends the browser back with `?error=` when a single sign-on
+  // did not work out. The value picks a text and is never shown itself.
+  const ssoError = new URLSearchParams(window.location.search).get("error");
 
   onMount(() => {
     api
@@ -98,6 +101,12 @@
         >
           {t("auth.logout_retry")}
         </button>
+      </div>
+    {/if}
+
+    {#if ssoError && !authStore.error}
+      <div role="alert" class="mb-3 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+        {ssoError === "no_role" ? t("login.sso_no_role") : t("login.sso_failed")}
       </div>
     {/if}
 

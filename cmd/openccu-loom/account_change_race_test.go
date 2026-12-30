@@ -41,15 +41,15 @@ func TestAccountChangeOvertakenByAnother(t *testing.T) {
 		role         auth.Role
 		tokensPurged bool
 	}{
-		{"own password, deleted", deletion, own, `{"current_password":"mallory-pass","new_password":"mine"}`, http.StatusConflict, "", "", false},
-		{"own password, demoted", demotion, own, `{"current_password":"mallory-pass","new_password":"mine"}`, http.StatusNoContent, "mine", auth.RoleViewer, false},
-		{"own password, reset", reset, own, `{"current_password":"mallory-pass","new_password":"mine"}`, http.StatusConflict, "set-by-admin", auth.RoleAdmin, false},
-		{"password, deleted", deletion, admin, `{"password":"other"}`, http.StatusNotFound, "", "", false},
-		{"password, demoted", demotion, admin, `{"password":"other"}`, http.StatusNoContent, "other", auth.RoleViewer, false},
-		{"password and role, deleted", deletion, admin, `{"password":"other","role":"admin"}`, http.StatusNotFound, "", "", false},
+		{"own password, deleted", deletion, own, `{"current_password":"mallory-pass","new_password":"mine-password"}`, http.StatusConflict, "", "", false},
+		{"own password, demoted", demotion, own, `{"current_password":"mallory-pass","new_password":"mine-password"}`, http.StatusNoContent, "mine-password", auth.RoleViewer, false},
+		{"own password, reset", reset, own, `{"current_password":"mallory-pass","new_password":"mine-password"}`, http.StatusConflict, "set-by-admin", auth.RoleAdmin, false},
+		{"password, deleted", deletion, admin, `{"password":"other-password"}`, http.StatusNotFound, "", "", false},
+		{"password, demoted", demotion, admin, `{"password":"other-password"}`, http.StatusNoContent, "other-password", auth.RoleViewer, false},
+		{"password and role, deleted", deletion, admin, `{"password":"other-password","role":"admin"}`, http.StatusNotFound, "", "", false},
 		{"role, deleted", deletion, admin, `{"role":"viewer"}`, http.StatusNotFound, "", "", false},
 		// The tokens of the account were minted for the viewer it is by then.
-		{"password and role, demoted", demotion, admin, `{"password":"other","role":"admin"}`, http.StatusNoContent, "other", auth.RoleAdmin, true},
+		{"password and role, demoted", demotion, admin, `{"password":"other-password","role":"admin"}`, http.StatusNoContent, "other-password", auth.RoleAdmin, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -90,7 +90,7 @@ func TestAccountChangeOvertakenByAnother(t *testing.T) {
 				t.Fatalf("%s: %v", tc.meanwhile, err)
 			}
 			req := httptest.NewRequest(http.MethodPatch, tc.path, strings.NewReader(tc.body))
-			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
+			req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.Cookie})
 			rr := httptest.NewRecorder()
 			answered := make(chan struct{})
 			go func() {
@@ -156,7 +156,7 @@ func TestCreateUserNeverOverwrites(t *testing.T) {
 	go func() {
 		defer close(answered)
 		router.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/v1/users",
-			strings.NewReader(`{"username":"Anna","password":"second","role":"viewer"}`)))
+			strings.NewReader(`{"username":"Anna","password":"second-password","role":"viewer"}`)))
 	}()
 	time.Sleep(300 * time.Millisecond)
 	if err := other.Commit(); err != nil {

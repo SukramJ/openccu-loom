@@ -2007,7 +2007,7 @@ func TestBackupTriggerAndStatus(t *testing.T) {
 		t.Fatal("backup not triggered on stub")
 	}
 
-	res = r.Dispatch(context.Background(), "backup.status", nil)
+	res = r.Dispatch(adminCtx(), "backup.status", nil)
 	if res.Error != nil {
 		t.Fatalf("status err: %+v", res.Error)
 	}
@@ -2479,5 +2479,40 @@ func TestSysvarsFetch_EmptyBody(t *testing.T) {
 	}
 	if hub.fetchCentral != "" {
 		t.Errorf("fetchCentral=%q want empty (refresh-all)", hub.fetchCentral)
+	}
+}
+
+// lockHolder answers for one edit lock.
+type lockHolder struct{ resource, token string }
+
+func (l lockHolder) Verify(resource, token string) bool {
+	return resource == l.resource && token == l.token
+}
+
+// TestSessionSaveNeedsTheEditLock pins that a save writes a MASTER paramset
+// only with the lock `paramset.put` asks for.
+func TestSessionSaveNeedsTheEditLock(t *testing.T) {
+	t.Parallel()
+	for token, want := range map[string]string{"": CommandErrorLocked, "other": CommandErrorLocked, "mine": ""} {
+		backend := &stubBackend{openInitial: map[string]any{"BOOST_MODE": false}}
+		r := NewRouter()
+		RegisterDefaultCommands(r, DefaultCommandsConfig{
+			Sessions: configui.NewSessionStore(), SessionBackend: backend, EditLocks: lockHolder{"channel:ch:1:MASTER", "mine"},
+		})
+		args := map[string]any{
+			"central_name": "test", "channel_address": "ch:1", "paramset_key": "MASTER",
+			"parameter": "BOOST_MODE", "value": true, "edit_token": token,
+		}
+		raw, _ := json.Marshal(args)
+		r.Dispatch(opCtx(), "config.session.open", raw)
+		r.Dispatch(opCtx(), "config.session.set", raw)
+		res := r.Dispatch(opCtx(), "config.session.save", raw)
+		var code string
+		if res.Error != nil {
+			code = res.Error.Code
+		}
+		if code != want || (backend.saved != nil) != (want == "") {
+			t.Errorf("token %q: error %q, written %v", token, code, backend.saved)
+		}
 	}
 }

@@ -260,9 +260,13 @@ Step by step:
 4. Role mapping reads the claim named by `role_claim` (default `role`),
    which may be a string, a string array, or a dotted path into a nested
    object (e.g. `realm_access.roles`): `admin` / `administrator` → `admin`,
-   `operator` → `operator`, everything else → `viewer`. When the claim
-   carries several roles the highest one wins. The session subject is
-   `preferred_username` when present, otherwise the `sub` claim.
+   `operator` → `operator`, `viewer` → `viewer`. `role_mapping` gives further
+   values a role, for example a group of the provider
+   (`"loom-admins": admin`). When the claim carries several roles the highest
+   one wins. Somebody whose claim gives no role is refused; with
+   `allow_without_role: true` they sign in as `viewer`. The session subject is
+   `oidc:` followed by `preferred_username` when present, otherwise by the
+   `sub` claim.
    `preferred_username` is trimmed and lower-cased so the same person always
    gets the same subject whatever casing the directory returns; `sub` is
    passed through unchanged because it is an opaque, case-sensitive

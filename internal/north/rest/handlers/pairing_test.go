@@ -153,7 +153,7 @@ func TestAPageCannotAsk(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Origin", origin)
 		w := httptest.NewRecorder()
-		StartPairing(s).ServeHTTP(w, req)
+		RefuseWebPages(StartPairing(s)).ServeHTTP(w, req)
 		if w.Code != http.StatusForbidden || w.Header().Get("X-Problem-Code") != string(problem.TypeForbidden) || s.got != "" || body.Len() == 0 {
 			t.Errorf("Origin %q: %d %s, service saw %q", origin, w.Code, w.Body.String(), s.got)
 		}

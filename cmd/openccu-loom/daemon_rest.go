@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	gosql "database/sql"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -108,6 +109,12 @@ func seedLegacyAuthFromConfig(
 	cfg *config.Config,
 	logger *slog.Logger,
 ) {
+	for _, path := range cfg.ShortTokens() {
+		logger.Warn("auth.token.short",
+			slog.String("setting", path),
+			slog.String("effect", "the token is short enough to be guessed"),
+			slog.String("remedy", fmt.Sprintf("use a random one of at least %d characters", config.MinTokenLength)))
+	}
 	if users != nil && len(cfg.North.REST.Auth.Users) > 0 {
 		if err := users.SeedAdmins(ctx, cfg.North.REST.Auth.Users); err != nil {
 			logger.Warn("auth.seed.user", slog.String("err", err.Error()))

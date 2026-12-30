@@ -63,7 +63,7 @@ func TestLoginOvertakenByAnAccountChange(t *testing.T) {
 		wantRole           auth.Role
 	}{
 		{"demoted", http.MethodPatch, `{"role":"viewer"}`, http.StatusOK, auth.RoleViewer},
-		{"new password", http.MethodPatch, `{"password":"another"}`, http.StatusUnauthorized, ""},
+		{"new password", http.MethodPatch, `{"password":"another-password"}`, http.StatusUnauthorized, ""},
 		{"deleted", http.MethodDelete, "", http.StatusUnauthorized, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -146,7 +146,7 @@ func TestLogoutSurvivesARestartAfterAFailedDelete(t *testing.T) {
 	}
 	exec(`CREATE TRIGGER refuse BEFORE DELETE ON auth_sessions BEGIN SELECT RAISE(ABORT, 'refused'); END`)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.ID})
+	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sess.Cookie})
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 	if rr.Code != http.StatusNoContent {
@@ -174,7 +174,7 @@ func TestAccountChangeTakesItsStoredSessionsAlong(t *testing.T) {
 			return err
 		},
 		"password": func(ctx context.Context, u *sqlitestore.UserStore) error {
-			_, err := u.Update(ctx, "markus", sqlitestore.UserChange{Password: "another"})
+			_, err := u.Update(ctx, "markus", sqlitestore.UserChange{Password: "another-password"})
 			return err
 		},
 		"deletion": func(ctx context.Context, u *sqlitestore.UserStore) error { return u.Delete(ctx, "markus") },
@@ -239,17 +239,17 @@ func TestOwnPasswordChangeKeepsTheOwnStoredSession(t *testing.T) {
 		if err != nil {
 			t.Fatalf("issue: %v", err)
 		}
-		sids = append(sids, sess.ID)
+		sids = append(sids, sess.Cookie)
 	}
 	req := httptest.NewRequest(http.MethodPatch, "/api/v1/auth/me/password",
-		strings.NewReader(`{"current_password":"a-password","new_password":"another"}`))
+		strings.NewReader(`{"current_password":"a-password","new_password":"another-password"}`))
 	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: sids[0]})
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("password change = %d, want 204 body=%s", rr.Code, rr.Body.String())
 	}
-	if got := storedSessionIDs(t, db); !slices.Equal(got, sids[:1]) {
+	if got := storedSessionIDs(t, db); !slices.Equal(got, []string{auth.SessionID(sids[0])}) {
 		t.Errorf("stored sessions = %v, want the caller's own %v", got, sids[:1])
 	}
 }

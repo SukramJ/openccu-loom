@@ -20,7 +20,7 @@ func TestHydratedSessionSurvivesRestartWithIdleTimeout(t *testing.T) {
 		fake := newFakePersist()
 		now := time.Now()
 		preloaded := &Session{
-			ID:       "hydrated-idle",
+			ID:       SessionID("hydrated-idle"),
 			Identity: Identity{Subject: "carol", Role: RoleAdmin},
 			Created:  now.Add(-time.Hour),
 			Expires:  now.Add(time.Hour),
@@ -32,12 +32,12 @@ func TestHydratedSessionSurvivesRestartWithIdleTimeout(t *testing.T) {
 			t.Fatalf("NewPersistentSessionStore: %v", err)
 		}
 
-		if got := store.Lookup(preloaded.ID); got == nil {
+		if got := store.Lookup("hydrated-idle"); got == nil {
 			t.Fatal("Lookup evicted a hydrated session that was merely older than the idle window")
 		}
 		// The idle clock still bites on real inactivity after the restart.
 		time.Sleep(31 * time.Minute)
-		if got := store.Lookup(preloaded.ID); got != nil {
+		if got := store.Lookup("hydrated-idle"); got != nil {
 			t.Fatal("Lookup kept a session idle past IdleTTL after hydration")
 		}
 	})

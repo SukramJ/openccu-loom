@@ -208,7 +208,7 @@ func buildSnapshotEnvelope(ctx context.Context, deps SnapshotDeps, inc snapshotI
 		env.Sysvars = filterSysvarsByCentral(snapshotSysvars(deps.Hub), centralName)
 	}
 	if deps.Interfaces != nil {
-		env.Interfaces = snapshotInterfaces(deps.Interfaces)
+		env.Interfaces = InterfacesFor(ctx, snapshotInterfaces(deps.Interfaces))
 	}
 	return env
 }

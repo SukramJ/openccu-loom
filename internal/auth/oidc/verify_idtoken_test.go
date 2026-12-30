@@ -43,7 +43,7 @@ func newVerifyClient(t *testing.T) (client *Client, priv *rsa.PrivateKey, kid, i
 	t.Cleanup(srv.Close)
 
 	client, err = New(context.Background(), Config{
-		Issuer: srv.URL, ClientID: "openccu-loom", RedirectURL: "http://localhost/cb",
+		Issuer: srv.URL, ClientID: "openccu-loom", RedirectURL: "http://localhost/cb", AllowWithoutRole: true,
 	}, srv.Client())
 	if err != nil {
 		t.Fatalf("new client: %v", err)
