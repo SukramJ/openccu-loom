@@ -143,8 +143,9 @@ func newIPCoverConstructor(ch *device.Channel, rebased custom.RebasedChannelGrou
 				SupportsTilt:     true,
 				SupportsStop:     true,
 			},
-			Kind:  BlindKindIP,
-			Group: rebased,
+			Kind:       BlindKindIP,
+			Group:      rebased,
+			HoldsLevel: isDinRailBlind(ch),
 		})
 		applyGroupLevel(blind.Cover, ch, rebased)
 		applyGroupLevel2(blind, ch, rebased)
@@ -271,6 +272,20 @@ func isHmSecWin(ch *device.Channel) bool {
 		return false
 	}
 	return ch.Device().Model == "HM-Sec-Win"
+}
+
+// isDinRailBlind reports whether ch belongs to a DIN rail blind actuator, the
+// ones [BlindConfig.HoldsLevel] is set for. The match is by exact device model.
+func isDinRailBlind(ch *device.Channel) bool {
+	if ch == nil || ch.Device() == nil {
+		return false
+	}
+	switch ch.Device().Model {
+	case "HmIP-DRBLI4", "HmIPW-DRBL4":
+		return true
+	default:
+		return false
+	}
 }
 
 // coverVariantFromModel derives the [CoverVariant] for a channel by

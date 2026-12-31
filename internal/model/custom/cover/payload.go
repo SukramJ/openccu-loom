@@ -239,7 +239,7 @@ func (b *Blind) State() payload.StatePayload {
 
 // registerBlindServices adds the tilt-aware blind operations on top
 // of the cover service set and overrides open / close / set_position
-// so they route through [Blind.SetPosition] — the inherited
+// so they write both axes together — the inherited
 // Cover.SetPosition writes LEVEL on its own, bypassing the combined-
 // parameter wire shape (COMBINED_PARAMETER for IP blinds,
 // LEVEL_COMBINED for HM blinds).

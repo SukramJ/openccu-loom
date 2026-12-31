@@ -282,9 +282,9 @@ func TestBlindHADiscoveryPayload_CommandTopicUsesBlindOverrides(t *testing.T) {
 	if len(cc) != 1 {
 		t.Fatalf("payload_open produced %d combined writes, want 1 (Blind.Open was bypassed)", len(cc))
 	}
-	// level=1.0 → int(1.0*100*2)=200=0xc8; tilt held at 0 → "0xc8,0x00".
-	if got, _ := cc[0].value.(string); got != "0xc8,0x00" {
-		t.Errorf("LEVEL_COMBINED = %v, want %q", cc[0].value, "0xc8,0x00")
+	// Open drives both axes to 1.0 → int(1.0*100*2)=200=0xc8 → "0xc8,0xc8".
+	if got, _ := cc[0].value.(string); got != "0xc8,0xc8" {
+		t.Errorf("LEVEL_COMBINED = %v, want %q", cc[0].value, "0xc8,0xc8")
 	}
 }
 

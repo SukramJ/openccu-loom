@@ -585,12 +585,13 @@ def _gen_switch_turn_off() -> None:
 
 def _gen_blind_open() -> None:
     """
-    Blind Open: aiohomematic sends COMBINED_PARAMETER "L2=0,L=100" (fully open).
+    Blind Open: aiohomematic sends COMBINED_PARAMETER "L2=100,L=100"
+    (blind up, slats open).
     Loom matches this output.
     """
     inputs = [{
         "label": "priority=normal",
-        "calls": [{"method": "SetValue", "address": "BBL0001:1", "parameter": "COMBINED_PARAMETER", "value": "L2=0,L=100"}],
+        "calls": [{"method": "SetValue", "address": "BBL0001:1", "parameter": "COMBINED_PARAMETER", "value": "L2=100,L=100"}],
     }]
     _write_snapshot("Blind", "Open", inputs)
 

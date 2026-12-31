@@ -237,8 +237,8 @@ type wcPorts struct {
 // the command and stores the target, the Mover carries it to the CCU.
 // UpOrOpen and DownOrClose arrive as one GoTo with every served axis at
 // its limit and become the cover's Open / Close — the HM motor drives
-// both axes in one motion; a lift target at a limit is the same call
-// and goes out at once, any other target is slider-gesture debounced
+// both axes in one motion; a lift target at a limit goes out at once
+// too ([wcMover.goToLift]), any other target is slider-gesture debounced
 // ([dispatchGoToPercentage]); StopMotion becomes Stop at Critical
 // priority and drops every pending debounced write.
 type wcMover struct {
@@ -270,16 +270,23 @@ func (m wcMover) GoTo(ctx context.Context, lift, tilt *uint16) error {
 	return nil
 }
 
-// goToLift carries a lift target: the limits are the cover's Open /
-// Close (the immediate write UpOrOpen / DownOrClose always had), any
-// other value the debounced SetPosition.
+// goToLift carries a lift target: the limits are written at once, any
+// other value through the debounced SetPosition. A limit is the cover's
+// Open / Close, except with slats: those two move the slats as well, and a
+// lift target must leave them, so it is the plain SetPosition there.
 func (m wcMover) goToLift(ctx context.Context, pct uint16) error {
 	switch pct {
 	case 0:
 		m.c.matterGoTo.cancel(goToAxisLift)
+		if m.ports.setTilt != nil {
+			return m.ports.setPosition(ctx, 1.0, matterDispatchPriority)
+		}
 		return m.ports.open(ctx, matterDispatchPriority)
 	case matterCoverPctMax:
 		m.c.matterGoTo.cancel(goToAxisLift)
+		if m.ports.setTilt != nil {
+			return m.ports.setPosition(ctx, 0.0, matterDispatchPriority)
+		}
 		return m.ports.close(ctx, matterDispatchPriority)
 	default:
 		dispatchGoToPercentage(ctx, &m.c.matterGoTo, goToAxisLift, m.c.Address(), pct,

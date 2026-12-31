@@ -91,6 +91,26 @@ type Blind struct {
 	// LEVEL_COMBINED, the HmIP ones COMBINED_PARAMETER.
 	combinedAddr  string
 	combinedParam hmenum.Parameter
+
+	// holdsLevel is [BlindConfig.HoldsLevel].
+	holdsLevel bool
+}
+
+// combinedHoldLevel is the L value of COMBINED_PARAMETER that leaves the
+// height as it is. It lies outside the 0..100 percent range.
+const combinedHoldLevel = 101
+
+// combinedCommand is one joint write of both axes, in positions (0..1).
+type combinedCommand struct {
+	level, tilt float64
+
+	// wasMoving reports that an axis the caller did not name still carries
+	// an unconfirmed write, so the blind is stopped first.
+	wasMoving bool
+
+	// mayHoldLevel writes [combinedHoldLevel] in place of level when
+	// [Blind.canHoldLevel] allows it at the time of the write.
+	mayHoldLevel bool
 }
 
 // BlindConfig is the constructor record. Channel must already carry
@@ -111,6 +131,10 @@ type BlindConfig struct {
 	// LEVEL_2, which is what a Blind constructed without a profile relies
 	// on.
 	Group custom.RebasedChannelGroupConfig
+	// HoldsLevel sends [combinedHoldLevel] with a slat command at
+	// standstill. Some actuators drive the slats to an end
+	// position first when the current height is sent again.
+	HoldsLevel bool
 }
 
 // NewBlind constructs a Blind. The cover-side LEVEL/Direction
@@ -134,6 +158,7 @@ func NewBlind(cfg BlindConfig) *Blind {
 		Kind:        cfg.Kind,
 		level2:      custom.FloatField(tiltChannel, tiltParam),
 		modeChannel: modeChannel,
+		holdsLevel:  cfg.HoldsLevel,
 	}
 	if cov != nil && cov.Float != nil {
 		b.registerBlindServices()
@@ -291,12 +316,12 @@ func (b *Blind) SetPosition(ctx context.Context, target float64, priority hmenum
 		return nil
 	}
 	tilt, tiltPending := b.tiltForCommand()
-	return b.sendCombined(ctx, target, tilt, tiltPending, priority)
+	return b.sendCombined(ctx, combinedCommand{level: target, tilt: tilt, wasMoving: tiltPending}, priority)
 }
 
 // SetTilt commands a new slat-tilt position (0..1, 1.0 = fully open). LEVEL +
 // LEVEL_2 are sent atomically, with the position axis taken from
-// [Blind.levelForCommand].
+// [Blind.levelForCommand], or left alone where [Blind.canHoldLevel] allows it.
 func (b *Blind) SetTilt(ctx context.Context, target float64, priority hmenum.CommandPriority) error {
 	if !b.IsStateChangeArgs(StateChangeArgs{TiltPosition: &target}) {
 		return nil
@@ -306,7 +331,29 @@ func (b *Blind) SetTilt(ctx context.Context, target float64, priority hmenum.Com
 		return errors.New("blind: SET tilt: channel has no LEVEL_2 data point")
 	}
 	level, levelPending := b.levelForCommand()
-	return b.sendCombined(ctx, level, target, levelPending, priority)
+	return b.sendCombined(ctx, combinedCommand{
+		level: level, tilt: target, wasMoving: levelPending, mayHoldLevel: true,
+	}, priority)
+}
+
+// canHoldLevel reports whether a slat command may leave the height to the
+// actuator. That needs [BlindConfig.HoldsLevel] and a blind at standstill:
+// while it moves or a commanded height is unconfirmed, the height is named, so
+// that the command does not depend on where the blind is at that moment. At the closed end a HmIPW-DRBL4
+// answers the hold value with a short run down and leaves the slats closed,
+// while an explicit 0 turns them. That end is a physical position, so it is
+// read from [Blind.Position], which follows the group channel.
+func (b *Blind) canHoldLevel() bool {
+	if !b.holdsLevel || b.Cover == nil || b.Float == nil || b.IsOptimistic() || b.IsOpening() || b.IsClosing() {
+		return false
+	}
+	if target, pending := b.UnconfirmedValue(); pending {
+		if confirmed, observed := b.ConfirmedValue(); !observed || target != confirmed {
+			return false
+		}
+	}
+	pos, observed := b.Position()
+	return observed && !pos.Closed()
 }
 
 // acquireCommandLock blocks until the command-processing lock is
@@ -336,7 +383,7 @@ func (b *Blind) acquireCommandLock(ctx context.Context) (release func(), acquire
 //
 // HmIP wire shape: `COMBINED_PARAMETER = "L2=<tilt_pct>,L=<level_pct>"` as a
 // single string write — tilt slot first, both values are integer 0..100
-// (position-percent).
+// (position-percent). L is [combinedHoldLevel] when the height is held.
 //
 // HM wire shape: `LEVEL_COMBINED` is a comma-separated pair of
 // per-axis bytes, each produced by [parameter.ConvertHMLevelToCPV]
@@ -344,22 +391,25 @@ func (b *Blind) acquireCommandLock(ctx context.Context) (release func(), acquire
 // rounding rule; restating the expression here would be a second copy
 // that has already gone stale once.
 //
-// wasMoving reports that one of the two axes carried a CCU-unconfirmed
+// With wasMoving set, one of the two axes carried a CCU-unconfirmed
 // write the caller did not command itself, i.e. the blind is still moving
 // towards a coordinate nobody asked to change. Blind actuators ignore new
 // coordinates while in motion, so those are stopped first. A command that
 // names both axes never stops.
-func (b *Blind) sendCombined(ctx context.Context, level, tilt float64, wasMoving bool, priority hmenum.CommandPriority) error {
+func (b *Blind) sendCombined(ctx context.Context, cmd combinedCommand, priority hmenum.CommandPriority) error {
 	// The [0, 1] bound is the one custom.Position defines; restating it
 	// here would be a second copy of the same rule.
-	level = custom.NewPosition(level).Level()
-	tilt = custom.NewPosition(tilt).Level()
+	level := custom.NewPosition(cmd.level).Level()
+	tilt := custom.NewPosition(cmd.tilt).Level()
 
 	ctx = custom.EnsureContext(ctx)
 	release, _ := b.acquireCommandLock(ctx)
 	defer release()
 
-	if wasMoving {
+	// Decided under the lock: a command that was ahead may have set a height.
+	holdLevel := cmd.mayHoldLevel && b.canHoldLevel()
+
+	if cmd.wasMoving {
 		_ = b.Cover.Stop(ctx, priority)
 	}
 
@@ -382,9 +432,11 @@ func (b *Blind) sendCombined(ctx context.Context, level, tilt float64, wasMoving
 		// 56.99999999999999) still writes the percent the caller asked
 		// for. The clamp NewPosition applies is a no-op here — both axes
 		// were already bounded above.
-		s := fmt.Sprintf("L2=%d,L=%d",
-			custom.NewPosition(wireT).OpenFraction(),
-			custom.NewPosition(wireL).OpenFraction())
+		levelPercent := custom.NewPosition(wireL).OpenFraction()
+		if holdLevel {
+			levelPercent = combinedHoldLevel
+		}
+		s := fmt.Sprintf("L2=%d,L=%d", custom.NewPosition(wireT).OpenFraction(), levelPercent)
 		if err := b.writer.SetValue(ctx, b.combinedAddr, b.combinedParam, s, priority); err != nil {
 			return fmt.Errorf("blind: COMBINED_PARAMETER: %w", err)
 		}
@@ -403,7 +455,8 @@ func (b *Blind) sendCombined(ctx context.Context, level, tilt float64, wasMoving
 	// for the axis, so it can never outlive its own confirmation the way
 	// the boolean staging this replaced did.
 	writeAt := time.Now()
-	if b.Float != nil {
+	// A held height was not commanded, so none is recorded.
+	if b.Float != nil && !holdLevel {
 		b.WriteUnconfirmedValue(wireL, writeAt)
 	}
 	if b.level2 != nil {
@@ -437,28 +490,27 @@ func (b *Blind) SetCombined(ctx context.Context, level, tilt float64, priority h
 	tilt = custom.NewPosition(tilt).Level()
 	// Both axes are named, so neither falls back to a pending target and
 	// the STOP guard never fires.
-	return b.sendCombined(ctx, level, tilt, false, priority)
+	return b.sendCombined(ctx, combinedCommand{level: level, tilt: tilt}, priority)
 }
 
-// Open routes through [Blind.SetPosition] so the combined-parameter wire path
-// applies — the embedded [Cover.Open] would otherwise call the inherited
-// [Cover.SetPosition] which writes LEVEL on its own (LEVEL-only is the
-// non-blind code path).
+// Open raises the blind and opens the slats, both axes in one write.
 func (b *Blind) Open(ctx context.Context, priority hmenum.CommandPriority) error {
 	open := true
-	if !b.IsStateChangeArgs(StateChangeArgs{Open: &open}) {
+	if !b.IsStateChangeArgs(StateChangeArgs{Open: &open, TiltOpen: &open}) {
 		return nil
 	}
-	return b.SetPosition(ctx, 1.0, priority)
+	return b.SetCombined(ctx, 1.0, 1.0, priority)
 }
 
-// Close routes through [Blind.SetPosition] (see [Blind.Open]).
+// Close lowers the blind and closes the slats, both axes in one write. Slats
+// held at an angle would keep the blind from closing: the actuator stops short
+// of the closed end, and [Blind.SetPosition] is the command that wants that.
 func (b *Blind) Close(ctx context.Context, priority hmenum.CommandPriority) error {
 	closing := true
-	if !b.IsStateChangeArgs(StateChangeArgs{Close: &closing}) {
+	if !b.IsStateChangeArgs(StateChangeArgs{Close: &closing, TiltClose: &closing}) {
 		return nil
 	}
-	return b.SetPosition(ctx, 0.0, priority)
+	return b.SetCombined(ctx, 0.0, 0.0, priority)
 }
 
 // OpenTilt is a convenience for SetTilt(ctx, 1).
