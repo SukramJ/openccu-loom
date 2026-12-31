@@ -50,6 +50,8 @@ type configInputs struct {
 	// PublicURL sets north.rest.public_url. Empty omits the key, which is
 	// the default deployment.
 	PublicURL string
+	// TrustedProxies sets north.rest.auth.trusted_proxies.
+	TrustedProxies []string
 	// BrokenTLSBehindIngress is [Options.BrokenTLSBehindIngress].
 	BrokenTLSBehindIngress bool
 	// Lite points the central at an openccu-lite box: CCUHost and
@@ -210,7 +212,7 @@ func buildConfigYAML(in configInputs) string {
 	fmt.Fprintf(&b, "      basic_enabled: %s\n", basicEnabled)
 	fmt.Fprintf(&b, "      bearer_enabled: %s\n", bearerEnabled)
 	fmt.Fprintf(&b, "      session_enabled: %s\n", sessionEnabled)
-	b.WriteString(in.ingressYAML() + usersYAML(in))
+	b.WriteString(in.trustedProxiesYAML() + in.ingressYAML() + usersYAML(in))
 	fmt.Fprintf(&b, "      tokens:\n%s", tokensBlock)
 	fmt.Fprintf(&b, "%s", oidcBlock)
 	_ = oidcEnabled // currently encoded inside oidcBlock
@@ -320,4 +322,12 @@ func (in configInputs) ingressYAML() string {
 		return ""
 	}
 	return "      ha_ingress:\n        enabled: true\n        trusted_proxy_cidr: 127.0.0.1/32\n"
+}
+
+// trustedProxiesYAML renders north.rest.auth.trusted_proxies, or nothing.
+func (in configInputs) trustedProxiesYAML() string {
+	if len(in.TrustedProxies) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("      trusted_proxies: [%s]\n", strings.Join(in.TrustedProxies, ", "))
 }

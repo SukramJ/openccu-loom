@@ -818,6 +818,8 @@ const EN: Catalog = {
   "backup.encrypted": "Encrypted",
   "backup.encrypted.help":
     "Encrypted openccu-lite backup. It can only be restored on the openccu-lite system that holds its key.",
+  "backup.upload_full":
+    "Ten or more imported backups are stored. Delete some until fewer than ten are left; none is removed automatically.",
   "backup.uploaded": "Backup {id} imported.",
   "backup.uploaded_with_version":
     "Backup {id} imported (from firmware {version}).",
@@ -1535,6 +1537,7 @@ const EN: Catalog = {
   "config.field.north.rest.auth.ha_ingress.role": "Granted role",
   "config.field.north.rest.auth.occulite_sso": "Box-shell single sign-on",
   "config.field.north.rest.auth.occulite_sso.enabled": "Box-shell single sign-on",
+  "config.field.north.rest.auth.trusted_proxies": "Trusted reverse proxies",
   "config.field.north.rest.auth.session_idle_timeout":
     "Session idle timeout",
   "config.field.north.rest.openapi_spec_path": "OpenAPI spec path",
@@ -1891,6 +1894,8 @@ const EN: Catalog = {
     "Accept what the openccu-lite box gate accepted — the box shell's session or a box API token — as a Loom sign-in, so neither an operator signed in to the box nor a paired program needs a second credential.",
   "config.help.north.rest.auth.occulite_sso.enabled":
     "Trust the openccu-lite box shell's session: a request the box gate passes on signs in as the box user by the account's level on the box (administer = admin, operate and configure = operator, read = viewer) — no login. A box API token the gate accepted signs in too: with the add-on's scope addon:openccu-loom as operator, with Full access as admin. Accepted only beside an openccu-lite box; every session is live-verified against the box, the header alone authenticates nothing. Default (unset) = on in the openccu-lite add-on, off in any other build; set On/Off to override. Real tokens/sessions still win. Restart required.",
+  "config.help.north.rest.auth.trusted_proxies":
+    "IP addresses or networks (e.g. 192.168.1.5 or 172.18.0.0/16) of the reverse proxies in front of OpenCCU-Loom. Login attempts through them are then limited per client instead of for all together. List only proxies that add the client's address to X-Forwarded-For, and no network that also holds clients; empty means none.",
   "config.help.north.rest.auth.session_idle_timeout":
     "Log a session out after this much inactivity, even while its absolute lifetime is still running (e.g. 30m, 2h). 0 disables the idle check and leaves only the absolute session lifetime in charge.",
   "config.help.north.rest.openapi_spec_path":
@@ -5300,6 +5305,8 @@ const DE: Catalog = {
   "backup.encrypted": "Verschlüsselt",
   "backup.encrypted.help":
     "Verschlüsseltes openccu-lite-Backup. Es kann nur auf dem openccu-lite-System zurückgespielt werden, das seinen Schlüssel besitzt.",
+  "backup.upload_full":
+    "Es sind zehn oder mehr importierte Backups gespeichert. Löschen Sie welche, bis weniger als zehn übrig sind; automatisch wird keines entfernt.",
   "backup.uploaded": "Backup {id} importiert.",
   "backup.uploaded_with_version":
     "Backup {id} importiert (von Firmware {version}).",
@@ -6039,6 +6046,7 @@ const DE: Catalog = {
   "config.field.north.rest.auth.ha_ingress.role": "Gewährte Rolle",
   "config.field.north.rest.auth.occulite_sso": "Box-Shell-Single-Sign-on",
   "config.field.north.rest.auth.occulite_sso.enabled": "Box-Shell-Single-Sign-on",
+  "config.field.north.rest.auth.trusted_proxies": "Vertrauenswürdige Reverse-Proxys",
   "config.field.north.rest.auth.session_idle_timeout":
     "Sitzungs-Leerlauf-Timeout",
   "config.field.north.rest.openapi_spec_path": "OpenAPI-Spec-Pfad",
@@ -6396,6 +6404,8 @@ const DE: Catalog = {
     "Was das Gate der openccu-lite-Box akzeptiert hat — die Sitzung der Box-Shell oder ein API-Token der Box — als Loom-Anmeldung akzeptieren, damit weder ein an der Box angemeldeter Bediener noch ein gekoppeltes Programm eine zweite Anmeldung braucht.",
   "config.help.north.rest.auth.occulite_sso.enabled":
     "Der Sitzung der openccu-lite-Box-Shell vertrauen: eine vom Box-Gate weitergereichte Anfrage meldet sich als Box-Benutzer an nach der Stufe des Kontos auf der Box (administer = admin, operate und configure = operator, read = viewer) — ohne Login. Ein vom Gate akzeptiertes API-Token der Box meldet sich ebenfalls an: mit dem Add-on-Scope addon:openccu-loom als operator, mit Vollzugriff als admin. Nur neben einer openccu-lite-Box akzeptiert; jede Sitzung wird live gegen die Box geprüft, der Header allein authentifiziert nichts. Standard (nicht gesetzt) = an im openccu-lite-Add-on, aus in jedem anderen Build; An/Aus überschreibt. Echte Tokens/Sessions gewinnen weiterhin. Neustart erforderlich.",
+  "config.help.north.rest.auth.trusted_proxies":
+    "IP-Adressen oder Netze (z. B. 192.168.1.5 oder 172.18.0.0/16) der Reverse-Proxys vor OpenCCU-Loom. Anmeldeversuche darüber werden dann je Client begrenzt statt für alle zusammen. Nur Proxys eintragen, die die Adresse des Clients an X-Forwarded-For anhängen, und kein Netz, in dem auch Clients sind; leer heißt: keine.",
   "config.help.north.rest.auth.session_idle_timeout":
     "Meldet eine Sitzung nach dieser Zeit ohne Aktivität ab, auch wenn ihre absolute Lebensdauer noch läuft (z. B. 30m, 2h). 0 deaktiviert die Leerlaufprüfung; dann gilt nur die absolute Lebensdauer.",
   "config.help.north.rest.openapi_spec_path":

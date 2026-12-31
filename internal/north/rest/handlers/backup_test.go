@@ -608,7 +608,10 @@ type fakeBackupUploader struct {
 	lastData []byte
 	entry    hmapi.BackupEntry
 	err      error
+	stored   int
 }
+
+func (f *fakeBackupUploader) StoredUploads(context.Context) (int, error) { return f.stored, nil }
 
 func (f *fakeBackupUploader) SaveUploaded(_ context.Context, filename string, data []byte) (hmapi.BackupEntry, error) {
 	f.calls++
@@ -996,4 +999,28 @@ func withBackupID(req *http.Request, id string) *http.Request {
 	rctx := chi.NewRouteContext()
 	rctx.URLParams.Add("id", id)
 	return req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+}
+
+// TestUploadBackupStopsAtTheLimitOfStoredUploads pins that a further archive is
+// refused, with the upload read to its end so that the browser gets the
+// answer, and taken in again below the limit.
+func TestUploadBackupStopsAtTheLimitOfStoredUploads(t *testing.T) {
+	t.Parallel()
+	svc := &fakeBackupUploader{stored: maxStoredUploads}
+	h := UploadBackup(svc, nil)
+	req := multipartBackupRequest(t, buildValidSbkBytes(t))
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusConflict || svc.calls != 0 {
+		t.Fatalf("status %d, stored %d times, want 409 and nothing stored", rr.Code, svc.calls)
+	}
+	if left, _ := io.ReadAll(req.Body); len(left) != 0 {
+		t.Errorf("%d bytes of the upload were left unread", len(left))
+	}
+	svc.stored--
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, multipartBackupRequest(t, buildValidSbkBytes(t)))
+	if rr.Code != http.StatusCreated {
+		t.Errorf("below the limit: status %d, want 201", rr.Code)
+	}
 }

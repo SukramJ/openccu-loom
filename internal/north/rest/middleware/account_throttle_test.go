@@ -30,7 +30,7 @@ func TestAnIPv6NetworkSharesABudget(t *testing.T) {
 
 	allowed := 0
 	for i := range 100 {
-		if ok, _ := limiter.allow(loginClientIP(from(fmt.Sprintf("2001:db8::%x", i+1)))); ok {
+		if ok, _ := limiter.allow(limiter.clientIP(from(fmt.Sprintf("2001:db8::%x", i+1)))); ok {
 			allowed++
 		}
 	}

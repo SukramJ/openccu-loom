@@ -48,6 +48,7 @@ type apiSurface struct {
 // field stop meaning what my client assumed", asked by someone reading an old
 // integration years later.
 var valueSemanticsChanges = []string{
+	"21.27.0 POST /backups/upload: vocabulary — 409 (`conflict`) when ten uploaded archives are stored. Response statuses are not part of the surface this guard diffs, so no diff sees it",
 	"21.26.0 WS backup.status, change_history.list and change_history.clear need the admin role, service_messages.suppressed the operator role, config.session.save of a MASTER paramset an `edit_token`: vocabulary — without it a caller gets `forbidden` or `locked`",
 	"21.26.0 InterfaceState.host, also in the snapshot: meaning — absent for a caller that is not an administrator",
 	"21.26.0 AlarmPanelEntity.code_disarm_required, also on AlarmPanelChangedPayload: meaning — `true` for a zone set to always require a code also while it has no valid pin code; MQTT, a CCU system variable and the MCP server cannot disarm it then",
