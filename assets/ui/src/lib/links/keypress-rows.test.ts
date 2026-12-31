@@ -46,6 +46,19 @@ describe("keypressRows", () => {
     expect(out.rows[1].stem).toBe("ONDELAY_TIME");
   });
 
+  it("drops the keypress suffix the block heading already names", () => {
+    const out = keypressRows([
+      { ...p("SHORT_A"), label: "Sprungziel (kurz)" },
+      { ...p("LONG_A"), label: "Jump target (long)" },
+      { ...p("SHORT_B"), label: "Pause (long)" },
+      { ...p("ON_TIME"), label: "Dauer (kurz)" },
+    ]);
+    expect(out.rows[0].short[0].label).toBe("Sprungziel");
+    expect(out.rows[0].long[0].label).toBe("Jump target");
+    expect(out.rows[1].short[0].label).toBe("Pause (long)");
+    expect(out.common[0].label).toBe("Dauer (kurz)");
+  });
+
   it("orders rows by the first appearance of either side", () => {
     const out = keypressRows([p("LONG_B"), p("SHORT_A"), p("SHORT_B")]);
     expect(out.rows.map((r) => r.stem)).toEqual(["B", "A"]);

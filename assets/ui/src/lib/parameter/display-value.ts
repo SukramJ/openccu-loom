@@ -73,7 +73,10 @@ export function formatDisplayValue(
   if (param.type === "ENUM") {
     const list = param.value_list ?? [];
     const num = Number(v);
-    const hit = Number.isFinite(num) ? list.find((e) => e.value === num) : undefined;
+    // A default can arrive as the enum's key instead of its index.
+    const hit = Number.isFinite(num)
+      ? list.find((e) => e.value === num)
+      : list.find((e) => e.key === v);
     return hit?.label || hit?.key || String(v);
   }
   const n = Number(toDisplay(param, v));

@@ -40,12 +40,30 @@ function rowKey(nameWithoutPrefix: string): string {
   return nameWithoutPrefix.replace(TIME_PAIR_SUFFIX, "");
 }
 
+// The daemon tells the twins apart by a suffix on the label (linkPrefixSuffix
+// in internal/ccudata/translations.go). The heading of the keypress block
+// already says it, so a label inside the block goes without.
+const LABEL_SUFFIX = {
+  short: / \((?:kurz|short)\)$/,
+  long: / \((?:lang|long)\)$/,
+};
+
+function withoutKeypressSuffix(
+  p: UISchemaParameter,
+  side: "short" | "long",
+): UISchemaParameter {
+  if (!p.label) return p;
+  const label = p.label.replace(LABEL_SUFFIX[side], "");
+  return label === p.label ? p : { ...p, label };
+}
+
 /**
  * Lay out LINK parameters as a short/long comparison: every parameter
  * named `SHORT_<x>` sits in the same row as its `LONG_<x>` twin.
  * Rows keep the order in which their first parameter appears in the
  * input, so the schema's ordering carries through. A parameter with no
- * twin still gets its row, with the other cell empty.
+ * twin still gets its row, with the other cell empty. Labels inside a row
+ * lose their "(short)" / "(long)" suffix.
  */
 export function keypressRows(parameters: UISchemaParameter[]): KeypressLayout {
   const common: UISchemaParameter[] = [];
@@ -73,7 +91,7 @@ export function keypressRows(parameters: UISchemaParameter[]): KeypressLayout {
       byKey.set(key, row);
       rows.push(row);
     }
-    row[side].push(p);
+    row[side].push(withoutKeypressSuffix(p, side));
   }
   return { common, rows };
 }

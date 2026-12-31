@@ -5,6 +5,7 @@
   import Badge from "$lib/components/ui/Badge.svelte";
   import type { UISchemaParameter } from "$lib/api/types";
   import { t } from "$lib/i18n";
+  import { DENSE_LABEL, DENSE_ROW } from "$lib/parameter/dense-row";
 
   type Props = {
     parameter: UISchemaParameter;
@@ -23,6 +24,8 @@
      */
     readOnly: boolean;
     onChange: (value: unknown) => void;
+    /** One-line row for the link page's table, see parameter/dense-row.ts. */
+    dense?: boolean;
   };
 
   let {
@@ -33,6 +36,7 @@
     writable,
     readOnly,
     onChange,
+    dense = false,
   }: Props = $props();
 
   // CCU LEVEL parameters carry their value in [0, 1] (float). Dimmer
@@ -82,8 +86,9 @@
   const lastValueLabel = $derived(t("parameter.last_value"));
 </script>
 
-<div class="flex flex-col gap-1">
-  <div class="flex items-baseline gap-2">
+<div class={dense ? "@container" : ""}>
+<div class={dense ? `py-0.5 ${DENSE_ROW}` : "flex flex-col gap-1"}>
+  <div class="flex items-baseline gap-2 {dense ? `flex-wrap ${DENSE_LABEL}` : ''}">
     <span class="text-sm font-medium text-slate-700 dark:text-slate-300">
       {parameter.label || parameter.name}
       {#if parameter.label && parameter.name !== parameter.label}
@@ -101,6 +106,7 @@
     {/if}
   </div>
 
+  <div class="flex min-w-0 flex-col gap-1">
   {#if readOnly}
     <!-- Progress-bar display: a disabled slider here would be
          visually noisy for a pure status value (e.g. current LEVEL
@@ -172,4 +178,6 @@
   {#if error}
     <p class="text-xs text-red-600 dark:text-red-400">{error}</p>
   {/if}
+</div>
+</div>
 </div>
