@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -239,6 +240,52 @@ func TestBoxVouchedResponseAsksAgain(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Error("the response outlives the role the box granted")
 	}
+}
+
+// TestOnlyTheRepeatedQuestionIsARecheck runs a long response opened with a box
+// session behind the production resolver: opening it is use of the session, the
+// questions that follow while it stays open are not.
+func TestOnlyTheRepeatedQuestionIsARecheck(t *testing.T) {
+	t.Parallel()
+	v := &countingBoxVerifier{}
+	resolve := auth.OcculiteSSOPassthrough(auth.OcculiteSSOTrust{Enabled: true, Verifier: v}, nil)
+	asked := make(chan struct{})
+	h := resolve(endWithCredential(ws.NewHub(), nil, func(next http.Handler) http.Handler {
+		// A resolver of its own has an empty cache, as after its lifetime.
+		return auth.OcculiteSSOPassthrough(auth.OcculiteSSOTrust{Enabled: true, Verifier: v}, nil)(next)
+	}, 5*time.Millisecond)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		for range 400 {
+			if v.peeks.Load() >= 3 {
+				close(asked)
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	})))
+	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	r.RemoteAddr = "127.0.0.1:40000"
+	r.Header.Set(auth.OcculiteSessionHeader, strings.Repeat("A", 26))
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	select {
+	case <-asked:
+	default:
+		t.Errorf("%d peeks while the response was open, want at least 3", v.peeks.Load())
+	}
+	if n := v.counted.Load(); n != 2 {
+		t.Errorf("%d questions counted as use, want 2: the request and the second look at its opening", n)
+	}
+}
+
+type countingBoxVerifier struct{ counted, peeks atomic.Int64 }
+
+func (v *countingBoxVerifier) VerifySession(context.Context, string) (auth.OcculiteSession, error) {
+	v.counted.Add(1)
+	return auth.OcculiteSession{Authenticated: true, User: "alice", Level: "administer"}, nil
+}
+
+func (v *countingBoxVerifier) PeekSession(context.Context, string) (auth.OcculiteSession, error) {
+	v.peeks.Add(1)
+	return auth.OcculiteSession{Authenticated: true, User: "alice", Level: "administer"}, nil
 }
 
 // TestIdleSessionEndsWhatItOpened leaves a session unused beyond the idle

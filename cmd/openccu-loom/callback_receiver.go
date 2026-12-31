@@ -83,6 +83,28 @@ func xmlrpcListen(cfg *config.Config) (*receiver.Listen, error) {
 	return l, nil
 }
 
+// callbackPeerShare is how many of the XML-RPC listener's slots one address may
+// hold: three quarters, so one peer cannot keep the other CCUs out. Counted on
+// an OpenCCU, HmIP-RF and VirtualDevices hold one connection and rfd up to
+// three, so the 48 of the default 64 leave room for several CCUs that a NAT or
+// a container network shows under one address.
+//
+// Below [minSharedCallbackSlots] there is no share (0): it could be less than
+// one CCU needs, and a connection above it is closed where the cap of the
+// listener lets it wait.
+//
+// The BIN-RPC listener has no share. CUxD opens a connection per event and
+// does not repeat one that is refused, so a share would lose values while the
+// daemon is slow; the cap of the listener makes them wait.
+func callbackPeerShare(slots int) int {
+	if slots < minSharedCallbackSlots {
+		return 0
+	}
+	return slots - slots/4
+}
+
+const minSharedCallbackSlots = 16
+
 // bindCallbackReceiver binds both callback listeners on one receiver. The
 // advertised host is not set here: it is resolved per central
 // (callbackHostFor), so a daemon serving a co-located and an external CCU
@@ -106,6 +128,9 @@ func bindCallbackReceiver(cfg *config.Config, allowlist func() []netip.Prefix, l
 	}
 	bin := &receiver.Listen{Host: callbackBindHost(cfg), Port: cfg.Callback.BinPort}
 	xml, xmlErr := xmlrpcListen(cfg)
+	if xml != nil {
+		xml.MaxConnectionsPerPeer = callbackPeerShare(cfg.Callback.MaxConnections)
+	}
 
 	out := &callbackReceiver{xmlrpcErr: xmlErr, refusals: refusals}
 	bindWith := func(x, b *receiver.Listen) (*receiver.Receiver, error) {

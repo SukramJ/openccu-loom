@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,11 +124,18 @@ func TestWireREST_OcculiteSSOWiredThroughAuthResolve(t *testing.T) {
 // authenticated, as the open route answers an unknown credential.
 func fakeBoxState(t *testing.T, answers map[string]map[string]any, broken string) *httptest.Server {
 	t.Helper()
+	return fakeBoxStateSeen(t, answers, broken, func(*http.Request) {})
+}
+
+// fakeBoxStateSeen is fakeBoxState that shows seen every question.
+func fakeBoxStateSeen(t *testing.T, answers map[string]map[string]any, broken string, seen func(*http.Request)) *httptest.Server {
+	t.Helper()
 	box := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/auth/v1/state" {
 			http.NotFound(w, r)
 			return
 		}
+		seen(r)
 		sid := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if sid == broken {
 			http.Error(w, "boom", http.StatusInternalServerError)
@@ -200,6 +208,38 @@ func TestWireREST_OcculiteSSORefusesNonSessionAnswers(t *testing.T) {
 		if resolved != tc.want {
 			t.Errorf("session %s…: identity resolved = %v, want %v", tc.sid[:4], resolved, tc.want)
 		}
+	}
+}
+
+// TestAskingAgainLeavesTheBoxSessionIdle drives both places that ask the box
+// again about something left open, over the wire: the socket watch and a
+// recheck through the resolver chain. Both peek, a request does not.
+func TestAskingAgainLeavesTheBoxSessionIdle(t *testing.T) {
+	liteAddonStampForTest(t)
+	var asked []string
+	box := fakeBoxStateSeen(t, occuliteBoxAnswers(), "", func(r *http.Request) { asked = append(asked, r.URL.RawQuery) })
+	t.Setenv(liteAddonBaseURLEnv, box.URL)
+	logger := slog.New(slog.DiscardHandler)
+
+	passthrough := func(next http.Handler) http.Handler { return next }
+	w := wireREST(context.Background(), restWiringDeps{
+		cfg:            config.Default(),
+		logger:         logger,
+		authMw:         auth.NewMiddleware(auth.NewMemoryUserStore(), auth.NewMemoryTokenStore(nil)),
+		restResolve:    passthrough,
+		sessionResolve: passthrough,
+	})
+	ask := func(ctx context.Context) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/info", http.NoBody).WithContext(ctx)
+		req.RemoteAddr = "127.0.0.1:40000" // the web server of the box
+		req.Header.Set(auth.OcculiteSessionHeader, sidConfirmed)
+		w.authResolve(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(httptest.NewRecorder(), req)
+	}
+	occuliteRevalidator(buildOcculiteSSOTrust(config.Default(), logger), logger)(context.Background(), sidConfirmed, auth.RoleAdmin)
+	ask(auth.ContextForRecheck(context.Background()))
+	ask(context.Background())
+	if want := []string{"peek=1", "peek=1", ""}; !slices.Equal(asked, want) {
+		t.Errorf("queries of socket watch, recheck and request = %q, want %q", asked, want)
 	}
 }
 

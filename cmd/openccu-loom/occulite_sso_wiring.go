@@ -113,6 +113,9 @@ const occuliteRevalidateErrorLog = "auth.occulite_sso.revalidate_failed — keep
 // answers true: the box is on the loopback, and closing every box-shell
 // socket on one hiccup would make the daemon's availability hinge on it,
 // while a real logout is still caught on the next tick.
+//
+// It only peeks: a socket that stays open is no use of the session, so the
+// check itself does not keep the session from idling out on the box.
 func occuliteRevalidator(t auth.OcculiteSSOTrust, logger *slog.Logger) func(ctx context.Context, sessionID string, role auth.Role) bool {
 	if !t.Enabled || t.Verifier == nil {
 		return nil
@@ -122,7 +125,7 @@ func occuliteRevalidator(t auth.OcculiteSSOTrust, logger *slog.Logger) func(ctx 
 	}
 	v := t.Verifier
 	return func(ctx context.Context, sessionID string, role auth.Role) bool {
-		sess, err := v.VerifySession(ctx, sessionID)
+		sess, err := v.PeekSession(ctx, sessionID)
 		if err != nil {
 			// The session id stays out of the line: it is a live credential.
 			logger.DebugContext(ctx, occuliteRevalidateErrorLog, slog.String("error", err.Error()))

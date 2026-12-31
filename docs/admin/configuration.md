@@ -229,6 +229,12 @@ restarts.
 `max_connections` caps the number of concurrent connections each
 callback listener accepts (`0` uses the default of `64`) — a guard
 against a misbehaving or hostile peer exhausting file descriptors.
+On the XML-RPC listener one address may hold three quarters of them, so
+that it cannot keep the other CCUs out; a connection above that is closed,
+and the log shows it. With fewer than 16 there is no such share. Measured
+on one OpenCCU, an interface holds one to three connections. Raise the
+number if many CCUs reach the daemon under one address (NAT or a
+container network).
 `restrict_source_ips` (default `true`) makes the listeners accept
 callbacks only from the addresses of the configured CCUs (plus loopback).
 A host name is resolved again every 30 seconds. Set it to `false` only

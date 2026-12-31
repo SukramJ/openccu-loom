@@ -25,7 +25,17 @@ type Verifier struct {
 
 // VerifySession asks the box about credential and returns its answer.
 func (v Verifier) VerifySession(ctx context.Context, credential string) (auth.OcculiteSession, error) {
-	st, err := v.Client.AuthStateOf(ctx, credential)
+	return session(v.Client.AuthStateOf(ctx, credential))
+}
+
+// PeekSession asks like VerifySession and leaves the idle time of the session
+// running. A box older than occulited 2.0.0-beta.7 counts the question all
+// the same; its answer is as good.
+func (v Verifier) PeekSession(ctx context.Context, credential string) (auth.OcculiteSession, error) {
+	return session(v.Client.PeekAuthStateOf(ctx, credential))
+}
+
+func session(st occulited.AuthState, err error) (auth.OcculiteSession, error) {
 	if err != nil {
 		return auth.OcculiteSession{}, err
 	}

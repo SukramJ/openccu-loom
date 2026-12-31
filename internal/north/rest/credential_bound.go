@@ -70,7 +70,7 @@ func endWithCredential(watch CredentialWatch, sessions *auth.SessionStore, resol
 			if id.Scheme.BoxVouched() && boxRecheck > 0 {
 				watches.Go(func() {
 					defer stop()
-					recheckUntilGone(ctx, boxRecheck, func() bool { return stillHolds(resolve, w, r.WithContext(ctx), id) })
+					recheckUntilGone(ctx, boxRecheck, func() bool { return stillHolds(resolve, w, r.WithContext(auth.ContextForRecheck(ctx)), id) })
 				})
 			}
 			next.ServeHTTP(w, r.WithContext(ctx))

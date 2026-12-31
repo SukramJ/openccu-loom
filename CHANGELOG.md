@@ -44,6 +44,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Delete some to make room; none is removed by itself.
 - The release checks the images of the Home Assistant add-ons for known
   vulnerabilities too.
+- On openccu-lite the daemon's own check every 60 seconds whether a box session
+  still stands no longer counts as use of it (occulited 2.0.0-beta.7 or newer).
+  The pages of the web interface load data at intervals, which still counts.
+- One address may hold three quarters of the connections of the XML-RPC callback
+  port (48 of the default 64), so that it cannot keep the other CCUs out. If many
+  CCUs reach the daemon under one address, raise `callback.max_connections`.
+- go-hmrpc v0.4.0.
 
 ### Fixed
 

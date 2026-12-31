@@ -59,7 +59,7 @@ require (
 	modernc.org/sqlite v1.64.0
 	sukramj.dev/go-ha-catalog v0.6.2
 	sukramj.dev/go-hamqtt v0.46.0
-	sukramj.dev/go-hmrpc v0.3.0
+	sukramj.dev/go-hmrpc v0.4.0
 	sukramj.dev/go-mqtt v1.10.0
 	sukramj.dev/go-openccu-data v0.6.7
 	sukramj.dev/godevccu v0.18.0
