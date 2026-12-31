@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/SukramJ/openccu-loom/internal/editorsign"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 )
 
@@ -23,6 +24,8 @@ const (
 	editorComponentDir    = "component/"
 	editorComponentModule = editorComponentDir + "editor.js"
 	editorComponentRoutes = editorComponentDir + "routes.json"
+	// editorComponentSignature is there in a release build only.
+	editorComponentSignature = editorComponentDir + editorsign.SignatureFile
 	// editorModulePrefix is the hashed name the module is served under,
 	// below /app/: component/editor-<hash>.js.
 	editorModulePrefix = editorComponentDir + "editor-"
@@ -74,6 +77,10 @@ func loadEditorComponent(fsys fs.FS) (*EditorComponent, error) {
 			return nil, fmt.Errorf("editor component routes: %w", err)
 		}
 	}
+	signature, err := loadEditorSignature(fsys)
+	if err != nil {
+		return nil, err
+	}
 	sum := sha256.Sum256(module)
 	hash := hex.EncodeToString(sum[:])
 	return &EditorComponent{
@@ -81,9 +88,30 @@ func loadEditorComponent(fsys fs.FS) (*EditorComponent, error) {
 			ModuleURL: "/app/" + editorModulePrefix + hash + ".js",
 			Hash:      hash,
 			Routes:    routes.Routes,
+
+			Signature:      signature.Base64(),
+			SignatureKeyID: signature.KeyID,
 		},
 		module: module,
 	}, nil
+}
+
+// loadEditorSignature reads the module's signature, empty when the build has
+// none. It is handed on unchecked: the release checks it before it embeds it,
+// and a client must check it against a key it holds itself.
+func loadEditorSignature(fsys fs.FS) (editorsign.Signature, error) {
+	var sig editorsign.Signature
+	raw, err := fs.ReadFile(fsys, editorComponentSignature)
+	if errors.Is(err, fs.ErrNotExist) {
+		return sig, nil
+	}
+	if err != nil {
+		return sig, fmt.Errorf("editor component signature: %w", err)
+	}
+	if err := json.Unmarshal(raw, &sig); err != nil {
+		return sig, fmt.Errorf("editor component signature: %w", err)
+	}
+	return sig, nil
 }
 
 // Manifest returns the manifest. The Routes slice is a copy.

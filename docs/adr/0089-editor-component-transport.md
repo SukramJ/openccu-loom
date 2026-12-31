@@ -286,3 +286,29 @@ central the daemon resolved the device on), so the bound history of an address
 that exists on two CCUs lists only that CCU's rows; rows recorded before the
 column existed stay in every bound history (#1182).
 
+## The release signs the module (2026-12-31)
+
+The owner decided that a release signs the editor module and that the
+integration loads a signed module only.
+
+- **Format.** Ed25519 over the UTF-8 bytes of `openccu-loom-editor-v1`, a line
+  feed and the lower-case hex SHA-256 of the module, with no line feed at the
+  end. The manifest carries `signature` (base64) and `signature_key_id`; both
+  are absent in a build that is no release (API 21.29.0).
+- **The key.** The private key is a secret of a GitHub environment that only
+  version tags may use. The release job that reads it runs the signing script
+  and nothing else; npm runs in another job. The public key is in
+  `internal/editorsign/key.json` and in the integration, which keeps one per
+  key ID, so a key can be replaced.
+- **What it says.** The module comes from a release. It does not say from the
+  newest one, and it does not cover `routes`.
+- **The cost.** A daemon somebody built themselves shows no editor inside Home
+  Assistant. Its own Config UI is not affected.
+
+**Better than the comparison targets?** The aiohomematic family ships its panel
+inside the integration and needs no signature; it pays with a second editor.
+**Better than the state before?** The hash told that the module arrived intact;
+the signature also tells that a release made it. **The right cut?** The release
+signs, the daemon hands the signature on, and the client checks it against a
+key it holds itself. The daemon does not check at start, because its own answer
+would prove nothing to a client.

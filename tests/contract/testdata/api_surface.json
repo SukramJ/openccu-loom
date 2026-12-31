@@ -1,5 +1,5 @@
 {
- "api_version": "21.28.0",
+ "api_version": "21.29.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -1524,7 +1524,9 @@
   "EditorComponentManifest": [
    "hash:string",
    "module_url:string",
-   "routes:array\u003c$ref:EditorRoute\u003e"
+   "routes:array\u003c$ref:EditorRoute\u003e",
+   "signature:string",
+   "signature_key_id:string"
   ],
   "EditorRoute": [
    "method:$ref:EditorRouteMethod",

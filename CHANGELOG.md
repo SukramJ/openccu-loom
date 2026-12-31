@@ -6,6 +6,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Releases sign the device editor.** `GET /api/v1/ui/editor-component` carries the
+  signature of the editor's web component and the name of its key (`signature`,
+  `signature_key_id`; API 21.29.0). A daemon you build yourself has neither field.
+
 ### Changed
 
 - **A state the CCU has not reported yet is shown as unknown.** Until the first

@@ -71,13 +71,13 @@ jobs:
             internal/sbom/gen/sbom.cdx.json.gz
           if-no-files-found: error
 
-  goreleaser:
-    name: goreleaser
-    needs: sbom
+  # The SPA bundle, with the device editor's web component. npm runs here and
+  # in the SBOM job only, away from the signing key and the write rights.
+  spa:
+    name: SPA bundle
     runs-on: ubuntu-latest
     permissions:
-      contents: write # the GitHub release and its assets
-      packages: write # the images on ghcr.io
+      contents: read
     steps:
       # Two tag shapes exist: vX.Y.Z is a final release, vX.Y.Z-beta.N a
       # pre-release of the same version. Both read the CHANGELOG section
@@ -97,15 +97,7 @@ jobs:
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      # Build the Svelte SPA BEFORE goreleaser so the daemon binary it
-      # compiles has the Config UI embedded (spa_dist is gitignored, so a
-      # fresh checkout would otherwise embed an empty SPA → "SPA not built").
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -115,12 +107,83 @@ jobs:
         run: |
           npm ci
           npm run build
-      # vite's emptyOutDir wipes spa_dist (including the tracked .gitkeep
-      # placeholder) before writing the bundle. Restore .gitkeep so the
-      # tree is clean for goreleaser's dirty-state check; the built assets
-      # themselves are gitignored.
-      - name: restore spa_dist placeholder
-        run: git checkout -- internal/north/ui/spa_dist/.gitkeep
+      - name: upload the SPA bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spa
+          path: internal/north/ui/spa_dist
+          if-no-files-found: error
+
+  # Signs the device editor's web component (ADR 0089). The private key is a
+  # secret of the environment, which only version tags may use. This job runs
+  # nothing but the signing script, which needs the standard library alone.
+  sign-editor:
+    name: editor signature
+    needs: spa
+    runs-on: ubuntu-latest
+    environment: editor-signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: download the SPA bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spa
+          path: ${{ runner.temp }}/spa
+      - name: sign the editor component
+        run: go run ./script/editor_signature.go sign "$RUNNER_TEMP/spa/component"
+        env:
+          EDITOR_SIGNING_KEY: ${{ secrets.EDITOR_SIGNING_KEY }}
+      - name: upload the signature
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editor-signature
+          path: ${{ runner.temp }}/spa/component/signature.json
+          if-no-files-found: error
+
+  goreleaser:
+    name: goreleaser
+    needs: [sbom, spa, sign-editor]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the GitHub release and its assets
+      packages: write # the images on ghcr.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      # The daemon binary embeds spa_dist, so the bundle must be there
+      # before goreleaser builds. It is gitignored: goreleaser's dirty check
+      # stays clean, and the tracked .gitkeep is not touched.
+      - name: download the SPA bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spa
+          path: internal/north/ui/spa_dist
+      - name: download the editor signature
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: editor-signature
+          path: ${{ runner.temp }}/editor-signature
+      # A release with a wrong signature, or without one, stops here.
+      - name: place and check the editor signature
+        run: |
+          set -euo pipefail
+          test -s internal/north/ui/spa_dist/index.html
+          cp "$RUNNER_TEMP/editor-signature/signature.json" internal/north/ui/spa_dist/component/signature.json
+          go run ./script/editor_signature.go verify internal/north/ui/spa_dist/component
       # The SBOM must be in the tree BEFORE goreleaser builds, because the
       # binaries embed it. It is unpacked outside the checkout and only the
       # archive is copied in, so the artifact cannot add or replace any other
