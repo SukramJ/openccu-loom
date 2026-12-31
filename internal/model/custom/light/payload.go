@@ -84,9 +84,10 @@ func (l *Light) Config() payload.ConfigPayload {
 
 // State returns the live light state in the canonical HA MQTT Light
 // JSON-Schema shape: `state` carries "ON"/"OFF", `brightness` is the
-// integer 0..255 scaled from the CCU's 0..1 LEVEL float. Both keys are
-// always present so the schema_json parser never hits a missing key on
-// an unobserved channel — pre-observation state is "OFF". The reader is
+// integer 0..255 scaled from the CCU's 0..1 LEVEL float. `state` is always
+// present, because the schema_json parser fails on a missing one, and null
+// until the CCU has reported it, which the parser takes as "state unknown".
+// `brightness` is left out until it is known. The reader is
 // homeassistant/components/mqtt/light/schema_json.py.
 func (l *Light) State() payload.StatePayload {
 	if l == nil {
@@ -94,9 +95,7 @@ func (l *Light) State() payload.StatePayload {
 	}
 	state := &payload.LightState{}
 	if on, ok := l.IsOn(); ok {
-		state.State = onOff(on)
-	} else {
-		state.State = "OFF"
+		state.State = new(onOff(on))
 	}
 	if b, ok := l.Brightness(); ok {
 		// The 0–255 conversion belongs to the value object — see
@@ -485,7 +484,7 @@ func (l *ColorLight) State() payload.StatePayload {
 	}
 	base, _ := l.Light.State().(*payload.LightState)
 	if base == nil {
-		base = &payload.LightState{State: "OFF"}
+		base = &payload.LightState{}
 	}
 	out := &payload.ColorLightState{LightState: *base}
 	if hue, sat, ok := l.Color(); ok {
@@ -560,7 +559,7 @@ func (l *ColorTempLight) State() payload.StatePayload {
 	}
 	base, _ := l.Light.State().(*payload.LightState)
 	if base == nil {
-		base = &payload.LightState{State: "OFF"}
+		base = &payload.LightState{}
 	}
 	out := &payload.ColorTempLightState{LightState: *base}
 	if k, ok := l.Kelvin(); ok {
@@ -609,7 +608,7 @@ func (l *FixedColorLight) State() payload.StatePayload {
 	}
 	base, _ := l.Light.State().(*payload.LightState)
 	if base == nil {
-		base = &payload.LightState{State: "OFF"}
+		base = &payload.LightState{}
 	}
 	out := &payload.FixedColorLightState{LightState: *base}
 	if hue, sat, ok := l.ChannelHsColor(); ok {
@@ -828,7 +827,7 @@ func (l *EffectLight) State() payload.StatePayload {
 	}
 	base, _ := l.ColorLight.State().(*payload.ColorLightState)
 	if base == nil {
-		base = &payload.ColorLightState{State: "OFF"}
+		base = &payload.ColorLightState{}
 	}
 	out := &payload.EffectLightState{ColorLightState: *base}
 	if _, label, ok := l.Effect(); ok {
@@ -943,7 +942,7 @@ func (r *RGBWLight) State() payload.StatePayload {
 	}
 	base, _ := r.ColorLight.State().(*payload.ColorLightState)
 	if base == nil {
-		base = &payload.ColorLightState{State: "OFF"}
+		base = &payload.ColorLightState{}
 	}
 	out := &payload.RGBWLightState{LightState: base.LightState}
 	if r.colorTempCombined {

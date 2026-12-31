@@ -59,18 +59,17 @@ func (v *Irrigation) Config() payload.ConfigPayload {
 //
 // `is_open` is emitted unconditionally — HA's
 // `value_template={{ value_json.val.is_open }}` filter logs a warning on
-// every retained-state rebroadcast where the key is missing, before
-// the CCU has reported the actual state. Defaults to `false`
-// (closed) until the first wire event arrives.
+// every retained-state rebroadcast where the key is missing. It is null
+// until the CCU has reported the state.
 func (v *Irrigation) State() payload.StatePayload {
 	if v == nil {
 		return nil
 	}
-	open, observed := v.IsOpen()
-	if !observed {
-		open = false
+	st := &payload.IrrigationValveState{}
+	if open, observed := v.IsOpen(); observed {
+		st.IsOpen = &open
 	}
-	return &payload.IrrigationValveState{IsOpen: open}
+	return st
 }
 
 // registerIrrigationServices registers the irrigation-specific service
@@ -118,8 +117,9 @@ func (v *Modulating) Config() payload.ConfigPayload {
 // `current_level_pct` is emitted unconditionally — HA's
 // `value_template={{ value_json.val.current_level_pct }}` filter logs a
 // warning on every retained-state rebroadcast where the key is
-// missing, before the CCU has reported the actual level. Defaults
-// to 0 (closed) until the first wire event arrives.
+// missing. It is null until the CCU has reported the level; the template
+// renders that as "None", which Home Assistant's valve takes as "position
+// unknown".
 func (v *Modulating) State() payload.StatePayload {
 	if v == nil {
 		return nil
@@ -128,10 +128,7 @@ func (v *Modulating) State() payload.StatePayload {
 	if pos, ok := v.Level(); ok {
 		lvl := pos.Level()
 		st.CurrentLevel = &lvl
-		st.CurrentLevelPct = lvl * 100
-	} else {
-		st.CurrentLevel = nil
-		st.CurrentLevelPct = 0.0
+		st.CurrentLevelPct = new(lvl * 100)
 	}
 	return st
 }
@@ -160,8 +157,8 @@ func (v *Irrigation) HADiscoveryEntity() hamodel.Entity {
 			// state_open / state_closed permutation. HA logs `Payload
 			// received … is not one of [open, closed, opening, closing],
 			// got: False` until the explicit branch emits a matching
-			// string.
-			ValueTemplate: "{% if value_json.val.is_open %}open{% else %}closed{% endif %}",
+			// string. "None" is the platform's token for an unknown state.
+			ValueTemplate: "{% if value_json.val.is_open is none %}None{% elif value_json.val.is_open %}open{% else %}closed{% endif %}",
 			Optimistic:    new(false),
 		},
 		Binds: []hamodel.Binding{

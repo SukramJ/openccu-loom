@@ -334,7 +334,7 @@ func TestIrrigationConfigPayloadNilReceiverReturnsNil(t *testing.T) {
 	}
 }
 
-func TestIrrigationStatePayloadClosedBeforeObservation(t *testing.T) {
+func TestIrrigationStatePayloadUnknownBeforeObservation(t *testing.T) {
 	t.Parallel()
 
 	v := newTestIrrigation(t, "x", &stubWriter{})
@@ -342,8 +342,13 @@ func TestIrrigationStatePayloadClosedBeforeObservation(t *testing.T) {
 	if !ok || p == nil {
 		t.Fatal("StatePayload must not be nil")
 	}
-	if p.IsOpen {
-		t.Errorf("StatePayload is_open before observation = %v, want false", p.IsOpen)
+	if p.IsOpen != nil {
+		t.Errorf("StatePayload is_open before observation = %v, want null", *p.IsOpen)
+	}
+	v.OnState(false)
+	p, _ = v.State().(*payload.IrrigationValveState)
+	if p.IsOpen == nil || *p.IsOpen {
+		t.Errorf("StatePayload is_open after OnState(false) = %v, want false", p.IsOpen)
 	}
 }
 
@@ -356,7 +361,7 @@ func TestIrrigationStatePayloadOpenAfterEvent(t *testing.T) {
 	if !ok || p == nil {
 		t.Fatal("StatePayload must not be nil")
 	}
-	if !p.IsOpen {
+	if p.IsOpen == nil || !*p.IsOpen {
 		t.Errorf("StatePayload is_open after OnState(true) = %v, want true", p.IsOpen)
 	}
 }
@@ -486,8 +491,8 @@ func TestModulatingStatePayloadBeforeObservation(t *testing.T) {
 	if p.CurrentLevel != nil {
 		t.Errorf("StatePayload current_level before observation = %v, want nil", *p.CurrentLevel)
 	}
-	if p.CurrentLevelPct != 0.0 {
-		t.Errorf("StatePayload current_level_pct before observation = %v, want 0.0", p.CurrentLevelPct)
+	if p.CurrentLevelPct != nil {
+		t.Errorf("StatePayload current_level_pct before observation = %v, want null", *p.CurrentLevelPct)
 	}
 }
 
@@ -503,7 +508,7 @@ func TestModulatingStatePayloadAfterEvent(t *testing.T) {
 	if p.CurrentLevel == nil || *p.CurrentLevel != 0.5 {
 		t.Errorf("StatePayload current_level = %v, want 0.5", p.CurrentLevel)
 	}
-	if p.CurrentLevelPct != 50.0 {
+	if p.CurrentLevelPct == nil || *p.CurrentLevelPct != 50.0 {
 		t.Errorf("StatePayload current_level_pct = %v, want 50.0", p.CurrentLevelPct)
 	}
 }

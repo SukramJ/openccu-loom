@@ -642,13 +642,13 @@ func TestCoverConfigPayload(t *testing.T) {
 
 func TestCoverStatePayloadWithPosition(t *testing.T) {
 	c, _, level := newRig(t, "x", &stubWriter{}, custom.CoverCapabilities{SupportsPosition: true, SupportsStop: true})
-	// Not observed → SupportsPosition emits default 0.
+	// Not observed → the position is unknown, not 0.
 	out, ok := c.State().(*payload.CoverState)
 	if !ok || out == nil {
 		t.Fatal("StatePayload must not be nil")
 	}
-	if out.CurrentPosition == nil || *out.CurrentPosition != 0 {
-		t.Errorf("StatePayload (unobserved, SupportsPosition) current_position=%v, want 0", out.CurrentPosition)
+	if out.CurrentPosition != nil || out.Level != nil {
+		t.Errorf("StatePayload (unobserved) current_position=%v level=%v, want null", out.CurrentPosition, out.Level)
 	}
 	level.OnEvent(0.75)
 	out2, _ := c.State().(*payload.CoverState)
@@ -744,18 +744,19 @@ func TestBlindConfigPayload(t *testing.T) {
 
 func TestBlindStatePayload(t *testing.T) {
 	b := newBlindRig(t, "VCU:1", &putWriter{}, custom.CoverCapabilities{SupportsPosition: true, SupportsTilt: true}, BlindKindHM)
-	// Unobserved — defaults.
+	// Unobserved — neither axis is known.
 	out, ok := b.State().(*payload.BlindState)
 	if !ok || out == nil {
 		t.Fatal("Blind StatePayload must not be nil")
 	}
-	if out.CurrentTiltPosition != 0 {
-		t.Errorf("Blind StatePayload current_tilt_position=%v, want 0", out.CurrentTiltPosition)
+	if out.CurrentPosition != nil || out.CurrentTiltPosition != nil || out.TiltLevel != nil {
+		t.Errorf("Blind StatePayload current_position=%v current_tilt_position=%v tilt_level=%v, want null",
+			out.CurrentPosition, out.CurrentTiltPosition, out.TiltLevel)
 	}
 	// Observe tilt.
 	b.level2.OnEvent(0.4)
 	out2, _ := b.State().(*payload.BlindState)
-	if out2.CurrentTiltPosition != 40 {
+	if out2.CurrentTiltPosition == nil || *out2.CurrentTiltPosition != 40 {
 		t.Errorf("Blind StatePayload current_tilt_position=%v, want 40", out2.CurrentTiltPosition)
 	}
 	// Direction.
@@ -808,8 +809,9 @@ func TestGarageStatePayloadWithState(t *testing.T) {
 	if out.DoorState != string(DoorStateClosed) {
 		t.Errorf("Garage StatePayload door_state=%v, want CLOSED", out.DoorState)
 	}
-	// current_position is always present (int field, zero-valued when not observed).
-	_ = out.CurrentPosition
+	if out.CurrentPosition == nil || *out.CurrentPosition != 0 {
+		t.Errorf("Garage StatePayload current_position=%v, want 0 for a closed door", out.CurrentPosition)
+	}
 	var nilG *Garage
 	if p := nilG.State(); p != nil {
 		t.Errorf("nil Garage StatePayload = %v, want nil", p)

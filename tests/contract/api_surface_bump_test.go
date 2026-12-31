@@ -48,6 +48,7 @@ type apiSurface struct {
 // field stop meaning what my client assumed", asked by someone reading an old
 // integration years later.
 var valueSemanticsChanges = []string{
+	"21.28.0 CustomDPSummary.state / CustomDataPointStateChangedPayload.state: meaning — the main value of a lock, siren, sound player, light, cover, blind, garage door and valve is null until the CCU has reported it, and for a lock or a garage door that reports its own position as unknown. The state is a free-form object, so no diff sees it",
 	"21.27.0 POST /backups/upload: vocabulary — 409 (`conflict`) when ten uploaded archives are stored. Response statuses are not part of the surface this guard diffs, so no diff sees it",
 	"21.26.0 WS backup.status, change_history.list and change_history.clear need the admin role, service_messages.suppressed the operator role, config.session.save of a MASTER paramset an `edit_token`: vocabulary — without it a caller gets `forbidden` or `locked`",
 	"21.26.0 InterfaceState.host, also in the snapshot: meaning — absent for a caller that is not an administrator",

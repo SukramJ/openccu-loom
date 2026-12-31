@@ -7,10 +7,14 @@ package payload
 // implementation returns from [Source.State]. Their JSON tags are the wire
 // shape consumers read.
 //
-// Pointer fields signal "field absent unless observed" — Go's
-// json encoder elides them via `omitempty` when nil. Always-present
-// fields with a sensible default (e.g. Climate.HVACMode = "off")
-// stay scalar.
+// A value the CCU has not reported yet is never given out as a real one.
+// The main value of an entity (is it locked, on, open, and how far) is a
+// pointer without `omitempty`: the key is always there and null until the
+// value is known, because Home Assistant's light schema fails on a missing
+// `state` and a template on a missing key logs a warning. Secondary values
+// are pointers with `omitempty` and are left out instead.
+//
+// The exception is [ClimateState], whose modes have defaults; see there.
 
 // --- Color helper (shared by light subtypes) ------------------------
 
@@ -58,21 +62,23 @@ type ClimateState struct {
 
 // --- Cover / Blind / Garage -----------------------------------------
 
-// CoverState is the live cover state.
+// CoverState is the live cover state. State and CurrentPosition are null
+// until the position is known; State names a movement even then.
 type CoverState struct {
-	State           string   `json:"state"`
-	CurrentPosition *int     `json:"current_position,omitempty"`
+	State           *string  `json:"state"`
+	CurrentPosition *int     `json:"current_position"`
 	Level           *float64 `json:"level,omitempty"`
 	Direction       string   `json:"direction,omitempty"`
 }
 
-// BlindState extends [CoverState] with the tilt axis.
+// BlindState extends [CoverState] with the tilt axis, which is null until the
+// slats' angle is known.
 type BlindState struct {
-	State               string   `json:"state"`
-	CurrentPosition     int      `json:"current_position"`
+	State               *string  `json:"state"`
+	CurrentPosition     *int     `json:"current_position"`
 	Level               *float64 `json:"level,omitempty"`
-	CurrentTiltPosition int      `json:"current_tilt_position"`
-	TiltLevel           float64  `json:"tilt_level"`
+	CurrentTiltPosition *int     `json:"current_tilt_position"`
+	TiltLevel           *float64 `json:"tilt_level"`
 	Direction           string   `json:"direction,omitempty"`
 	// OperationMode is the CHANNEL_OPERATION_MODE of a HmIP blind actuator.
 	// In "SHUTTER" the actuator drives a roller shutter and has no slats to
@@ -80,19 +86,22 @@ type BlindState struct {
 	OperationMode string `json:"operation_mode,omitempty"`
 }
 
-// GarageState is the live garage-door state.
+// GarageState is the live garage-door state. State and CurrentPosition are
+// null until the door's position is known, also when the door itself reports
+// it as unknown; State names a movement even then.
 type GarageState struct {
-	State           string `json:"state"`
-	CurrentPosition int    `json:"current_position"`
-	DoorState       string `json:"door_state,omitempty"`
+	State           *string `json:"state"`
+	CurrentPosition *int    `json:"current_position"`
+	DoorState       string  `json:"door_state,omitempty"`
 }
 
 // --- Light + subtypes -----------------------------------------------
 
-// LightState is the base live state for any light type.
+// LightState is the base live state for any light type. State is null until
+// the CCU has reported it.
 type LightState struct {
-	State      string `json:"state"`
-	Brightness *int   `json:"brightness,omitempty"`
+	State      *string `json:"state"`
+	Brightness *int    `json:"brightness,omitempty"`
 }
 
 // ColorLightState adds HS-colour fields.
@@ -140,13 +149,17 @@ type RGBWLightState struct {
 
 // LockState is the live lock state. All HA-relevant fields are
 // always present so HA value templates never see `undefined`.
+//
+// LockState and IsLocked are null until the lock's state is known, also when
+// the lock itself reports it as unknown. StateUncertain does not say so: it
+// is true only while a command waits for the CCU to confirm it.
 type LockState struct {
-	StateUncertain bool   `json:"state_uncertain"`
-	LockState      string `json:"lock_state"`
-	IsLocked       bool   `json:"is_locked"`
-	Direction      string `json:"direction"`
-	IsLocking      bool   `json:"is_locking"`
-	IsUnlocking    bool   `json:"is_unlocking"`
+	StateUncertain bool    `json:"state_uncertain"`
+	LockState      *string `json:"lock_state"`
+	IsLocked       *bool   `json:"is_locked"`
+	Direction      string  `json:"direction"`
+	IsLocking      bool    `json:"is_locking"`
+	IsUnlocking    bool    `json:"is_unlocking"`
 	// IsOpening is true while an HmIP lock pulls its latch, including the
 	// DOWN movement back to the unlocked position that is not locking.
 	IsOpening bool `json:"is_opening"`
@@ -155,19 +168,20 @@ type LockState struct {
 
 // --- Siren / SmokeSiren / SoundPlayer -------------------------------
 
-// SirenState is the live siren state ("on"/"off").
+// SirenState is the live siren state ("on"/"off"), null until the CCU has
+// reported it.
 type SirenState struct {
-	State string `json:"state"`
+	State *string `json:"state"`
 }
 
 // SmokeSirenState mirrors [SirenState].
 type SmokeSirenState struct {
-	State string `json:"state"`
+	State *string `json:"state"`
 }
 
 // SoundPlayerState mirrors [SirenState].
 type SoundPlayerState struct {
-	State string `json:"state"`
+	State *string `json:"state"`
 }
 
 // --- Switch ----------------------------------------------------------
@@ -196,15 +210,17 @@ type TextDisplayState struct {
 
 // --- Valve (Irrigation / Modulating) --------------------------------
 
-// IrrigationValveState is the live irrigation-valve state.
+// IrrigationValveState is the live irrigation-valve state, null until the CCU
+// has reported it.
 type IrrigationValveState struct {
-	IsOpen bool `json:"is_open"`
+	IsOpen *bool `json:"is_open"`
 }
 
-// ModulatingValveState carries the current opening level.
+// ModulatingValveState carries the current opening level. CurrentLevelPct is
+// null until the CCU has reported it.
 type ModulatingValveState struct {
 	CurrentLevel    *float64 `json:"current_level,omitempty"`
-	CurrentLevelPct float64  `json:"current_level_pct"`
+	CurrentLevelPct *float64 `json:"current_level_pct"`
 }
 
 // --- Hub-side ---------------------------------------------------------

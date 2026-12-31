@@ -8217,7 +8217,8 @@ export interface components {
              * @description Live state snapshot — the same semantic keys the WS
              *     `custom_data_point.state_changed` event carries (`is_locked`,
              *     `hvac_mode`, `brightness`, …). Null when the Custom-DP reports no
-             *     state.
+             *     state. A main value the CCU has not reported yet is null, see
+             *     `CustomDPSummary.state`.
              */
             state: {
                 [key: string]: unknown;
@@ -8296,6 +8297,15 @@ export interface components {
              *     (`is_locked`, `hvac_mode`, `brightness`, …). Lets clients
              *     seed entity state at bootstrap without one extra
              *     round-trip per CDP.
+             *
+             *     The main value of an entity is always there and null until the
+             *     CCU has reported it: `is_locked` and `lock_state` of a lock,
+             *     `state` of a siren, sound player, light and cover, `is_open`
+             *     and `current_level_pct` of a valve, `current_position`,
+             *     `current_tilt_position` and `tilt_level` of a cover. Null
+             *     means "not known", never "off", "closed" or "unlocked". A
+             *     switch leaves `is_on` out instead, and a thermostat has
+             *     defaults for its modes.
              *
              *     A `cover_blind` of a HmIP blind actuator carries
              *     `operation_mode` (`SHUTTER` or `BLIND`), the setting of its

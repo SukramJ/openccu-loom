@@ -71,16 +71,25 @@ func (s *Siren) Config() payload.ConfigPayload {
 // Generic DPs on their own slot topics.
 //
 // `state` is always present so the value_template never logs a
-// missing-key warning. Defaults to "off" until the first wire event.
+// missing-key warning. It is null until the CCU has reported the state; the
+// template renders that as "None", which Home Assistant's siren takes as
+// "state unknown".
 func (s *Siren) State() payload.StatePayload {
 	if s == nil {
 		return nil
 	}
-	state := "off"
-	if active, observed := s.IsActive(); observed && active {
-		state = "on"
+	return &payload.SirenState{State: onOffState(s.IsActive())}
+}
+
+// onOffState is the `state` of a siren: "on" or "off", nil until observed.
+func onOffState(on, observed bool) *string {
+	if !observed {
+		return nil
 	}
-	return &payload.SirenState{State: state}
+	if on {
+		return new("on")
+	}
+	return new("off")
 }
 
 // commandsOff reports whether a turn_on call carries the off direction.
@@ -194,18 +203,13 @@ func (s *SmokeSiren) Config() payload.ConfigPayload {
 // available on the per-wire-parameter Generic DP
 // (SMOKE_DETECTOR_ALARM_STATUS publishes on its own slot topic).
 //
-// `state` defaults to "off" until the first wire event arrives so
-// HA's value_template doesn't log warnings on retained-state
-// rebroadcasts before the CCU has reported the actual state.
+// `state` is null until the CCU has reported the alarm status.
 func (s *SmokeSiren) State() payload.StatePayload {
 	if s == nil {
 		return nil
 	}
-	state := "off"
-	if st, ok := s.Status(); ok && st != SmokeStatusIdleOff && st != "" {
-		state = "on"
-	}
-	return &payload.SmokeSirenState{State: state}
+	st, ok := s.Status()
+	return &payload.SmokeSirenState{State: onOffState(st != SmokeStatusIdleOff, ok && st != "")}
 }
 
 // sirenEntity is a siren on the shared model plus the one command shape the
@@ -426,16 +430,12 @@ func (sp *SoundPlayer) Config() payload.ConfigPayload {
 // selected sound file and the activity are available via the
 // per-wire-parameter Generic DPs.
 //
-// Defaults to "off" until the first wire event arrives.
+// `state` is null until the CCU has reported the activity.
 func (sp *SoundPlayer) State() payload.StatePayload {
 	if sp == nil {
 		return nil
 	}
-	state := "off"
-	if playing, observed := sp.IsPlaying(); observed && playing {
-		state = "on"
-	}
-	return &payload.SoundPlayerState{State: state}
+	return &payload.SoundPlayerState{State: onOffState(sp.IsPlaying())}
 }
 
 // registerSoundPlayerServices wires the sound player operations onto the

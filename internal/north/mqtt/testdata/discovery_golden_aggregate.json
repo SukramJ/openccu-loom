@@ -113,7 +113,7 @@
       "payload_stop": "STOP",
       "position_closed": 0,
       "position_open": 100,
-      "position_template": "{{ value_json.val.current_position }}",
+      "position_template": "{{ value_json.val.current_position if value_json.val.current_position is not none else '' }}",
       "position_topic": "gh/status/ccu-01/HmIP-RF/0001BROLL001/4/custom/blind",
       "set_position_template": "{{ (value | float / 100) }}",
       "set_position_topic": "gh/set/ccu-01/HmIP-RF/0001BROLL001/4/custom/blind/set_position",
@@ -127,7 +127,7 @@
       "tilt_command_topic": "gh/set/ccu-01/HmIP-RF/0001BROLL001/4/custom/blind/set_tilt",
       "tilt_max": 100,
       "tilt_min": 0,
-      "tilt_status_template": "{{ value_json.val.current_tilt_position }}",
+      "tilt_status_template": "{{ value_json.val.current_tilt_position if value_json.val.current_tilt_position is not none else '' }}",
       "tilt_status_topic": "gh/status/ccu-01/HmIP-RF/0001BROLL001/4/custom/blind",
       "unique_id": "loom_0001broll001_4_cover",
       "value_template": "{{ value_json.val.state }}"
@@ -175,7 +175,7 @@
       "payload_stop": "STOP",
       "position_closed": 0,
       "position_open": 100,
-      "position_template": "{{ value_json.val.current_position }}",
+      "position_template": "{{ value_json.val.current_position if value_json.val.current_position is not none else '' }}",
       "position_topic": "gh/status/ccu-01/HmIP-RF/0001MODHO001/1/custom/garage",
       "state_closed": "closed",
       "state_closing": "closing",
@@ -229,7 +229,7 @@
       "payload_stop": "STOP",
       "position_closed": 0,
       "position_open": 100,
-      "position_template": "{{ value_json.val.current_position }}",
+      "position_template": "{{ value_json.val.current_position if value_json.val.current_position is not none else '' }}",
       "position_topic": "gh/status/ccu-01/HmIP-RF/0001DRBLI401/10/custom/blind",
       "set_position_template": "{{ (value | float / 100) }}",
       "set_position_topic": "gh/set/ccu-01/HmIP-RF/0001DRBLI401/10/custom/blind/set_position",
@@ -243,7 +243,7 @@
       "tilt_command_topic": "gh/set/ccu-01/HmIP-RF/0001DRBLI401/10/custom/blind/set_tilt",
       "tilt_max": 100,
       "tilt_min": 0,
-      "tilt_status_template": "{{ value_json.val.current_tilt_position }}",
+      "tilt_status_template": "{{ value_json.val.current_tilt_position if value_json.val.current_tilt_position is not none else '' }}",
       "tilt_status_topic": "gh/status/ccu-01/HmIP-RF/0001DRBLI401/10/custom/blind",
       "unique_id": "loom_0001drbli401_10_cover",
       "value_template": "{{ value_json.val.state }}"
@@ -297,7 +297,7 @@
       "payload_stop": "STOP",
       "position_closed": 0,
       "position_open": 100,
-      "position_template": "{{ value_json.val.current_position }}",
+      "position_template": "{{ value_json.val.current_position if value_json.val.current_position is not none else '' }}",
       "position_topic": "gh/status/ccu-01/HmIP-RF/0001DRBLI401/10/custom/blind",
       "set_position_template": "{{ (value | float / 100) }}",
       "set_position_topic": "gh/set/ccu-01/HmIP-RF/0001DRBLI401/10/custom/blind/set_position",
@@ -311,7 +311,7 @@
       "tilt_command_topic": "gh/set/ccu-01/HmIP-RF/0001DRBLI401/10/custom/blind/set_tilt",
       "tilt_max": 100,
       "tilt_min": 0,
-      "tilt_status_template": "{{ value_json.val.current_tilt_position }}",
+      "tilt_status_template": "{{ value_json.val.current_tilt_position if value_json.val.current_tilt_position is not none else '' }}",
       "tilt_status_topic": "gh/status/ccu-01/HmIP-RF/0001DRBLI401/10/custom/blind",
       "unique_id": "loom_0001drbli401_10_cover",
       "value_template": "{{ value_json.val.state }}"
@@ -909,7 +909,7 @@
       "state_open": "open",
       "state_topic": "gh/status/ccu-01/HmIP-RF/0001WSM00001/4/custom/valve_irrigation",
       "unique_id": "loom_0001wsm00001_4_valve",
-      "value_template": "{% if value_json.val.is_open %}open{% else %}closed{% endif %}"
+      "value_template": "{% if value_json.val.is_open is none %}None{% elif value_json.val.is_open %}open{% else %}closed{% endif %}"
     }
   }
 }
