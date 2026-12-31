@@ -1855,7 +1855,7 @@ const EN: Catalog = {
   "config.help.callback.public_host":
     "Hostname the daemon announces to the CCU in every init() call. Set when running behind NAT.",
   "config.help.callback.max_connections":
-    "Cap on simultaneous connections per callback listener (XML-RPC and BIN-RPC). Bounds memory/goroutine use if an untrusted LAN host floods the socket. 0 uses the default (64).",
+    "Cap on simultaneous connections per callback listener (XML-RPC and BIN-RPC). Bounds memory/goroutine use if an untrusted LAN host floods the socket. On XML-RPC one address may hold three quarters of them (from 16 on), so it cannot keep the other CCUs out. 0 uses the default (64).",
   "config.help.callback.restrict_source_ips":
     "Only accept callbacks from the configured CCUs and from this host. On by default. Turn it off only when a NAT or a container network rewrites the CCU's address and no values arrive; then every host on the network can send callbacks.",
   "config.help.ccu_data.translations_path":
@@ -6365,7 +6365,7 @@ const DE: Catalog = {
   "config.help.callback.public_host":
     "Hostname, den der Daemon der CCU bei init() ansagt. Setzen wenn der Daemon hinter NAT läuft.",
   "config.help.callback.max_connections":
-    "Obergrenze gleichzeitiger Verbindungen pro Callback-Listener (XML-RPC und BIN-RPC). Begrenzt Speicher-/Goroutine-Verbrauch, falls ein nicht vertrauenswürdiger LAN-Host den Socket flutet. 0 = Standard (64).",
+    "Obergrenze gleichzeitiger Verbindungen pro Callback-Listener (XML-RPC und BIN-RPC). Begrenzt Speicher-/Goroutine-Verbrauch, falls ein nicht vertrauenswürdiger LAN-Host den Socket flutet. Bei XML-RPC darf eine Adresse höchstens drei Viertel davon belegen (ab 16), damit sie die anderen CCUs nicht aussperrt. 0 = Standard (64).",
   "config.help.callback.restrict_source_ips":
     "Nur Callbacks von den konfigurierten CCUs und von diesem Rechner annehmen. Standardmäßig an. Nur ausschalten, wenn ein NAT oder ein Container-Netz die Adresse der CCU ändert und keine Werte ankommen; dann kann jeder Rechner im Netz Callbacks senden.",
   "config.help.ccu_data.translations_path":

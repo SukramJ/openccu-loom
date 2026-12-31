@@ -23,6 +23,7 @@ const validSID = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 type fakeOcculiteVerifier struct {
 	mu    sync.Mutex
 	calls int
+	peeks int
 	sess  OcculiteSession
 	err   error
 }
@@ -32,6 +33,32 @@ func (f *fakeOcculiteVerifier) VerifySession(_ context.Context, _ string) (Occul
 	defer f.mu.Unlock()
 	f.calls++
 	return f.sess, f.err
+}
+
+func (f *fakeOcculiteVerifier) PeekSession(_ context.Context, _ string) (OcculiteSession, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.peeks++
+	return f.sess, f.err
+}
+
+// TestOcculiteRecheckIsNoUseOfTheSession: a recheck asks the box without
+// counting as activity, and the owner's next request is still counted.
+func TestOcculiteRecheckIsNoUseOfTheSession(t *testing.T) {
+	t.Parallel()
+	v := &fakeOcculiteVerifier{sess: OcculiteSession{Authenticated: true, User: "alice", Level: "administer"}}
+	rec := &occuliteRecorder{}
+	h := OcculiteSSOPassthrough(OcculiteSSOTrust{Enabled: true, Verifier: v}, nil)(rec)
+
+	recheck := occuliteRequest(validSID)
+	serveOcculite(t, h, recheck.WithContext(ContextForRecheck(recheck.Context())))
+	if !rec.hasID || v.peeks != 1 || v.calls != 0 {
+		t.Fatalf("recheck: identity %t, %d peeks, %d counted questions; want true, 1, 0", rec.hasID, v.peeks, v.calls)
+	}
+	serveOcculite(t, h, occuliteRequest(validSID))
+	if !rec.hasID || v.peeks != 1 || v.calls != 1 {
+		t.Fatalf("request after it: identity %t, %d peeks, %d counted questions; want true, 1, 1", rec.hasID, v.peeks, v.calls)
+	}
 }
 
 func (f *fakeOcculiteVerifier) count() int {

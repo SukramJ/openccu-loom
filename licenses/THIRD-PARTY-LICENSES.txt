@@ -5860,8 +5860,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-######## sukramj.dev/go-hmrpc v0.3.0
-Source:  https://pkg.go.dev/sukramj.dev/go-hmrpc@v0.3.0
+######## sukramj.dev/go-hmrpc v0.4.0
+Source:  https://pkg.go.dev/sukramj.dev/go-hmrpc@v0.4.0
 Licence: MIT
 
 -------- LICENSE

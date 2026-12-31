@@ -5,13 +5,17 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
 )
@@ -97,6 +101,60 @@ func TestCallbackReceiverKeepsBINRPCWhenTheXMLRPCPortIsTaken(t *testing.T) {
 	if cb.binrpcErr != nil || cb.binrpcPort() == 0 {
 		t.Fatalf("the BIN-RPC listener must still bind: err %v, port %d", cb.binrpcErr, cb.binrpcPort())
 	}
+}
+
+// TestOneAddressLeavesCallbackSlotsFree opens more connections than a listener
+// has slots, all from one address. On the XML-RPC listener those above the
+// share are closed, so slots stay free for another CCU. On the BIN-RPC listener
+// none is closed: CUxD does not repeat an event whose connection was refused.
+// Nor is one on a listener with few slots, where a share could be less than one
+// CCU needs.
+func TestOneAddressLeavesCallbackSlotsFree(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name                        string
+		slots, xmlClosed, binClosed int
+	}{
+		{"with a share", 16, 5, 0},
+		{"few slots", 15, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := loopbackCallbackConfig()
+			cfg.Callback.MaxConnections = tc.slots
+			cb := bindTestCallbackReceiver(t, cfg)
+			if n := closedOf(t, 17, cb.xmlrpcPort()); n != tc.xmlClosed {
+				t.Errorf("xml-rpc: %d of 17 connections closed, want %d", n, tc.xmlClosed)
+			}
+			if n := closedOf(t, 17, cb.binrpcPort()); n != tc.binClosed {
+				t.Errorf("bin-rpc: %d of 17 connections closed, want %d", n, tc.binClosed)
+			}
+		})
+	}
+}
+
+// closedOf opens n connections to a loopback port, keeps them, and returns how
+// many the other side closed.
+func closedOf(t *testing.T, n, port int) int {
+	t.Helper()
+	conns := make([]net.Conn, 0, n)
+	for range n {
+		c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		conns = append(conns, c)
+	}
+	closed := 0
+	for _, c := range conns {
+		// One deadline each: past it a read fails even on a closed one.
+		_ = c.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+		if _, err := c.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+			closed++
+		}
+	}
+	return closed
 }
 
 // TestCallbackReceiverServesHealthOnTheXMLRPCPort pins the listener's own
