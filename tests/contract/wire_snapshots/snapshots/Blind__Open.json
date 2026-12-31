@@ -9,7 +9,7 @@
           "method": "SetValue",
           "address": "BBL0001:1",
           "parameter": "COMBINED_PARAMETER",
-          "value": "L2=0,L=100"
+          "value": "L2=100,L=100"
         }
       ]
     }

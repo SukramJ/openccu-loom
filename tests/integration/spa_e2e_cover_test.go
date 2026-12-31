@@ -10,10 +10,10 @@ package integration
 //   - HmIP-FBL on channel 4 → cover_blind
 //     IP-Blind wire shape: COMBINED_PARAMETER="L2=<tilt_pct>,L=<level_pct>"
 //     (single string write per command).
-//     · open  → "L2=0,L=100"
-//     · set_position {position: 0.5} → "L2=0,L=50"
+//     · open  → "L2=100,L=100"
+//     · set_position {position: 0.5} → "L2=100,L=50"
 //     · set_tilt {tilt: 0.3}         → "L2=30,L=50"
-//     · close → "L2=30,L=0"
+//     · close → "L2=0,L=0"
 //     · stop  → (no error; STOP is write-only action)
 //
 //   - HM-LC-Bl1-FM on channel 1 → cover (no tilt)
@@ -40,14 +40,14 @@ func TestSPAE2E_Cover_Blind_HmIPFBL(t *testing.T) {
 			{
 				op: "open",
 				wantWire: map[hmenum.Parameter]any{
-					hmenum.ParameterCombinedParameter: "L2=0,L=100",
+					hmenum.ParameterCombinedParameter: "L2=100,L=100",
 				},
 			},
 			{
 				op:     "set_position",
 				params: map[string]any{"position": 0.5},
 				wantWire: map[hmenum.Parameter]any{
-					hmenum.ParameterCombinedParameter: "L2=0,L=50",
+					hmenum.ParameterCombinedParameter: "L2=100,L=50",
 				},
 			},
 			{
@@ -60,7 +60,7 @@ func TestSPAE2E_Cover_Blind_HmIPFBL(t *testing.T) {
 			{
 				op: "close",
 				wantWire: map[hmenum.Parameter]any{
-					hmenum.ParameterCombinedParameter: "L2=30,L=0",
+					hmenum.ParameterCombinedParameter: "L2=0,L=0",
 				},
 			},
 			// STOP is a write-only action; read-back via getValue is not

@@ -54,6 +54,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Open and close move the slats of a blind too**
+  (SukramJ/homematicip_local#1513). Close kept the slats at their angle, so the
+  blind stopped a few percent short of closed, or did not react when it already
+  stood there. A command for the height alone still leaves the slats.
+- The blind actuators HmIPW-DRBL4 and HmIP-DRBLI4 are told to leave the height
+  when only the slats are turned, instead of getting the current height again.
 - On large windows (from 1536 px) the link page showed the settings for short and
   long keypress in turn instead of side by side (discussion #1394).
 - The setting `LONG_PROFILE_ACTION_TYPE` is called "Profile action type" like its
