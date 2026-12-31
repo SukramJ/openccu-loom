@@ -299,7 +299,7 @@ func regaLivenessClient(cc config.CentralConfig) *http.Client {
 	if c := jsonrpcHTTPClient(cc); c != nil {
 		return httpx.StayOnOrigin(&http.Client{Timeout: regaLivenessProbeTimeout, Transport: c.Transport})
 	}
-	return httpx.StayOnOrigin(httpx.NewClient(regaLivenessProbeTimeout))
+	return httpx.StayOnOrigin(httpx.NewDirectClient(regaLivenessProbeTimeout))
 }
 
 // probeRegaLiveness performs one GET and classifies the outcome.

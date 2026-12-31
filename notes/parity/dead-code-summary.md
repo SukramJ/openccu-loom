@@ -1,14 +1,14 @@
 # Dead-Code Summary
 
-Generated: 601ac6f58
-HEAD: 601ac6f58
+Generated: 00fcc2de4
+HEAD: 00fcc2de4
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6325 |
-| Reachable | 4292 |
+| Total Exported | 6326 |
+| Reachable | 4293 |
 | Whitelisted | 1980 |
 | **Unreachable** | **53** |
 

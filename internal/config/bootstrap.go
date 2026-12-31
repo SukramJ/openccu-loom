@@ -126,7 +126,7 @@ func LoadBootstrap(path string) (*BootstrapConfig, error) {
 func ParseBootstrap(buf []byte) (*BootstrapConfig, error) {
 	bc := &BootstrapConfig{}
 	if err := yaml.Unmarshal(buf, bc); err != nil {
-		return nil, fmt.Errorf("config: parse bootstrap: %w", err)
+		return nil, fmt.Errorf("config: parse bootstrap: %w", withoutValues(err))
 	}
 	bc.applyDefaults()
 	if err := bc.Validate(); err != nil {

@@ -110,7 +110,7 @@ func newDeviceIconProxyWith(
 		locate:      locate,
 		resolve:     resolve,
 		negativeTTL: negativeIconTTL,
-		secure:      httpx.StayOnOrigin(httpx.NewClient(15 * time.Second)),
+		secure:      httpx.StayOnOrigin(httpx.NewDirectClient(15 * time.Second)),
 		insecure: httpx.StayOnOrigin(&http.Client{
 			Timeout:   15 * time.Second,
 			Transport: insecureIconTransport(),
@@ -120,13 +120,13 @@ func newDeviceIconProxyWith(
 }
 
 // insecureIconTransport clones the stdlib default and only relaxes
-// certificate verification, so proxy handling, dial and TLS timeouts and
+// certificate verification, so dial and TLS timeouts and
 // HTTP/2 survive. Building a bare &http.Transport{} instead would drop
 // all of them, and leaving Transport nil would put this opt-in-insecure
 // client on the process-wide default transport shared with every other
-// caller. See [httpx.NewTransport].
+// caller. See [httpx.NewDirectTransport].
 func insecureIconTransport() *http.Transport {
-	t := httpx.NewTransport()
+	t := httpx.NewDirectTransport()
 	t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit per-central opt-in via TLSInsecureSkipVerify
 	return t
 }

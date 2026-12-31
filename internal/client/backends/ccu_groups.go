@@ -112,7 +112,7 @@ func (b *CcuBackend) jpagesClient() *http.Client {
 	if b.httpClient != nil {
 		return b.httpClient
 	}
-	return httpx.StayOnOrigin(httpx.NewClient(jpagesReadTimeout))
+	return httpx.StayOnOrigin(httpx.NewDirectClient(jpagesReadTimeout))
 }
 
 // jpagesDo issues a jpages request. method GET carries no body; POST sends

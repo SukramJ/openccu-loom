@@ -294,6 +294,23 @@ func (j *fakeJournal) has(event string) bool {
 	return false
 }
 
+// coalesced reports whether every entry of event carries the mark that lets the
+// journal count repetitions, and that there is one.
+func (j *fakeJournal) coalesced(event string) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	found := false
+	for _, e := range j.entries {
+		if e.Event == event {
+			if !e.Coalesce {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
 // fakeReader answers restore-time fresh-value reads from a map keyed
 // by sensor ID.
 type fakeReader struct {

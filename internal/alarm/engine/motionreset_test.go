@@ -217,6 +217,9 @@ func TestResetJournalsUnderMaintenance(t *testing.T) {
 		if entries[0].ZoneID != "eg" {
 			t.Errorf("zone = %q, want eg", entries[0].ZoneID)
 		}
+		if !entries[0].Coalesce {
+			t.Error("every reset command writes an entry of its own")
+		}
 	})
 }
 

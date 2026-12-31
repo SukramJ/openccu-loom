@@ -315,6 +315,8 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 	})
 
 	// Optionally include config.yaml.
+	// One that lies in the data directory is archived there as well, so a
+	// restore without --config brings it back too.
 	if *configPath != "" {
 		if _, err := os.Stat(*configPath); err == nil {
 			entries = append(entries, entry{
@@ -700,17 +702,16 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 		count     int
 		written   int64
 		committed bool
-		targets   = map[string]string{}
+		targets   = map[string]stagedRestoreFile{}
 	)
 	stage := func(r io.Reader, name, dest string) error {
 		// Two entries for one file would make the rollback of a failed
 		// restore put the archive's first copy back instead of the original.
-		// Compared without case, as some file systems do.
-		key := strings.ToLower(filepath.Clean(dest))
-		if first, ok := targets[key]; ok {
-			return fmt.Errorf("backup restore: %q and %q in the archive name the same file", first, name)
-		}
-		targets[key] = name
+		// Compared without case, as some file systems do. One case is no
+		// error: a config.yaml in the data directory is archived twice, and its
+		// second copy is left out.
+		key := strings.ToLower(filepath.Clean(absolutePath(dest)))
+		first, twice := targets[key]
 		// The limit on what is read from the archive does not see the holes
 		// of a sparse entry, so what is written is counted as well.
 		sf, err := stageEntry(r, name, dest, maxBackupDecompressed-written)
@@ -718,6 +719,14 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 			return err
 		}
 		written += sf.size
+		if twice {
+			_ = os.Remove(sf.tempPath)
+			if name != "config.yaml" || sf.sha256 != first.sha256 {
+				return fmt.Errorf("backup restore: %q and %q in the archive name the same file", first.archivePath, name)
+			}
+			return nil
+		}
+		targets[key] = sf
 		staged = append(staged, sf)
 		return nil
 	}
@@ -837,6 +846,14 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 	_, _ = fmt.Fprintln(stderr, "note: users, passwords and API tokens are those of the backup again; "+
 		"revoke what was revoked since. Everybody has to sign in again.")
 	return nil
+}
+
+// absolutePath makes two spellings of one path comparable.
+func absolutePath(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
 }
 
 // openBackupBody peeks the archive header to decide whether the body is an

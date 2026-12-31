@@ -40,6 +40,7 @@ describe("liteMoveReason", () => {
   it("reads the reason from the warning's message key", () => {
     expect(liteMoveReason("warnings.lite_move_pending.no_token")).toBe("no_token");
     expect(liteMoveReason("warnings.lite_move_pending.ambiguous")).toBe("ambiguous");
+    expect(liteMoveReason("warnings.lite_move_pending.by_name")).toBe("by_name");
     expect(liteMoveReason("warnings.lite_move_pending.failed")).toBe("failed");
   });
 

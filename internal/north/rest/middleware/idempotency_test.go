@@ -666,3 +666,33 @@ func TestIdempotency_NoStoreResponseIsNotCached(t *testing.T) {
 		}
 	}
 }
+
+// TestIdempotency_SameNameOtherCredentialGetsNoReplay pins that a stored answer
+// belongs to the way in and the role as well as to the name: it is given before
+// the route checks the role.
+func TestIdempotency_SameNameOtherCredentialGetsNoReplay(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	handler := Idempotency()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusCreated)
+	}))
+	send := func(id auth.Identity) {
+		r := httptest.NewRequest(http.MethodPost, "/api/devices", http.NoBody)
+		r.Header.Set("Idempotency-Key", "k")
+		handler.ServeHTTP(httptest.NewRecorder(), r.WithContext(auth.ContextWithIdentity(r.Context(), id)))
+	}
+	ids := []auth.Identity{
+		{Subject: "anna", Scheme: auth.SchemeSession, Role: auth.RoleAdmin},
+		{Subject: "anna", Scheme: auth.SchemeBearer, Role: auth.RoleAdmin},
+		{Subject: "anna", Scheme: auth.SchemeSession, Role: auth.RoleViewer},
+	}
+	for range 2 {
+		for _, id := range ids {
+			send(id)
+		}
+	}
+	if got := calls.Load(); int(got) != len(ids) {
+		t.Errorf("handler ran %d times, want once for each of the %d identities", got, len(ids))
+	}
+}

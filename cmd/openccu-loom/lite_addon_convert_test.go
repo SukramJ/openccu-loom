@@ -257,3 +257,43 @@ func TestHostIsThisMachine(t *testing.T) {
 		}
 	}
 }
+
+// TestLiteAddonOnboardingMovesNoCentralByANameItOnlyLooksUp pins that the name
+// service does not decide which central is moved: a name that merely resolves to
+// the box is left as it is, with a warning, while the box's own name is moved.
+func TestLiteAddonOnboardingMovesNoCentralByANameItOnlyLooksUp(t *testing.T) {
+	for host, moved := range map[string]bool{"ccu-in-the-cellar.example": false, "box.example": true, "BOX": true} {
+		t.Run(host, func(t *testing.T) {
+			store, _ := startOnboardFixture(t)
+			row := migratedCCURow("Otto")
+			row.Host = host
+			if err := store.Put(t.Context(), row); err != nil {
+				t.Fatalf("seed: %v", err)
+			}
+			moves := newLiteMoveLedger(store)
+			o := &liteAddonOnboarder{
+				admin: store, moves: moves, logger: slog.New(slog.DiscardHandler),
+				lookup: func(context.Context, string) ([]net.IPAddr, error) {
+					return []net.IPAddr{{IP: net.IPv4(127, 0, 0, 1)}}, nil
+				},
+				hostname:  func() (string, error) { return "box.local", nil },
+				tokenPath: os.Getenv(liteAddonTokenPathEnv), baseURL: os.Getenv(liteAddonBaseURLEnv),
+				retryEvery: 50 * time.Millisecond, window: 20 * time.Second,
+			}
+			o.run(t.Context())
+			rows, err := store.List(t.Context())
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("List = %+v, %v", rows, err)
+			}
+			if got := rows[0].SystemType == "openccu-lite"; got != moved {
+				t.Errorf("moved = %v, want %v", got, moved)
+			}
+			if got := rows[0].Username != ""; got == moved {
+				t.Errorf("the CCU login is kept = %v", got)
+			}
+			if got := len(moves.PendingLiteMoves()); got == 1 == moved {
+				t.Errorf("%d warnings, moved = %v", got, moved)
+			}
+		})
+	}
+}

@@ -1345,9 +1345,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// The node page family's API (go-fabric-ui): status, fabrics,
 			// pairing, endpoints, sessions, mDNS, compatibility, the trace,
 			// the exposure selection, maintenance and the event stream under
-			// /node/…. fabricui gates its own writes (every POST, PUT and
-			// DELETE, and GET /node/pairing, which hands out a passcode)
-			// through Options.Admin — the per-request form of the admin gate
+			// /node/…. fabricui gates its own routes, every write and the
+			// reads that are not for everybody (GET /node/pairing, which hands
+			// out a passcode, among them), through Options.Admin — the per-request form of the admin gate
 			// above — and answers 503 service_unready for a route whose
 			// dependency the composition root left nil, so a disabled bridge
 			// surfaces cleanly rather than as 404. The handler's own SSE

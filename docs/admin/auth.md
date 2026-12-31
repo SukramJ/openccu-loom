@@ -473,7 +473,7 @@ guard on mutating requests:
 
 - **Browser/SPA (session cookie):** the daemon sets a JS-readable
   `openccu_loom_csrf` cookie; the client must echo it back in the
-  `X-CSRF-Token` header (or `_csrf` form field) on every `POST`/`PUT`/
+  `X-CSRF-Token` header on every `POST`/`PUT`/
   `PATCH`/`DELETE`. A missing or mismatched token returns `403`.
 - **API clients (Basic / Bearer):** exempt. These schemes carry a
   per-request `Authorization` header that browsers never auto-include

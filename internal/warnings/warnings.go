@@ -92,6 +92,9 @@ const (
 	// LiteMoveAmbiguous: more than one central points at the box, and the
 	// daemon does not pick one.
 	LiteMoveAmbiguous LiteMoveReason = "ambiguous"
+	// LiteMoveByName: only the name service says that the central's host is
+	// the box, so the operator confirms the move.
+	LiteMoveByName LiteMoveReason = "by_name"
 	// LiteMoveFailed: the box did not answer within the onboarding window,
 	// or saving the moved central failed.
 	LiteMoveFailed LiteMoveReason = "failed"

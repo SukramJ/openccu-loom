@@ -68,7 +68,11 @@ type liteAddonOnboarder struct {
 	logger *slog.Logger
 	// ifaceAddrs lists this machine's interface addresses (net.InterfaceAddrs
 	// in production), against which a central's host is compared.
-	ifaceAddrs  func() ([]net.Addr, error)
+	ifaceAddrs func() ([]net.Addr, error)
+	// lookup resolves a host name (net.DefaultResolver in production).
+	lookup func(ctx context.Context, host string) ([]net.IPAddr, error)
+	// hostname is this machine's name (os.Hostname in production).
+	hostname    func() (string, error)
 	tokenPath   string
 	versionPath string
 	baseURL     string
@@ -91,6 +95,8 @@ func maybeStartLiteAddonOnboarding(ctx context.Context, admin handlers.CentralAd
 		moves:       moves,
 		logger:      logger,
 		ifaceAddrs:  net.InterfaceAddrs,
+		lookup:      net.DefaultResolver.LookupIPAddr,
+		hostname:    os.Hostname,
 		tokenPath:   envOr(liteAddonTokenPathEnv, liteAddonTokenPath),
 		versionPath: envOr(liteAddonVersionPathEnv, addonupdate.HostVersionPath),
 		baseURL:     envOr(liteAddonBaseURLEnv, liteAddonBaseURL),
@@ -144,6 +150,12 @@ func (o *liteAddonOnboarder) run(ctx context.Context) {
 			return
 		}
 		convert = local[0]
+		if i := slices.IndexFunc(rows, func(r sqlite.CentralRow) bool { return r.Name == convert }); !o.namesThisMachine(rows[i].Host) {
+			// Only the name service says that this name is the box, and the move
+			// drops the CCU's login. The operator decides.
+			o.recordStranded(local, warnings.LiteMoveByName)
+			return
+		}
 	}
 
 	client, err := occulited.New(occulited.Config{
@@ -281,7 +293,7 @@ func (o *liteAddonOnboarder) hostIsThisMachine(ctx context.Context, host string)
 	if addr, err := netip.ParseAddr(host); err == nil {
 		addrs = append(addrs, addr.Unmap())
 	} else {
-		ips, lerr := net.DefaultResolver.LookupIPAddr(ctx, host)
+		ips, lerr := o.lookup(ctx, host)
 		if lerr != nil {
 			return false
 		}
@@ -305,6 +317,29 @@ func (o *liteAddonOnboarder) hostIsThisMachine(ctx context.Context, host string)
 	return slices.ContainsFunc(addrs, func(a netip.Addr) bool {
 		return a.IsLoopback() || slices.Contains(own, a)
 	})
+}
+
+// namesThisMachine reports whether host names this machine without asking a
+// name service: an address, localhost, or the machine's own host name, with or
+// without a domain. Whether an address is this machine's is for
+// [liteAddonOnboarder.hostIsThisMachine] to say.
+func (o *liteAddonOnboarder) namesThisMachine(host string) bool {
+	if _, err := netip.ParseAddr(host); err == nil {
+		return true
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	if o.hostname == nil {
+		return false
+	}
+	own, err := o.hostname()
+	if err != nil {
+		return false
+	}
+	own, _, _ = strings.Cut(own, ".")
+	label, _, _ := strings.Cut(host, ".")
+	return own != "" && strings.EqualFold(label, own)
 }
 
 // convert moves the CCU central `name` to openccu-lite once the box

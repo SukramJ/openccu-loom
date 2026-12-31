@@ -228,7 +228,7 @@ func (e *Engine) layerSide(ctx context.Context, a *zone, s *sideSlot, cause inci
 	}
 	e.trackEntry(ctx, a, &s.track, JournalEntry{
 		Class: hmenum.AlarmJournalClassTrigger, Event: "always_on_activation",
-		Actor: by, Source: source,
+		Actor: by, Source: source, Coalesce: true,
 		Details: map[string]any{"cause": cause.Kind, "sensor_id": cause.SensorID},
 	})
 	if e.recordSource(ctx, a, &s.track, cause) || e.recordKey(ctx, a, &s.track, cause) {

@@ -26,7 +26,9 @@ to a file only the add-on can read. When the add-on starts, it moves the
 central over by itself if that token file is readable and **exactly
 one** stored central is a CCU central whose host is this machine (a
 loopback address, or an address one of the machine's interfaces
-carries).
+carries). A host **name** counts when it is `localhost` or the box's own
+name, with or without a domain. When any other name leads to the box,
+OpenCCU-Loom shows a warning and you confirm the move.
 
 The central is switched to openccu-lite in place:
 

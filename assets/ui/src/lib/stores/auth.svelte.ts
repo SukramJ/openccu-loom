@@ -8,6 +8,7 @@ import {
   type Identity,
 } from "$lib/api/client";
 import { shutdown as shutdownEventPump } from "$lib/stores/events.svelte";
+import { reloadPage } from "$lib/stores/page-reload";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { t } from "$lib/i18n";
 
@@ -49,6 +50,30 @@ function createAuthStore() {
   // makes can itself 401 and route back through the unauthorized handler,
   // which would otherwise recurse.
   let reprobing = false;
+
+  // Who this page was loaded for. The stores of the page keep what they have
+  // read, open Matter pairing codes included, and nothing empties all of them.
+  let pageOwner: Identity | null = null;
+
+  /**
+   * Take over a freshly resolved identity. When the page belonged to somebody
+   * else, or to the same user with another role, it is loaded anew instead.
+   * renewed says that nobody logged in, only the credential changed: the name
+   * may then differ, and what is being edited stays.
+   */
+  function adopt(id: Identity, renewed = false) {
+    if (
+      pageOwner !== null &&
+      (pageOwner.role !== id.role || (!renewed && pageOwner.subject !== id.subject)) &&
+      reloadPage()
+    ) {
+      identity = null;
+      return;
+    }
+    pageOwner = id;
+    identity = id;
+    adoptDeadline(id);
+  }
 
   function stopTicker() {
     if (ticker !== null) {
@@ -117,8 +142,7 @@ function createAuthStore() {
     checking = true;
     error = null;
     try {
-      identity = await api.me();
-      adoptDeadline(identity);
+      adopt(await api.me());
       logoutFailed = false;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -134,8 +158,7 @@ function createAuthStore() {
   async function login(username: string, password: string) {
     error = null;
     try {
-      identity = await api.login(username, password);
-      adoptDeadline(identity);
+      adopt(await api.login(username, password));
       logoutFailed = false;
     } catch (err) {
       error =
@@ -184,11 +207,9 @@ function createAuthStore() {
     if (identity === null || reprobing) return;
     reprobing = true;
     try {
-      identity = await api.me();
       // Under Ingress the re-probe can hand back a different credential
-      // from the one that just 401'd, so re-read the deadline rather than
-      // keeping the old one ticking.
-      adoptDeadline(identity);
+      // from the one that just 401'd, so its deadline is taken over too.
+      adopt(await api.me(), true);
     } catch {
       clearIdentity();
       // Reuse the shared "session expired" string (de/en) the API-error

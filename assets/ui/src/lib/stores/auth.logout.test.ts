@@ -20,7 +20,10 @@ vi.mock("$lib/api/client", () => ({
 vi.mock("$lib/i18n", () => ({ t: (key: string) => key }));
 vi.mock("$lib/stores/events.svelte", () => ({ shutdown: vi.fn() }));
 
+vi.mock("$lib/stores/page-reload", () => ({ reloadPage: vi.fn() }));
+
 import { api, ApiError } from "$lib/api/client";
+import { reloadPage } from "$lib/stores/page-reload";
 import { toastStore } from "$lib/stores/toast.svelte";
 import { authStore } from "./auth.svelte";
 
@@ -103,4 +106,33 @@ describe("toasts go when the identity goes", () => {
     expect(authStore.authenticated).toBe(false);
     expect(toastStore.items).toEqual([]);
   });
+});
+
+describe("a login after another user", () => {
+  it.each([
+    ["another user", { subject: "guest" }, true, 1],
+    ["the same user with another role", { role: "viewer" }, true, 1],
+    ["the same user", {}, true, 0],
+    ["another user in a page that is not ours", { subject: "guest" }, false, 1],
+  ])("loads the page anew for %s", async (_n, extra, ours, reloads) => {
+    vi.resetModules();
+    vi.mocked(reloadPage).mockReturnValue(ours);
+    const { authStore: store } = await import("./auth.svelte");
+    loginMock.mockResolvedValueOnce(identity);
+    await store.login("admin", "secret");
+    logoutMock.mockResolvedValueOnce(undefined as never);
+    await store.logout();
+    expect(reloadPage).not.toHaveBeenCalled();
+    loginMock.mockResolvedValueOnce({ ...(identity as object), ...extra } as never);
+    await store.login("x", "secret");
+    expect(reloadPage).toHaveBeenCalledTimes(reloads);
+    expect(store.identity === null).toBe(ours && reloads === 1);
+  });
+});
+
+it("only the entry of the SPA lets the page be loaded anew", async () => {
+  const spa = (await import("../../main.ts?raw")).default;
+  const editor = (await import("../../component/main.ts?raw")).default;
+  expect(spa).toContain("ownThePage();");
+  expect(editor).not.toContain("ownThePage");
 });

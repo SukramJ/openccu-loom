@@ -20,11 +20,41 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The settings of a direct link are grouped by keypress**: one coloured block for
   the short and one for the long keypress, side by side where there is room,
   otherwise one below the other. The link page uses the full window width.
+- **Changes over the web interface's session need the `X-CSRF-Token` header.** The
+  form field `_csrf`, which nothing in OpenCCU-Loom used, no longer counts. Tokens
+  and scripts are not affected.
+- Calls to a CCU no longer go through a proxy set with `HTTP_PROXY`, as was
+  already the case for the device interfaces.
+- The addresses for measurements and tracing are shown without path and query
+  when they have a query, which can hold a key.
+- Names and texts for a CCU are refused when they contain a character that a CCU
+  cannot store, such as `€`, instead of arriving there changed.
+- On openccu-lite a CCU central is switched over by itself only when its address
+  is an IP address, `localhost` or the system's own name. For any other name a
+  warning offers the switch.
+- Equal entries in the alarm journal that follow each other within 15 minutes are
+  counted instead of stored one by one, now also for key presses at a keypad
+  without a matching code, repeated activations and motion resets.
+- The release checks the images of the Home Assistant add-ons for known
+  vulnerabilities too.
 
 ### Fixed
 
 - On large windows (from 1536 px) the link page showed the settings for short and
   long keypress in turn instead of side by side (discussion #1394).
+- **A backup restores again when `config.yaml` lies in the data directory.**
+  `backup restore --config` refused the archive that `backup create` had made.
+  Archives made so far can be restored as well.
+- After a logout and a login as another user, the page is loaded anew and shows
+  nothing of the user before.
+- A `config.yaml` that cannot be read is reported with the line, without the text
+  that stands there.
+- Sessions from a Home Assistant backup are no longer valid after a restore.
+- The browser origin of a WebSocket connection is checked with every listen
+  address.
+- A repeated request with an `Idempotency-Key` gets the stored answer only with the
+  same credential and role.
+- A flood of reports from a CCU writes a limited number of log lines.
 
 ## [0.129.0] - 2026-12-30
 

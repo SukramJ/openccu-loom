@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 11 of 592.
+Guards without a doc comment: 11 of 593.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -75,6 +75,7 @@ Guards without a doc comment: 11 of 592.
 | TestCCUAddonUpdateCheckAnswersOnlyAVersion | ccu_addon_update_check_test.go | TestCCUAddonUpdateCheckAnswersOnlyAVersion runs the CGI with a wget of its own: the CCU's add-on page puts the answer into its markup, so everything that is not a version number has to come out as N/A. |
 | TestCCUAddonUpdateCheckKeepsItsAnswer | ccu_addon_update_check_test.go | TestCCUAddonUpdateCheckKeepsItsAnswer pins that the version check, which needs no login, asks GitHub once and answers the next requests from the kept answer, a failed one included, and that a request has a time limit. |
 | TestCCUAddonUpdateCheckVerifiesTheServer | ccu_addon_update_check_test.go | TestCCUAddonUpdateCheckVerifiesTheServer pins that the add-on page's version check asks GitHub with certificate verification. |
+| TestCCUAddonDataDirIsClosedToOthers | ccu_addon_update_script_test.go | TestCCUAddonDataDirIsClosedToOthers pins the mode of the data directory: the database lies there, and other users of the CCU may pass through only. |
 | TestCCUAddonUpdateScriptExitCodeContract | ccu_addon_update_script_test.go | TestCCUAddonUpdateScriptExitCodeContract locks the exit-code contract OpenCCU's /bin/install_addon relies on: 0 means "installed without reboot", 10 means "reboot required" and anything else means the platform identifier ($1) was rejected outright. |
 | TestCCUAddonUpdateScriptRefuses32Bit | ccu_addon_update_script_test.go | TestCCUAddonUpdateScriptRefuses32Bit locks that the add-on, which ships only 64-bit binaries, refuses a 32-bit system with exit 1 on a platform identifier that would otherwise install. |
 | TestCentralLinksEligibilityMatchesDeviceRule | central_links_eligibility_test.go | TestCentralLinksEligibilityMatchesDeviceRule pins the dispatching adapter to the domain rule it claims to follow. |

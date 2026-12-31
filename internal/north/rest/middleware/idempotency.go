@@ -83,7 +83,7 @@ func idempotencyMiddleware(cache *idempotencyCache) func(http.Handler) http.Hand
 				next.ServeHTTP(w, r)
 				return
 			}
-			id := cacheKey(r.Method, r.URL.Path, r.URL.RawQuery, identitySubject(r), key)
+			id := cacheKey(r.Method, r.URL.Path, r.URL.RawQuery, replayIdentity(r), key)
 			entry, state := cache.reserve(id)
 			switch state {
 			case cacheStateHit:
@@ -136,13 +136,14 @@ func idempotencyMiddleware(cache *idempotencyCache) func(http.Handler) http.Hand
 	}
 }
 
-// identitySubject resolves the caller identity attached to r's
-// context by the auth-resolve middleware, or "" when the request is
-// unauthenticated (or Idempotency is used without auth wired, e.g.
-// in tests).
-func identitySubject(r *http.Request) string {
+// replayIdentity names the caller the auth-resolve middleware attached to r's
+// context, or "" when the request is unauthenticated (or Idempotency is used
+// without auth wired, e.g. in tests). The way in and the role belong to it: a
+// token and an account can have one name, and the stored answer is given before
+// the route checks the role.
+func replayIdentity(r *http.Request) string {
 	if id, ok := auth.IdentityFrom(r.Context()); ok {
-		return id.Subject
+		return fmt.Sprintf("%q %q %q", id.Scheme, id.Role, id.Subject)
 	}
 	return ""
 }
@@ -157,8 +158,8 @@ func isMutating(method string) bool {
 
 // cacheKey joins the parts of a slot key. Each is quoted, because a path, a
 // user name and the header value may all contain the separator.
-func cacheKey(method, path, query, subject, key string) string {
-	return fmt.Sprintf("%q %q %q %q %q", method, path, query, subject, key)
+func cacheKey(method, path, query, identity, key string) string {
+	return fmt.Sprintf("%q %q %q %q %q", method, path, query, identity, key)
 }
 
 type idempotentEntry struct {

@@ -53,12 +53,12 @@ func TestRedactURLWithPathAndQuery(t *testing.T) {
 	for _, c := range []struct {
 		in, want, origin string
 	}{
-		{"https://h/a/b?token=t#f", "https://h/a/b?token=t#f", "https://h"},
-		{"https://u:p@h:8443/a%2Fb?x=1&to=a@b", "https://***@h:8443/a%2Fb?x=1&to=a@b", "https://h:8443"},
+		{"https://h/a/b?token=t#f", "https://h/***", "https://h"},
+		{"https://u:p@h:8443/a%2Fb?x=1&to=a@b", "https://***@h:8443/***", "https://h:8443"},
 		{"https://token@h/@me", "https://***@h/@me", "https://h"},
-		{"https://h/@me?to=a@b", "https://h/@me?to=a@b", "https://h"},
-		{"https://u:p@h?next=//***@x", "https://***@h?next=//***@x", "https://h"},
-		{"https://h?next=//***@x", "https://h?next=//***@x", "https://h"},
+		{"https://h/@me?to=a@b", "https://h/***", "https://h"},
+		{"https://u:p@h?next=//***@x", "https://***@h/***", "https://h"},
+		{"https://h?next=//***@x", "https://h/***", "https://h"},
 		{"https://u:p%zz@h/a", "<unparsable endpoint>", "<unparsable url>"},
 		{"u:p@h/a", "***@h/a", "<unparsable url>"},
 	} {
@@ -106,6 +106,29 @@ func TestRedactURLShowsOnlyTheHostOfAWebhook(t *testing.T) {
 		cfg.North.Webhook.URL = got
 		if err := cfg.ValidateURLsForSave("north.webhook"); (err != nil) != (got != in) {
 			t.Errorf("saving %q = %v", got, err)
+		}
+	}
+}
+
+// TestRedactURLHidesTheQueryOfAReceiver pins that the addresses of the
+// measurements and tracing receivers keep a mere path and lose it with a query,
+// which can hold a key.
+func TestRedactURLHidesTheQueryOfAReceiver(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"north.measurements.endpoint", "north.rest.tracing.otlp_endpoint"} {
+		for in, want := range map[string]string{
+			"https://h/v1/traces":         "https://h/v1/traces",
+			"https://h/v1/traces?key=t":   "https://h/***",
+			"https://u:p@h/write?p=T0ken": "https://***@h/***",
+			"https://u:p@h/write":         "https://***@h/write",
+		} {
+			got := RedactURL(path, in)
+			if got != want {
+				t.Errorf("RedactURL(%s, %q) = %q, want %q", path, in, got, want)
+			}
+			if redacted := URLIsRedacted(got); redacted != (got != in) {
+				t.Errorf("URLIsRedacted(%q) = %v", got, redacted)
+			}
 		}
 	}
 }

@@ -42,6 +42,8 @@ import (
 type CallbackHandlers struct {
 	unit   *central.Unit
 	logger *slog.Logger
+	// reports bounds the log lines about what the CCU reports.
+	reports reportLog
 	// wg tracks every background goroutine spawned by this handler.
 	// Stop() blocks until all goroutines have returned. Every start goes
 	// through [CallbackHandlers.goBackground], never through wg.Go
@@ -579,7 +581,7 @@ func (h *CallbackHandlers) scheduleSelfReload(d *device.Device, channelAddress, 
 // afterwards; see [CallbackHandlers.lookAtInventory].
 func (h *CallbackHandlers) NewDevices(_ context.Context, interfaceID string, descs []value.Value) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
-	h.logger.Info("callback.new_devices",
+	h.logReport(slog.LevelInfo, "callback.new_devices",
 		slog.String("interface", truncateWireID(interfaceID)),
 		slog.Int("count", len(descs)))
 	if len(descs) == 0 {
@@ -669,7 +671,7 @@ const newDevicesIngestTimeout = 2 * time.Minute
 // both.
 func (h *CallbackHandlers) DeleteDevices(_ context.Context, interfaceID string, addresses []string) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
-	h.logger.Info("callback.delete_devices",
+	h.logReport(slog.LevelInfo, "callback.delete_devices",
 		slog.String("interface", truncateWireID(interfaceID)),
 		slog.Int("count", len(addresses)))
 	iface := hmtypes.ParseWireInterfaceID(interfaceID)
@@ -742,7 +744,7 @@ func (h *CallbackHandlers) dropDevice(ctx context.Context, iface hmtypes.WireInt
 // interface are read again.
 func (h *CallbackHandlers) UpdateDevice(_ context.Context, interfaceID, address string, hint int) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
-	h.logger.Info("callback.update_device",
+	h.logReport(slog.LevelInfo, "callback.update_device",
 		slog.String("interface", truncateWireID(interfaceID)),
 		slog.String("address", truncateWireID(address)),
 		slog.Int("hint", hint))
@@ -774,7 +776,7 @@ func (h *CallbackHandlers) backendOf(iface hmtypes.WireInterfaceID, event string
 	}
 	b, ok := h.writer.Backend(h.unit.Name(), iface)
 	if !ok {
-		h.logger.Warn(event+".no_backend",
+		h.logReport(slog.LevelWarn, event+".no_backend",
 			slog.String("interface", truncateWireID(string(iface))))
 	}
 	return b, ok
@@ -789,7 +791,7 @@ func (h *CallbackHandlers) backendOf(iface hmtypes.WireInterfaceID, event string
 // paramset descriptions still hold.
 func (h *CallbackHandlers) FirmwareUpdateStatusChanged(_ context.Context, interfaceID, address string, status int) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
-	h.logger.Info("callback.firmware_update_status_changed",
+	h.logReport(slog.LevelInfo, "callback.firmware_update_status_changed",
 		slog.String("interface", truncateWireID(interfaceID)),
 		slog.String("address", truncateWireID(address)),
 		slog.Int("status", status))
@@ -855,7 +857,7 @@ func (h *CallbackHandlers) oncePerBurst(
 // leaves only the new one to be read again.
 func (h *CallbackHandlers) ReplaceDevice(_ context.Context, interfaceID, oldAddress, newAddress string) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
-	h.logger.Info("callback.replace_device",
+	h.logReport(slog.LevelInfo, "callback.replace_device",
 		slog.String("interface", truncateWireID(interfaceID)),
 		slog.String("old", truncateWireID(oldAddress)),
 		slog.String("new", truncateWireID(newAddress)))
@@ -876,7 +878,7 @@ func (h *CallbackHandlers) ReplaceDevice(_ context.Context, interfaceID, oldAddr
 // read again in the background; see [CallbackHandlers.lookAtInventory].
 func (h *CallbackHandlers) ReaddedDevice(_ context.Context, interfaceID string, addresses []string) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
-	h.logger.Info("callback.readded_device",
+	h.logReport(slog.LevelInfo, "callback.readded_device",
 		slog.String("interface", truncateWireID(interfaceID)),
 		slog.Int("count", len(addresses)))
 	iface := hmtypes.ParseWireInterfaceID(interfaceID)
@@ -966,7 +968,7 @@ func (h *CallbackHandlers) Error(ctx context.Context, interfaceID string, errorC
 	// them before they reach the log, the bus and the diagnosis recorder — the
 	// request body limit alone allows a 10 MiB message per call.
 	msg = truncateCallbackMessage(msg)
-	h.logger.Warn("callback.error",
+	h.logReport(slog.LevelWarn, "callback.error",
 		slog.String("interface", interfaceID),
 		slog.Int("error_code", errorCode),
 		slog.String("msg", msg))

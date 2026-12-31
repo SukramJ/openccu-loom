@@ -68,7 +68,8 @@ const handshakeMagic = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 // API-token client) that no cross-site page could have forged. Handshakes
 // carrying a non-empty Bearer token are exempt for the same reason; Basic
 // credentials are not, because a browser replays them ambiently. Pass nil
-// or an empty slice to skip the check entirely.
+// to skip the check entirely; an empty list allows the daemon's own origin
+// only.
 func Handler(hub *Hub, logger *slog.Logger, allowedOrigins []string, opts ...HandlerOption) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
@@ -123,7 +124,7 @@ func Handler(hub *Hub, logger *slog.Logger, allowedOrigins []string, opts ...Han
 		// same reasoning that scopes the REST-side exemption in auth.csrfExempt.
 		// A missing Origin (non-browser client) is likewise allowed.
 		if origin := r.Header.Get("Origin"); !tokenHandshake(r) &&
-			len(originSet) > 0 && origin != "" {
+			allowedOrigins != nil && origin != "" {
 			u, err := url.Parse(origin)
 			if err != nil {
 				http.Error(w, "websocket origin invalid", http.StatusForbidden)

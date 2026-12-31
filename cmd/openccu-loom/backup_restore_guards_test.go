@@ -378,3 +378,50 @@ func TestPrivateFileKeepsTheOldOneUntilItIsComplete(t *testing.T) {
 		t.Errorf("write to %s: %v", os.DevNull, err)
 	}
 }
+
+// TestBackupWithTheConfigInTheDataDirectory pins that a backup whose config.yaml
+// lies in the data directory brings the file back, with --config and with
+// --data-dir alone, and that two different files for one place are refused.
+func TestBackupWithTheConfigInTheDataDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "openccu-loom.db"), seededDBBytes(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(dir, "config.yaml")
+	content := []byte("data_dir: " + strconv.Quote(dir) + "\n")
+	if err := os.WriteFile(cfg, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	own := filepath.Join(out, "own.tar.gz")
+	if err := runBackup([]string{"create", "--config", cfg, "--out", own}, io.Discard, io.Discard); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	forged := filepath.Join(out, "forged.tar.gz")
+	db := backupFile{name: "state/openccu-loom.db", data: seededDBBytes(t)}
+	buildPlaintextBackup(t, forged, []backupFile{{name: "state/config.yaml", data: content}, db, {name: "config.yaml", data: []byte("x: 1\n")}}, 0)
+	restore := func(archive string) error {
+		return runBackup([]string{"restore", "--force", "--config", cfg, archive}, io.Discard, io.Discard)
+	}
+	byDataDir := func(archive string) error {
+		_, err := restoreInto(dir, archive, "--force")
+		return err
+	}
+	for name, restore := range map[string]func(string) error{"--config": restore, "--data-dir": byDataDir} {
+		if err := os.WriteFile(cfg, append(bytes.Clone(content), "# changed\n"...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := restore(own); err != nil {
+			t.Errorf("restore with %s: %v", name, err)
+		}
+		if got, _ := os.ReadFile(cfg); !bytes.Equal(got, content) { //nolint:gosec // test path
+			t.Errorf("%s: config.yaml reads %q", name, got)
+		}
+	}
+	if err := restore(forged); err == nil || !strings.Contains(err.Error(), "name the same file") {
+		t.Errorf("restore of two different files for one place = %v, want a refusal", err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".restore-*")); len(left) > 0 {
+		t.Errorf("temporary files left behind: %v", left)
+	}
+}

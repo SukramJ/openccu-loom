@@ -162,6 +162,12 @@ func adoptHotBackupSnapshot(dataDir string, stderr io.Writer) error {
 		}
 		_, _ = fmt.Fprintf(stderr, "openccu-loom: removed the orphaned %s\n", orphan)
 	}
+	// As in `backup restore`: a session that was ended since the backup would be
+	// valid again. A file SQLite cannot read is adopted as it is; the daemon
+	// reports it when it opens the database.
+	if err := endSessions(context.Background(), snap); err != nil {
+		_, _ = fmt.Fprintf(stderr, "openccu-loom: the sessions in the hot-backup snapshot could not be ended: %v\n", err)
+	}
 	if err := os.Rename(snap, live); err != nil {
 		return fmt.Errorf("hot-backup snapshot: adopt: %w", err)
 	}

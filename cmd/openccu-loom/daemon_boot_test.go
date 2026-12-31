@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -50,6 +51,13 @@ func TestOpenLoomDB_ValidDataDir_ReturnsOpenDB(t *testing.T) {
 
 	if err := db.Ping(); err != nil {
 		t.Fatalf("db.Ping: %v", err)
+	}
+	info, err := os.Stat(filepath.Join(cfg.DataDir, "openccu-loom.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm&0o007 != 0 {
+		t.Errorf("the database is open to every user of the host: mode %o", perm)
 	}
 }
 

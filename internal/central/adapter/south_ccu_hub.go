@@ -255,7 +255,7 @@ func (t *ccuTransports) ConfigureBackend(unit *central.Unit, _ hmenum.Interface,
 		hc := jsonrpcHTTPClient(t.cc)
 		if hc == nil {
 			// No timeout here by design; the transport is ours either way.
-			hc = &http.Client{Transport: httpx.NewTransport()}
+			hc = &http.Client{Transport: httpx.NewDirectTransport()}
 		}
 		jc := t.runner
 		var sessionIDFn func() string

@@ -81,6 +81,10 @@ central is moved to openccu-lite in place.
   is configured; a leftover CCU central is the operator's to delete) or
   when more than one CCU central points at the box (which one is the box
   is not the daemon's to guess).
+- Nor on the word of the name service alone (2026-12-31). A host name
+  counts when it is `localhost` or the box's own name; any other name that
+  resolves to the box is reported as `by_name`, because the move drops the
+  CCU account and a wrong answer would drop that of another CCU.
 - Where the daemon leaves such a central alone — that ambiguity, a box
   that minted no token because the add-on's manifest was not applied, or a
   move that did not complete (the box did not answer within the window, or

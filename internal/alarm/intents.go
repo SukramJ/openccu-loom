@@ -432,6 +432,8 @@ func (r *intentRouter) journalKeypadUnmatched(ctx context.Context, centralName, 
 		Class:  hmenum.AlarmJournalClassFault,
 		Event:  "keypad_press_unmatched",
 		Source: engine.CodeSourceKeypad,
+		// Anybody at the keypad can cause one per press.
+		Coalesce: true,
 		Details: map[string]any{
 			"central":    centralName,
 			"device":     dev,
