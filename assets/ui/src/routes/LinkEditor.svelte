@@ -213,7 +213,7 @@
   </div>
 {/snippet}
 
-<PageShell>
+<PageShell width="wide">
   <PageHeader {title} class="mb-4">
     {#snippet above()}
       <Breadcrumb
@@ -282,8 +282,12 @@
     </div>
 
     <!-- Side by side, as in the CCU WebUI, once each panel still has room
-         for the short/long table; stacked below that. -->
-    <div class="grid gap-6 2xl:grid-cols-2">
+         for the short/long table; stacked below that. 90rem is two tables
+         at their 42rem (@2xl in LinkKeypressTable), the panels' card
+         padding and the gap. Measured on the container, because the
+         navigation takes its share of the viewport. -->
+    <div class="@container">
+    <div class="grid gap-6 @min-[90rem]:grid-cols-2" data-testid="link-panels">
       <section class="min-w-0" aria-labelledby="link-sender-heading">
         <h2 id="link-sender-heading" class="mb-2 text-base font-semibold">
           {t("links.editor.sender_profile")}
@@ -327,6 +331,7 @@
           onDirtyChange={(n) => (receiverDirty = n)}
         />
       </section>
+    </div>
     </div>
 
     {#if pending > 0 || saving}

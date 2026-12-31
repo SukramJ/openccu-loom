@@ -150,7 +150,7 @@ You can also **export** a channel's configuration and **import** it again from t
 **Direct links** lists every direct link between two channels, headed *Sender | Link | Receiver* as in the CCU WebUI, and can group the list by sender or by receiver. A device's own links are on its **Configure → Direct links** tab.
 
 - **New link** walks through three steps: the first link partner (any device's channel that can be linked), a compatible second partner, then a name and a description.
-- **Edit** opens the link's **profile settings**: the sender's and the receiver's settings, each led by a **profile** (for example *Switch on / off*). A profile shows only the settings it leaves open; *Expert* shows every link parameter, with short and long keypress side by side. **Apply** writes both sides together.
+- **Edit** opens the link's **profile settings**: the sender's and the receiver's settings, each led by a **profile** (for example *Switch on / off*). A profile shows only the settings it leaves open; *Expert* shows every link parameter, with the settings for a short and for a long keypress in two coloured blocks: side by side where there is room, otherwise one below the other. **Apply** writes both sides together.
 
 ## Showing hidden parameters (un-ignore)
 
