@@ -299,3 +299,26 @@ func jsonEqual(t *testing.T, a, b []byte) bool {
 	rb, _ := json.Marshal(mb)
 	return bytes.Equal(ra, rb)
 }
+
+// TestClearedTrustedProxiesReplaceTheOnesFromTheFile pins that emptying
+// north.rest.auth.trusted_proxies ends the trust also where config.yaml lists
+// proxies.
+func TestClearedTrustedProxiesReplaceTheOnesFromTheFile(t *testing.T) {
+	t.Parallel()
+	for name, cleared := range map[string][]string{"empty": {}, "absent": nil} {
+		cfg := config.Default()
+		cfg.North.REST.Auth.TrustedProxies = cleared
+		raw, ok, err := marshalSection(SectionREST, cfg)
+		if !ok || err != nil {
+			t.Fatalf("marshalSection: ok=%v err=%v", ok, err)
+		}
+		base := config.Default()
+		base.North.REST.Auth.TrustedProxies = []string{"192.0.2.1"}
+		if err := applySection(SectionREST, raw, base); err != nil {
+			t.Fatal(err)
+		}
+		if got := base.North.REST.Auth.TrustedProxies; len(got) != 0 {
+			t.Errorf("%s: still trusted: %v", name, got)
+		}
+	}
+}

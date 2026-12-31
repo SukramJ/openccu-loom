@@ -6,7 +6,10 @@ package middleware
 import (
 	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -44,18 +47,27 @@ type LoginRateLimiter struct {
 	accounts        *keyedLimiterStore
 	addressAccounts *keyedLimiterStore
 	familiar        familiarSources
+	proxies         []netip.Prefix // reverse proxies whose X-Forwarded-For counts
 }
 
 // NewLoginRateLimiter builds a limiter allowing loginRatePerSec sustained
-// requests per IP with a small burst.
-func NewLoginRateLimiter() *LoginRateLimiter {
+// requests per IP with a small burst. Behind one of proxies the IP is the one
+// the proxy names, see [LoginRateLimiter.clientIP].
+func NewLoginRateLimiter(proxies ...netip.Prefix) *LoginRateLimiter {
 	return &LoginRateLimiter{
+		proxies:  proxies,
 		store:    newKeyedLimiterStore(rate.Limit(loginRatePerSec), loginRateBurst, loginLimiterCap, loginLimiterIdle),
 		networks: newKeyedLimiterStore(rate.Limit(networkPerSec), networkBurst, loginLimiterCap, loginLimiterIdle),
 		accounts: newKeyedLimiterStore(rate.Every(accountEvery), accountBurst, loginLimiterCap, loginLimiterIdle),
 		addressAccounts: newKeyedLimiterStore(rate.Every(addressAccountEvery), addressAccountBurst,
 			loginLimiterCap, loginLimiterIdle),
 	}
+}
+
+// WithOwnBudget returns a limiter that trusts the same proxies and shares no
+// budget with l.
+func (l *LoginRateLimiter) WithOwnBudget() *LoginRateLimiter {
+	return NewLoginRateLimiter(l.proxies...)
 }
 
 // allow reports whether a request from ip may proceed, and — when denied —
@@ -76,7 +88,7 @@ func (l *LoginRateLimiter) allow(ip string) (ok bool, retryAfter int) {
 func (l *LoginRateLimiter) Middleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ok, retry := l.allow(loginClientIP(r))
+			ok, retry := l.allow(l.clientIP(r))
 			if !ok {
 				w.Header().Set("Retry-After", strconv.Itoa(retry))
 				problem.Write(w, http.StatusTooManyRequests,
@@ -94,7 +106,7 @@ func (l *LoginRateLimiter) Middleware() func(http.Handler) http.Handler {
 // seconds when it does not. It backs the Basic-auth guard
 // ([auth.GuardBasicAuth]), which turns a spent budget into a 429.
 func (l *LoginRateLimiter) Budget(r *http.Request) (ok bool, retryAfter int) {
-	for _, lim := range l.buckets(loginClientIP(r)) {
+	for _, lim := range l.buckets(l.clientIP(r)) {
 		if lim.Tokens() < 1 {
 			return false, retryAfterSeconds(lim)
 		}
@@ -120,7 +132,7 @@ func (l *LoginRateLimiter) ReserveBasicAttempt(r *http.Request) (refund func(), 
 			undo()
 		}
 	}
-	for _, lim := range l.buckets(loginClientIP(r)) {
+	for _, lim := range l.buckets(l.clientIP(r)) {
 		undo, ok := reserveOne(lim)
 		if !ok {
 			refund()
@@ -137,21 +149,52 @@ func (l *LoginRateLimiter) ReserveBasicAttempt(r *http.Request) (refund func(), 
 // path uses [LoginRateLimiter.ReserveBasicAttempt] instead, which charges
 // before the verification rather than after it.
 func (l *LoginRateLimiter) Charge(r *http.Request) {
-	for _, lim := range l.buckets(loginClientIP(r)) {
+	for _, lim := range l.buckets(l.clientIP(r)) {
 		_ = lim.Allow()
 	}
 }
 
-// loginClientIP is the best-effort source address used as the rate-limit key.
-// It deliberately uses RemoteAddr only — honouring X-Forwarded-For without a
-// configured trusted-proxy allow-list would let an attacker bypass the limit
-// by spoofing the header. Behind a reverse proxy all clients therefore share
-// the proxy's bucket; the generous burst keeps that from harming small
-// single-proxy deployments.
-func loginClientIP(r *http.Request) string {
+// clientIP is the address an attempt is counted for: the direct peer, unless
+// that is a trusted proxy. Then it is the last address in X-Forwarded-For that
+// is no trusted proxy itself. Each proxy appends the peer it saw, so whatever
+// a client wrote into the header stands before that address and is not read.
+func (l *LoginRateLimiter) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
+	if len(l.proxies) == 0 {
+		return host
+	}
+	peer, err := netip.ParseAddr(host)
+	if err != nil || !l.trusts(peer) {
+		return host
+	}
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for _, hop := range slices.Backward(hops) {
+		addr, err := parseHop(strings.TrimSpace(hop))
+		if err != nil {
+			// Not an address, so nothing before it can be trusted either.
+			break
+		}
+		host = addr.Unmap().WithZone("").String()
+		if !l.trusts(addr) {
+			break
+		}
+	}
 	return host
+}
+
+// parseHop reads one entry of X-Forwarded-For. Some proxies add the port.
+func parseHop(hop string) (netip.Addr, error) {
+	if withPort, err := netip.ParseAddrPort(hop); err == nil {
+		return withPort.Addr(), nil
+	}
+	return netip.ParseAddr(hop)
+}
+
+// trusts reports whether addr belongs to a proxy whose header counts.
+func (l *LoginRateLimiter) trusts(addr netip.Addr) bool {
+	addr = addr.Unmap().WithZone("")
+	return slices.ContainsFunc(l.proxies, func(p netip.Prefix) bool { return p.Contains(addr) })
 }

@@ -107,6 +107,7 @@
   "north.rest.auth.pairing.enabled": "*bool,omitempty",
   "north.rest.auth.session_idle_timeout": "time.Duration,omitempty",
   "north.rest.auth.tokens": "map[string]string",
+  "north.rest.auth.trusted_proxies": "[]string",
   "north.rest.auth.users": "map[string]string",
   "north.rest.cors": "[]string",
   "north.rest.csrf_enabled": "*bool,omitempty",

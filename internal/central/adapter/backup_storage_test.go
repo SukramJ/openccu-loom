@@ -1915,3 +1915,33 @@ func TestRestoreOfAnUploadCountsEveryCentral(t *testing.T) {
 		}
 	}
 }
+
+// TestBackupAdapterCountsUploadsOnly pins that the backups of a CCU leave room
+// for uploads, and that deleting an upload makes room.
+func TestBackupAdapterCountsUploadsOnly(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, err := NewFilesystemBackupStorage(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &BackupAdapter{storage: st}
+	for _, id := range []string{"attic-20261231-120000", "upload-20261231-120000"} { // the second of a central named "upload"
+		if err := st.Save(ctx, id, "", []byte("payload")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entry, err := a.SaveUploaded(ctx, "x.sbk", []byte("payload"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := a.StoredUploads(ctx); err != nil || n != 1 {
+		t.Errorf("stored uploads = %d, %v, want 1", n, err)
+	}
+	if err := st.Delete(ctx, entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := a.StoredUploads(ctx); err != nil || n != 0 {
+		t.Errorf("after the deletion: %d, %v, want 0", n, err)
+	}
+}

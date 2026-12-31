@@ -22867,6 +22867,15 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            /** @description Ten or more uploaded archives are stored. Nothing removes them by itself; delete some until fewer than ten are left. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The archive exceeds the accepted size. */
             413: {
                 headers: {

@@ -835,6 +835,7 @@ func (a *BackupAdapter) inspectStored(ctx context.Context, id string) error {
 // feature unavailable instead of forcing every backend to implement it.
 type uploadedBackupSaver interface {
 	SaveUploaded(ctx context.Context, filename string, data []byte) (hmapi.BackupEntry, error)
+	StoredUploads(ctx context.Context) (int, error)
 }
 
 // errUploadUnsupported reports that no storage is wired, or that the wired
@@ -857,4 +858,17 @@ func (a *BackupAdapter) SaveUploaded(
 		return hmapi.BackupEntry{}, errUploadUnsupported
 	}
 	return saver.SaveUploaded(ctx, filename, data)
+}
+
+// StoredUploads counts the uploaded archives the storage holds: none where it
+// takes none in, which [BackupAdapter.SaveUploaded] then says.
+func (a *BackupAdapter) StoredUploads(ctx context.Context) (int, error) {
+	if a == nil || a.storage == nil {
+		return 0, nil
+	}
+	saver, ok := a.storage.(uploadedBackupSaver)
+	if !ok {
+		return 0, nil
+	}
+	return saver.StoredUploads(ctx)
 }

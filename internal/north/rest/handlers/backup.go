@@ -6,6 +6,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -329,6 +330,8 @@ type BackupUploader interface {
 	// SaveUploaded persists data under a generated id and returns the
 	// entry describing it.
 	SaveUploaded(ctx context.Context, filename string, data []byte) (hmapi.BackupEntry, error)
+	// StoredUploads counts the uploaded archives that are stored.
+	StoredUploads(ctx context.Context) (int, error)
 }
 
 // EncryptedBackupAcceptor is the optional capability a [BackupUploader]
@@ -357,6 +360,11 @@ func acceptsEncrypted(svc BackupUploader) bool {
 // unvalidated file first would leave junk behind on every bad upload.
 const maxUploadedBackupBytes = 512 << 20
 
+// maxStoredUploads bounds how many uploaded archives are kept. No schedule
+// removes them, because an archive may be the only copy of a configuration;
+// so the operator makes room before the next is taken in.
+const maxStoredUploads = 10
+
 // multipartOverheadBytes is what a form may have around the file it carries:
 // the boundaries, the headers and small further fields.
 const multipartOverheadBytes = 1 << 20
@@ -374,6 +382,42 @@ func beginUpload(w http.ResponseWriter, r *http.Request, running *semaphore.Weig
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxFile+multipartOverheadBytes)
 	return true
+}
+
+// uploadsHaveRoom answers the request and returns false when no further archive
+// is taken in, see [maxStoredUploads].
+func uploadsHaveRoom(w http.ResponseWriter, r *http.Request, svc BackupUploader) bool {
+	stored, err := svc.StoredUploads(r.Context())
+	if err != nil {
+		writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Reading the stored backups failed", err)
+		return false
+	}
+	if stored < maxStoredUploads {
+		return true
+	}
+	// Read past, not kept: a browser that is still sending when the connection
+	// closes shows a network error instead of the answer.
+	_, _ = io.Copy(io.Discard, r.Body)
+	problem.Write(w, http.StatusConflict,
+		problem.New(problem.TypeConflict, r, "Too many uploaded backups",
+			fmt.Sprintf("%d uploaded backups are stored, and one more is taken in only below %d; delete some first", stored, maxStoredUploads)))
+	return false
+}
+
+// writeUploadError answers an archive that could not be stored.
+func writeUploadError(w http.ResponseWriter, r *http.Request, err error) {
+	if problem.WriteFeatureUnavailable(w, r, err) {
+		return
+	}
+	// A storage that cannot take in archives is a deployment
+	// state, not a fault: reporting it as an internal error would
+	// send the operator hunting for a bug that is not there.
+	if errors.Is(err, hmerr.ErrUnsupported) {
+		problem.Write(w, http.StatusServiceUnavailable,
+			problem.New(problem.TypeServiceUnready, r, "Backup import unavailable", err.Error()))
+		return
+	}
+	writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Storing the backup failed", err)
 }
 
 // UploadBackup handles `POST /api/v1/backups/upload`: a multipart form
@@ -406,6 +450,9 @@ func UploadBackup(svc BackupUploader, rec audit.Recorder) http.HandlerFunc {
 			return
 		}
 		defer running.Release(1)
+		if !uploadsHaveRoom(w, r, svc) {
+			return
+		}
 		reader, err := r.MultipartReader()
 		if err != nil {
 			problem.Write(w, http.StatusBadRequest,
@@ -479,18 +526,7 @@ func UploadBackup(svc BackupUploader, rec audit.Recorder) http.HandlerFunc {
 		}
 		entry, err := svc.SaveUploaded(r.Context(), filename, data)
 		if err != nil {
-			if problem.WriteFeatureUnavailable(w, r, err) {
-				return
-			}
-			// A storage that cannot take in archives is a deployment
-			// state, not a fault: reporting it as an internal error would
-			// send the operator hunting for a bug that is not there.
-			if errors.Is(err, hmerr.ErrUnsupported) {
-				problem.Write(w, http.StatusServiceUnavailable,
-					problem.New(problem.TypeServiceUnready, r, "Backup import unavailable", err.Error()))
-				return
-			}
-			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Storing the backup failed", err)
+			writeUploadError(w, r, err)
 			return
 		}
 		if rec != nil {

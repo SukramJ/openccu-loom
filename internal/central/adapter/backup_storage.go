@@ -498,6 +498,28 @@ func (a *BackupAdapter) AcceptsEncryptedBackups() bool {
 // backupSafeName. The prefix is what makes that fragment recognisable.
 const uploadedBackupPrefix = "upload-"
 
+// uploadedBackupLayout is the time in the id of an uploaded archive.
+const uploadedBackupLayout = "20060102-150405.000"
+
+// StoredUploads counts the archives [FilesystemBackupStorage.SaveUploaded]
+// stored and nobody deleted.
+func (s *FilesystemBackupStorage) StoredUploads(ctx context.Context) (int, error) {
+	entries, err := s.List(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for i := range entries {
+		// The time as well: a central may be named "upload", and the ids of
+		// its backups carry no milliseconds.
+		stamp, ok := strings.CutPrefix(entries[i].ID, uploadedBackupPrefix)
+		if _, err := time.Parse(uploadedBackupLayout, stamp); ok && err == nil && len(stamp) == len(uploadedBackupLayout) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // SaveUploaded stores an externally-supplied archive under a generated id
 // and returns the entry describing it.
 //
@@ -514,7 +536,7 @@ func (s *FilesystemBackupStorage) SaveUploaded(
 	// millisecond field distinguishes two uploads inside one second, and
 	// the extra width is what keeps backupBelongsTo from ever attributing
 	// an upload to a central.
-	id := uploadedBackupPrefix + now.Format("20060102-150405.000")
+	id := uploadedBackupPrefix + now.Format(uploadedBackupLayout)
 	// The generated id carries a dot from the millisecond field, which
 	// pathForID tolerates; only separators and the dot-only names are
 	// rejected. Guard anyway so a future format change cannot silently

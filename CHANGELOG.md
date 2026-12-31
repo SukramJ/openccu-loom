@@ -37,6 +37,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Equal entries in the alarm journal that follow each other within 15 minutes are
   counted instead of stored one by one, now also for key presses at a keypad
   without a matching code, repeated activations and motion resets.
+- **New setting `north.rest.auth.trusted_proxies`** for an OpenCCU-Loom behind a
+  reverse proxy: login attempts are then limited per client instead of for all
+  together. Empty by default, which changes nothing.
+- An import of a backup is refused while ten or more imported ones are stored.
+  Delete some to make room; none is removed by itself.
 - The release checks the images of the Home Assistant add-ons for known
   vulnerabilities too.
 
