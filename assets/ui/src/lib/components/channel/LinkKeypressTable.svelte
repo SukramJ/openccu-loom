@@ -83,7 +83,7 @@
       <!-- A setting without a twin keeps its place in the table, but
            leaves no gap in the stacked block. -->
       <div
-        class="min-w-0 border-b border-[var(--ha-divider-color)] py-2 last:border-b-0 {params.length ===
+        class="min-w-0 border-b border-[var(--ha-divider-color)] py-1 last:border-b-0 {params.length ===
         0
           ? 'hidden @2xl:block'
           : ''}"
@@ -102,6 +102,7 @@
             {onParamChange}
             {onAction}
             {showRawName}
+            dense
           />
         {:else}
           <p class="py-2 text-sm text-[var(--ha-disabled-text-color)]">—</p>
@@ -125,6 +126,7 @@
       {onParamChange}
       {onAction}
       {showRawName}
+      dense
     />
   </section>
 {/if}

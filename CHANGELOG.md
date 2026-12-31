@@ -20,6 +20,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The settings of a direct link are grouped by keypress**: one coloured block for
   the short and one for the long keypress, side by side where there is room,
   otherwise one below the other. The link page uses the full window width.
+- **The link page is much shorter**: name, field and default of a link setting share
+  a row, and a sender without settings leaves the whole width to the receiver.
 - **Changes over the web interface's session need the `X-CSRF-Token` header.** The
   form field `_csrf`, which nothing in OpenCCU-Loom used, no longer counts. Tokens
   and scripts are not affected.
@@ -42,6 +44,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - On large windows (from 1536 px) the link page showed the settings for short and
   long keypress in turn instead of side by side (discussion #1394).
+- The default of a selection shows its translated name instead of the raw CCU value.
+- **The sliders for device and link settings no longer produce values such as
+  16.74065** (#1398). Temperatures move in steps of 0.5, other settings in the
+  decimals the CCU declares for them. The field next to the slider still takes any
+  value.
 - **A backup restores again when `config.yaml` lies in the data directory.**
   `backup restore --config` refused the archive that `backup create` had made.
   Archives made so far can be restored as well.

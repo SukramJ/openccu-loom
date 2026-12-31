@@ -3232,7 +3232,7 @@ const EN: Catalog = {
   "profile.placeholder": "Select profile",
   "profile.apply": "Apply",
   "profile.expert_hint":
-    "Expert shows every link parameter, short and long press side by side.",
+    "Expert shows every link parameter, grouped by short and long press.",
   "profile.no_settings": "This profile has no further settings.",
   "profile.hidden_count": "{count} more parameters under Expert.",
   "links.edit": "Edit",
@@ -7751,7 +7751,7 @@ const DE: Catalog = {
   "profile.placeholder": "Profil auswählen",
   "profile.apply": "Übernehmen",
   "profile.expert_hint":
-    "Experte zeigt alle Verknüpfungsparameter, kurzen und langen Tastendruck nebeneinander.",
+    "Experte zeigt alle Verknüpfungsparameter, gruppiert nach kurzem und langem Tastendruck.",
   "profile.no_settings": "Dieses Profil hat keine weiteren Einstellungen.",
   "profile.hidden_count": "{count} weitere Parameter unter Experte.",
   "links.edit": "Bearbeiten",
