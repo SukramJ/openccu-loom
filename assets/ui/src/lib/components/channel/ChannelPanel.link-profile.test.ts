@@ -199,11 +199,21 @@ describe("ChannelPanel LINK — profile view", () => {
     await waitFor(() => expect(screen.getByText("SHORT_ON_LEVEL", { exact: true })).toBeTruthy());
   });
 
-  it("puts the short and long twin of a setting in one row", async () => {
+  it("keeps short and long in one block each, short first, with the same rows", async () => {
     const { container } = await mount();
-    const row = container.querySelector('[data-row="ON_LEVEL"]');
-    expect(row?.textContent).toContain("L:SHORT_ON_LEVEL");
-    expect(row?.textContent).toContain("L:LONG_ON_LEVEL");
+    await fireEvent.click(screen.getByRole("option", { name: "Expert" }));
+    const blocks = [...container.querySelectorAll<HTMLElement>("[data-keypress]")];
+    expect(blocks.map((b) => b.dataset.keypress)).toEqual(["short", "long"]);
+    const [short, long] = blocks;
+    expect(short.textContent).toContain("L:SHORT_ON_LEVEL");
+    expect(short.textContent).not.toContain("L:LONG_");
+    expect(long.textContent).toContain("L:LONG_ON_LEVEL");
+    expect(long.textContent).not.toContain("L:SHORT_");
+    // Same rows in the same order, or the table columns would not line up.
+    const stems = (b: HTMLElement) =>
+      [...b.querySelectorAll<HTMLElement>("[data-row]")].map((r) => r.dataset.row);
+    expect(stems(short).length).toBeGreaterThan(1);
+    expect(stems(short)).toEqual(stems(long));
   });
 });
 

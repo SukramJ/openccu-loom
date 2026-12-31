@@ -17,6 +17,14 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or corrected.
 - **Profiles for direct links are known for many more pairs of devices**, among
   them links from motion detectors, displays and rotary controls.
+- **The settings of a direct link are grouped by keypress**: one coloured block for
+  the short and one for the long keypress, side by side where there is room,
+  otherwise one below the other. The link page uses the full window width.
+
+### Fixed
+
+- On large windows (from 1536 px) the link page showed the settings for short and
+  long keypress in turn instead of side by side (discussion #1394).
 
 ## [0.129.0] - 2026-12-30
 

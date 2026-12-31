@@ -96,6 +96,43 @@ test.describe('Link page (Profileinstellung)', () => {
     expect(decodeURIComponent(request.url())).toContain(`${RECEIVER}/link-ps/${SENDER}`);
     await expect(page.getByText('Link saved.')).toBeVisible();
   });
+
+  // Short and long belong side by side wherever a panel has the room, and
+  // a larger window must never take the table away again: two panels next
+  // to each other used to leave neither enough width for it.
+  for (const { width, table, panels } of [
+    { width: 700, table: false, panels: false },
+    { width: 1280, table: true, panels: false },
+    { width: 1600, table: true, panels: false },
+    { width: 1920, table: true, panels: true },
+  ]) {
+    test(`lays out short and long at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockDeviceLinkEditor(page, 0);
+      await page.goto(
+        `http://localhost:5173/app/#/links/${encodeURIComponent(SENDER)}/${encodeURIComponent(RECEIVER)}`,
+      );
+      const receiver = page.locator('[aria-labelledby="link-receiver-heading"]');
+      const sender = page.locator('[aria-labelledby="link-sender-heading"]');
+      const short = receiver.locator('[data-keypress="short"] [data-row="ON_TIME"]');
+      const long = receiver.locator('[data-keypress="long"] [data-row="ON_TIME"]');
+      await expect(short).toBeVisible();
+      await expect(long).toBeVisible();
+      await expect(sender.locator('[data-keypress="short"]')).toBeVisible();
+
+      const box = async (l: typeof short) => (await l.boundingBox())!;
+      const [s, l] = [await box(short), await box(long)];
+      if (table) {
+        expect(l.y).toBe(s.y);
+        expect(l.x).toBeGreaterThanOrEqual(s.x + s.width);
+      } else {
+        expect(l.y).toBeGreaterThanOrEqual(s.y + s.height);
+      }
+      const [from, to] = [await box(sender), await box(receiver)];
+      if (panels) expect(to.x).toBeGreaterThanOrEqual(from.x + from.width);
+      else expect(to.y).toBeGreaterThanOrEqual(from.y + from.height);
+    });
+  }
 });
 
 for (const theme of ['light', 'dark'] as const) {
