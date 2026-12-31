@@ -37,7 +37,7 @@ func TestSignatureVectorIsStable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := json.MarshalIndent(vector{string(module), string(Message(module)), key.ID, key.Public, sig.Value}, "", "  ")
+	got, err := json.MarshalIndent(vector{string(module), string(message(module)), key.ID, key.Public, sig.Value}, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,8 +76,8 @@ func TestVerifyRefusesWhatWasNotSigned(t *testing.T) {
 		"empty signature":   Verify(key, Signature{KeyID: key.ID}, module),
 		"key without bytes": Verify(Key{ID: key.ID}, sig, module),
 	} {
-		if !errors.Is(err, ErrInvalid) {
-			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
+		if !errors.Is(err, errInvalid) {
+			t.Errorf("%s: err = %v, want errInvalid", name, err)
 		}
 	}
 }
@@ -85,8 +85,8 @@ func TestVerifyRefusesWhatWasNotSigned(t *testing.T) {
 func TestSignRefusesAKeyOfAnotherPair(t *testing.T) {
 	private, _ := testKey(1)
 	_, other := testKey(2)
-	if _, err := Sign(private, other, []byte("x")); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("err = %v, want ErrInvalid", err)
+	if _, err := Sign(private, other, []byte("x")); !errors.Is(err, errInvalid) {
+		t.Fatalf("err = %v, want errInvalid", err)
 	}
 }
 

@@ -1,15 +1,15 @@
 {
-  "generated": "e7fba1f83",
-  "head": "e7fba1f83",
+  "generated": "8a7f67dd9",
+  "head": "8a7f67dd9",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6328,
-    "reachable": 4294,
-    "whitelisted": 1981,
+    "total_exported": 6334,
+    "reachable": 4296,
+    "whitelisted": 1985,
     "unreachable": 53
   },
   "by_package": [
@@ -1868,6 +1868,34 @@
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/watcher.go",
       "line": 96
+    },
+    {
+      "package": "internal/editorsign",
+      "identifier": "Key",
+      "reason": "used by script/editor_signature.go, which the release workflow and the maintainer run; it carries //go:build ignore and the analyzer builds with -tags=!ignore, so no production edge to it can exist",
+      "file": "internal/editorsign/editorsign.go",
+      "line": 39
+    },
+    {
+      "package": "internal/editorsign",
+      "identifier": "ReleaseKey",
+      "reason": "sole caller is script/editor_signature.go, which the release workflow and the maintainer run; it carries //go:build ignore and the analyzer builds with -tags=!ignore, so no production edge to it can exist",
+      "file": "internal/editorsign/editorsign.go",
+      "line": 56
+    },
+    {
+      "package": "internal/editorsign",
+      "identifier": "Sign",
+      "reason": "sole caller is script/editor_signature.go, which the release workflow and the maintainer run; it carries //go:build ignore and the analyzer builds with -tags=!ignore, so no production edge to it can exist",
+      "file": "internal/editorsign/editorsign.go",
+      "line": 78
+    },
+    {
+      "package": "internal/editorsign",
+      "identifier": "Verify",
+      "reason": "called by Sign and by script/editor_signature.go, which the release workflow and the maintainer run; it carries //go:build ignore and the analyzer builds with -tags=!ignore, so no production edge to it can exist",
+      "file": "internal/editorsign/editorsign.go",
+      "line": 95
     },
     {
       "package": "internal/health",
