@@ -1,5 +1,28 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.130.0
+
+- **Open and close move the slats of a blind too.** Close kept them at their
+  angle, so the blind stopped a few percent short of closed or did not react.
+- **The sliders for device and link settings no longer produce values such as
+  16.74065.** Temperatures move in steps of 0.5.
+- **The settings of a direct link are grouped by keypress**, and the page is much
+  shorter.
+- **The device data is on OpenCCU 3.89.16**: about 90 more models with a name and
+  a picture, and link profiles for many more pairs of devices.
+- **A session from a Home Assistant backup is no longer valid after a restore.**
+  Whoever logs in to Loom itself does so once more then.
+- An import of a backup is refused while ten or more imported ones are stored.
+- Names and texts with a character that a CCU cannot store, such as `€`, are
+  refused instead of arriving there changed.
+- New setting for an own reverse proxy in front of port 8119:
+  `north.rest.auth.trusted_proxies` limits login attempts per client.
+- After a logout and a login as another user, the page shows nothing of the user
+  before.
+- The add-on is built on Alpine 3.24.
+
+The full list is in the changelog of the project.
+
 ## 0.129.0
 
 This release tightens several defaults. Please update, and make a backup

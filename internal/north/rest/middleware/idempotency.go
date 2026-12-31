@@ -70,7 +70,7 @@ func Idempotency() func(http.Handler) http.Handler {
 }
 
 // idempotencyMiddleware builds the middleware against an
-// explicitly-supplied cache so tests can drive a controllable clock.
+// explicitly-supplied cache so tests can inspect and prefill it.
 func idempotencyMiddleware(cache *idempotencyCache) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

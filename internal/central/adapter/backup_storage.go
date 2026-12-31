@@ -71,8 +71,8 @@ type BackupStorageLocator interface {
 // through its own API.
 //
 // Returning [ErrRestoreUnsupported] keeps the adapter degraded —
-// operators still see the trigger / list / download paths, but the
-// SPA renders a clear "manual restore required" message.
+// operators still see the trigger / list / download paths, and a
+// restore answers 501 with "Backup restore is not configured".
 type BackupRestorer interface {
 	// Restore reinstalls the backup identified by id. Returns the
 	// (re-used) id so the caller can poll for completion via the

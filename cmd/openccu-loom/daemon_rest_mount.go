@@ -106,8 +106,9 @@ type restMountDeps struct {
 	addonUpdater   *addonupdate.Updater
 	groupsDomain   *adapter.GroupsDomain
 	deviceReloader *adapter.DeviceReloaderAdapter
-	// firmwareRefresher backs POST /devices/firmware/refresh (the same
-	// FirmwareDomain the WS `firmware.refresh` command uses).
+	// firmwareRefresher backs POST /devices/firmware/refresh (a
+	// stateless FirmwareDomain, like the one behind the WS
+	// `firmware.refresh` command).
 	firmwareRefresher *adapter.FirmwareDomain
 	// rpcRecorder is the shared RPC session recorder, constructed once in the
 	// composition root so the WS recording.* commands and these REST
@@ -747,8 +748,8 @@ func addonUpdateServiceFrom(u *addonupdate.Updater) handlers.AddonUpdateService 
 // alarmCodeAdminFrom converts the alarm service into the /alarm/codes CRUD
 // facade: a store-backed adapter that maps the wire DTOs onto the
 // argon2id-hashed alarm-code store (notes/concepts/alarm-concept.md §11). A nil
-// service or store yields a genuinely nil interface so the codes routes
-// serve 503 rather than panicking.
+// service or store yields a genuinely nil interface: without a store the codes
+// routes serve 503, without the service they are not mounted.
 func alarmCodeAdminFrom(s *alarm.Service) handlers.AlarmCodeAdmin {
 	if s == nil || s.Stores() == nil || s.Stores().Codes == nil {
 		return nil
@@ -894,7 +895,7 @@ func mountMCP(cfg *config.Config, d restMountDeps, router http.Handler, loginLim
 	// Rebuild the same two request-volume guards rest.NewRouter mounts —
 	// see the doc comment above for why the MCP path needs its own copy.
 	// Order mirrors the router: RateLimit closest to the handler,
-	// GuardBasicAuth right after Resolve.
+	// GuardBasicAuth outside it, behind Resolve and the login record.
 	if rl := buildRateLimitConfig(cfg); rl != nil {
 		mcpInner = middleware.RateLimit(*rl)(mcpInner)
 	}

@@ -4,6 +4,11 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.130.0
+
+- The add-on is built on Alpine 3.24.
+- **Version follows OpenCCU-Loom 0.130.0.**
+
 # 0.129.0
 
 - **Check before the update: an instance with an `http://` address needs

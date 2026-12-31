@@ -18,9 +18,8 @@ import (
 )
 
 // Compile-time guarantees that the cover-domain custom data points
-// satisfy the universal Source contract. Cover and Blind inherit
-// the write half (ServiceRegistry) by promotion through their
-// *generic.Float embed; Garage embeds payload.ServiceRegistry directly.
+// satisfy the universal Source contract. Cover and Garage embed
+// the write half (payload.ServiceRegistry) themselves; Blind has Cover's.
 // HADiscoveryEntityBuilder is also satisfied by all three types.
 var (
 	_ payload.Source                   = (*Cover)(nil)
@@ -124,8 +123,8 @@ const (
 	commandTokenStop  = "STOP"
 )
 
-// registerCoverServices wires the cover operations onto the
-// ServiceRegistry promoted via *generic.Float.
+// registerCoverServices wires the cover operations onto Cover's own
+// ServiceRegistry.
 func (c *Cover) registerCoverServices() {
 	c.RegisterService("open", func(ctx context.Context, _ map[string]any, priority hmenum.CommandPriority) error {
 		return c.Open(ctx, priority)

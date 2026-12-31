@@ -325,7 +325,7 @@ func (d *downloadBody) Write(p []byte) (int, error) {
 
 // BackupUploader stores an externally-supplied CCU backup so it becomes
 // restorable through the ordinary restore path. Implemented by the
-// filesystem backup storage via the cmd-layer adapter.
+// central adapter's BackupAdapter on the filesystem backup storage.
 type BackupUploader interface {
 	// SaveUploaded persists data under a generated id and returns the
 	// entry describing it.

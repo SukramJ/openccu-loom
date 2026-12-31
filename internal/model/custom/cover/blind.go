@@ -538,8 +538,8 @@ func (b *Blind) StopTilt(ctx context.Context, priority hmenum.CommandPriority) e
 }
 
 // IsStateChange reports whether either the vertical-position or the tilt
-// target differs from the last observed state. Pass NaN to indicate "don't
-// change this axis".
+// target differs from the last observed state. Both axes are always compared; use
+// [Blind.IsStateChangeArgs] to leave one out.
 func (b *Blind) IsStateChange(targetLevel, targetTilt float64) bool {
 	if b.Cover.IsStateChange(targetLevel) {
 		return true

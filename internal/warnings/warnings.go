@@ -155,8 +155,8 @@ func New(h HealthSource, diag DiagnosisSource, hubs HubSource, silences SilenceS
 
 // WithPairing adds the client-pairing feed. A separate wither rather
 // than a New parameter so the aggregator's callers grow one source at a
-// time without a signature churn; the composition root chains it at
-// construction, which the wiring pin drives.
+// time without a signature churn; the composition root calls it once
+// the pairing service exists.
 func (a *Aggregator) WithPairing(p PairingSource) *Aggregator {
 	a.pairing = p
 	return a

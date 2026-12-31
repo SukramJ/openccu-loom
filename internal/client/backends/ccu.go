@@ -101,8 +101,8 @@ func (b *CcuBackend) SetHTTPTransport(baseURL string, hc *http.Client, sessionID
 	b.sessionIDFn = sessionIDFn
 }
 
-// SetSessionRenewer wires a callback that forces a fresh JSON-RPC login and
-// returns the new session ID. The backup download calls it so the
+// SetSessionRenewer wires a callback that makes sure the JSON-RPC session is
+// valid and returns its ID. The backup download calls it so the
 // cp_security.cgi request always carries a valid session. Optional; without
 // it the download falls back to the current session ID from sessionIDFn.
 func (b *CcuBackend) SetSessionRenewer(fn func(ctx context.Context) (string, error)) {

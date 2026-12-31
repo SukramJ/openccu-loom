@@ -35,7 +35,7 @@ import (
 //  1. Nil → route not mounted (HTTP 404 from the chi.NotFound handler).
 //     The route is entirely absent from the mux tree, so clients get a
 //     clean 404 rather than a method-specific error. Examples:
-//     Devices (omits all /devices/* routes), Links (omits /devices/{addr}/links),
+//     Devices (omits the device reads), Links (omits /devices/{addr}/links),
 //     Backup (omits all /backups routes).
 //
 //  2. Nil → 503 service_unready. The route IS mounted but the handler
@@ -126,8 +126,8 @@ type Deps struct {
 	ParamsetApply handlers.ParamsetApplyService
 	// ConfigRepair backs POST /devices/{addr}/config/repair — rebuilding a
 	// device's stored MASTER configuration from its own paramset
-	// descriptions. The route is mounted with the device-admin routes; nil
-	// keeps it mounted answering 503.
+	// descriptions. The route does not depend on DeviceAdmin; nil keeps it
+	// mounted answering 503.
 	ConfigRepair handlers.DeviceConfigRepairService
 	// ParameterDeterminer backs
 	// POST /devices/{addr}/channels/{no}/paramsets/{key}/determine — the
@@ -190,16 +190,17 @@ type Deps struct {
 	// consumes at /api/v1/devices/{addr}/channels/{no}/ui-schema.
 	UISchema handlers.UISchemaService
 	// Links backs the direct-link (Direktverknüpfung) endpoints:
+	//   GET    /api/v1/links
 	//   GET    /api/v1/devices/{addr}/links
 	//   POST   /api/v1/devices/{addr}/links
+	//   POST   /api/v1/devices/{addr}/links/test
 	//   PATCH  /api/v1/devices/{addr}/links
 	//   DELETE /api/v1/devices/{addr}/links?sender=…&receiver=…
 	//   GET    /api/v1/devices/{addr}/channels/{no}/linkable-channels
 	Links handlers.LinksService
-	// Schedules drives the climate-schedule endpoints:
-	//   GET  /api/v1/devices/{addr}/channels/{no}/schedule
-	//   PUT  /api/v1/devices/{addr}/channels/{no}/schedule
-	//   POST /api/v1/devices/{addr}/channels/{no}/schedule/active-profile
+	// Schedules drives the climate-schedule endpoints: reading, writing and
+	// switching the profile per channel and per device, copying a schedule or a
+	// profile, and the overview GET /api/v1/schedules.
 	Schedules handlers.ScheduleService
 	// SystemStatus backs GET /api/v1/system/status — a bounded ring
 	// buffer of recent SystemStatusChangedEvents. Nil disables the
@@ -225,8 +226,8 @@ type Deps struct {
 
 	// ConfigAdmin backs the live-edit config endpoints (`GET|PUT|DELETE
 	// /config/sections/{section}`, `GET /config/effective`, `DELETE
-	// /config/fields/{path}`, `/ui/surfaces`). Nil leaves them unmounted; GET
-	// /config/schema stays.
+	// /config/fields/{path}`, `/ui/surfaces`, `/ui/editor-component`). Nil
+	// leaves them unmounted; GET /config/schema stays.
 	ConfigAdmin handlers.ConfigAdminService
 	// SectionApplier hands a saved section to the subsystem it configures
 	// so the change takes effect without a restart. Nil means every save
@@ -314,7 +315,8 @@ type Deps struct {
 	// CentralAdmin backs the SQLite-backed `/centrals` CRUD.
 	CentralAdmin handlers.CentralAdminService
 	// Discovery backs the SSDP CCU-discovery endpoints
-	// (`/api/v1/centrals/discovered*`). Nil disables them (list returns empty).
+	// (`/api/v1/centrals/discovered*`). Nil leaves them
+	// unmounted.
 	Discovery *handlers.DiscoveryDeps
 
 	// MQTTReload backs POST /admin/mqtt/reload. Nil disables the
@@ -538,8 +540,8 @@ type Deps struct {
 	// (`/diagnostics/log-level`). Nil disables it.
 	LogDefaultLevel handlers.LogDefaultLevelService
 	// RPCRecorder backs the `/diagnostics/rpc-recording*` endpoints — the
-	// XML/JSON-RPC session recorder for deterministic replay. Nil disables
-	// them (returns 503 / empty list).
+	// XML/JSON-RPC session recorder for deterministic replay. Nil leaves
+	// them unmounted.
 	RPCRecorder handlers.RPCRecorderService
 	// Introspect backs the live-introspection diagnostics endpoints
 	// (`GET /diagnostics/reliability`, `GET /diagnostics/eventbus/tap`).

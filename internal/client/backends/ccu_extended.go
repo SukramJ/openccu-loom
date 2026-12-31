@@ -544,9 +544,7 @@ func (b *CcuBackend) GetHeatingGroupList(ctx context.Context) (string, error) {
 
 // GetAllDeviceData implements Operations. Fetches all current data-point
 // values for all devices on the interface, keyed channelAddress → parameter
-// → value. Both branches below produce that one grammar; it is the shape the
-// wrapping call documents, and a caller that has to ask which branch answered
-// has no contract at all.
+// → value.
 //
 // When a ScriptRunner is wired in (via [CcuBackend.SetScriptRunner]), the
 // operation runs the fetch_all_device_data ReGa script, which requires the
@@ -669,8 +667,8 @@ func (b *CcuBackend) CreateBackupAndDownload(ctx context.Context, maxWaitTime, _
 //
 // Critically, the CGI answers an unauthenticated request with HTTP 200 + an
 // HTML login page (not a 401), so a stale session would otherwise be saved as
-// a bogus "backup". To avoid that we force a fresh login first and reject any
-// non-archive response.
+// a bogus "backup". To avoid that we have the session renewed first and reject
+// any non-archive response.
 func (b *CcuBackend) downloadBackup(ctx context.Context) ([]byte, error) {
 	sid, err := b.backupSessionID(ctx)
 	if err != nil {

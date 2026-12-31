@@ -1241,8 +1241,8 @@ func (c *NorthMatterCommissioning) UnmarshalYAML(value *yaml.Node) error {
 // stored section onto the config the YAML tier already produced, and its
 // contract is that a key the payload omits keeps the value underneath —
 // an unconditional overwrite would zero the operator's setup code the
-// moment a single stored row omits that one leaf, silently leaving the
-// Matter bridge advertising with no pairing handler attached.
+// moment a single stored row omits that one leaf, and the bridge would run on
+// a random passcode instead.
 func (c *NorthMatterCommissioning) UnmarshalJSON(data []byte) error {
 	type alias NorthMatterCommissioning
 	aux := &struct {
@@ -3479,8 +3479,8 @@ func (m NorthMQTT) ValidateForSave() error {
 //
 // Required when enabled:
 //   - mqtt.broker_url — must be non-empty and parse as a valid URL whose
-//     scheme is one of tcp, mqtt, tls, ssl, mqtts (empty scheme is also
-//     accepted for bare host:port shorthand).
+//     scheme is one of tcp, mqtt, tls, ssl, mqtts or is missing
+//     (`//host:port`), and that names a host.
 //
 // Checked when set (see [validateMQTTTLS]):
 //   - mqtt.tls_ca_file / mqtt.tls_insecure_skip_verify — a TLS scheme,
