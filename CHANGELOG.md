@@ -6,6 +6,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.131.0] - 2026-12-31
+
+A state the CCU has not reported yet is shown as unknown, and releases sign the
+device editor for Home Assistant. The database stays compatible with 0.130.0.
+
 ### Added
 
 - **Releases sign the device editor.** `GET /api/v1/ui/editor-component` carries the
@@ -20,12 +25,17 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and Home Assistant shows "unknown" over MQTT. The same holds for a lock or a
   garage door that reports its own position as unknown. Thermostats keep their
   defaults.
+- **Diagnostic reports hide more identifiers** (go-openccu-data v0.6.8): serial
+  numbers in more spellings, BidCos addresses in lower case and MAC addresses
+  without separators.
 
 ### Fixed
 
 - The lock tile on the device page shows the state OpenCCU-Loom has determined for
   the lock, for BidCos and HmIP locks alike, and offers both commands while the
   state is not known.
+- The embedded device data has complete texts for a few settings that were cut off
+  or ran together, and no stray `<br />` at the end of profile descriptions.
 
 ## [0.130.0] - 2026-12-31
 
