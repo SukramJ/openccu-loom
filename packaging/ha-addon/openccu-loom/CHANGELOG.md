@@ -1,5 +1,19 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.131.0
+
+- **A state the CCU has not reported yet is shown as unknown.** Until the first
+  report, Home Assistant shows "unknown" for locks, sirens, lights, covers, garage
+  doors and valves over MQTT. An automation that reacts to such a state may see
+  "unknown" for a short time after a start.
+- **The lock tile shows the right state** for BidCos and HmIP locks, and offers
+  both commands while the state is not known.
+- **Releases sign the device editor**, so that the Homematic(IP) Local integration
+  can check where it comes from.
+- Diagnostic reports hide more identifiers.
+
+The full list is in the changelog of the project.
+
 ## 0.130.0
 
 - **Open and close move the slats of a blind too.** Close kept them at their
