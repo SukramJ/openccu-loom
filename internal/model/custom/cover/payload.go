@@ -69,16 +69,17 @@ func (c *Cover) Config() payload.ConfigPayload {
 // `current_position` is emitted unconditionally when the cover declares
 // SupportsPosition — HA's `position_template` references
 // `value_json.val.current_position` and logs a warning on every retained-state
-// rebroadcast where the key is missing, before the CCU has reported the
-// actual level. Defaults to 0 (closed) until the first wire event arrives.
+// rebroadcast where the key is missing. `current_position` and `state` are
+// null until the CCU has reported the level, see [coverStateString].
 func (c *Cover) State() payload.StatePayload {
 	if c == nil {
 		return nil
 	}
+	pos, ok := c.Position()
 	out := &payload.CoverState{
-		State: coverStateString(c.IsClosed(), c.IsOpening(), c.IsClosing()),
+		State: coverStateString(ok, c.IsClosed(), c.IsOpening(), c.IsClosing()),
 	}
-	if pos, ok := c.Position(); ok {
+	if ok {
 		// OpenFraction rounds. Truncating LEVEL × 100 reports 29 %, 57 %
 		// and 58 % one percent low — those three levels are just below an
 		// exact hundredth in binary64 — so the HA slider snapped back one
@@ -87,11 +88,6 @@ func (c *Cover) State() payload.StatePayload {
 		v := pos.OpenFraction()
 		out.CurrentPosition = &v
 		lv := pos.Level()
-		out.Level = &lv
-	} else if c.Capabilities.SupportsPosition {
-		v := 0
-		out.CurrentPosition = &v
-		lv := 0.0
 		out.Level = &lv
 	}
 	if dir, ok := c.Direction(); ok {
@@ -205,29 +201,24 @@ func (b *Blind) Config() payload.ConfigPayload {
 // Availability rides on its own MQTT topic (eventbridge.markAvailability).
 // `current_position` and `current_tilt_position` are emitted
 // unconditionally so that the position_template / tilt_status_template
-// references never log a missing-key warning. Defaults to 0 until the
-// first wire event arrives.
+// references never log a missing-key warning. Each is null until the CCU has
+// reported that axis.
 func (b *Blind) State() payload.StatePayload {
 	if b == nil {
 		return nil
 	}
+	pos, ok := b.Position()
 	out := &payload.BlindState{
-		State: coverStateString(b.IsClosed(), b.IsOpening(), b.IsClosing()),
+		State: coverStateString(ok, b.IsClosed(), b.IsOpening(), b.IsClosing()),
 	}
-	if pos, ok := b.Position(); ok {
+	if ok {
 		// Rounded for the same reason as [Cover.State].
-		out.CurrentPosition = pos.OpenFraction()
-		lv := pos.Level()
-		out.Level = &lv
-	} else if b.Capabilities.SupportsPosition {
-		out.CurrentPosition = 0
+		out.CurrentPosition = new(pos.OpenFraction())
+		out.Level = new(pos.Level())
 	}
 	if tilt, ok := b.TiltPosition(); ok {
-		out.CurrentTiltPosition = tilt.OpenFraction()
-		out.TiltLevel = tilt.Level()
-	} else {
-		out.CurrentTiltPosition = 0
-		out.TiltLevel = 0.0
+		out.CurrentTiltPosition = new(tilt.OpenFraction())
+		out.TiltLevel = new(tilt.Level())
 	}
 	if dir, ok := b.Direction(); ok {
 		out.Direction = directionString(dir)
@@ -316,14 +307,15 @@ func (g *Garage) State() payload.StatePayload {
 	if g == nil {
 		return nil
 	}
+	pos, ok := g.Position()
 	out := &payload.GarageState{
-		State: coverStateString(g.IsClosed(), g.IsOpening(), g.IsClosing()),
+		State: coverStateString(ok, g.IsClosed(), g.IsOpening(), g.IsClosing()),
 	}
 	if s, ok := g.DoorState(); ok {
 		out.DoorState = string(s)
 	}
-	if pos, ok := g.Position(); ok {
-		out.CurrentPosition = pos.OpenFraction()
+	if ok {
+		out.CurrentPosition = new(pos.OpenFraction())
 	}
 	return out
 }
@@ -365,17 +357,29 @@ func directionString(d CoverDirection) string {
 // opening > closing > closed > open.
 // "stopped" is not emitted here — direction-based STOP is expressed via
 // directionString; the state field represents the cover's gross position.
-func coverStateString(isClosed, isOpening, isClosing bool) string {
-	if isOpening {
-		return "opening"
+//
+// Without a known position and a movement the state is nil, which the
+// template renders as "None" and Home Assistant's cover takes as "state
+// unknown".
+func coverStateString(known, isClosed, isOpening, isClosing bool) *string {
+	switch {
+	case isOpening:
+		return new("opening")
+	case isClosing:
+		return new("closing")
+	case !known:
+		return nil
+	case isClosed:
+		return new("closed")
 	}
-	if isClosing {
-		return "closing"
-	}
-	if isClosed {
-		return "closed"
-	}
-	return "open"
+	return new("open")
+}
+
+// valueOrNothing is the template that renders the aggregate's key, and nothing
+// while it is null. Home Assistant's cover ignores an empty position and logs
+// a warning for every other text that is no number, "None" included.
+func valueOrNothing(key string) string {
+	return "{{ value_json.val." + key + " if value_json.val." + key + " is not none else '' }}"
 }
 
 func subDPKeysAsStrings(keys []hmtypes.DataPointKey) []string {
@@ -431,7 +435,7 @@ func (e *coverEntity) BuildDiscovery(ctx hadiscovery.Context, comp *hadiscovery.
 		fields.PositionOpen = new(100)
 		fields.PositionClosed = new(0)
 		fields.PositionTopic = comp.StateTopic
-		fields.PositionTemplate = "{{ value_json.val.current_position }}"
+		fields.PositionTemplate = valueOrNothing("current_position")
 	}
 	if e.setPosition {
 		fields.SetPositionTopic = e.MethodTopic(ctx, "set_position")
@@ -441,7 +445,7 @@ func (e *coverEntity) BuildDiscovery(ctx hadiscovery.Context, comp *hadiscovery.
 		// set_tilt is a distinct named action. The slats are open at 100
 		// and closed at 0, as the aggregate reports them.
 		fields.TiltStatusTopic = comp.StateTopic
-		fields.TiltStatusTemplate = "{{ value_json.val.current_tilt_position }}"
+		fields.TiltStatusTemplate = valueOrNothing("current_tilt_position")
 		fields.TiltCommandTopic = e.MethodTopic(ctx, "set_tilt")
 		fields.TiltCommandTemplate = "{{ (value | float / 100) }}"
 		// Open at 100 and closed at 0 are Home Assistant's defaults and stay

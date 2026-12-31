@@ -498,7 +498,7 @@ func TestSirenConfigPayloadNilReceiverReturnsNil(t *testing.T) {
 	}
 }
 
-func TestSirenStatePayloadOff(t *testing.T) {
+func TestSirenStatePayloadUnknownThenOff(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, "x", &stubWriter{}, custom.SirenCapabilities{SupportsAcoustic: true})
@@ -506,8 +506,13 @@ func TestSirenStatePayloadOff(t *testing.T) {
 	if !ok || p == nil {
 		t.Fatal("StatePayload must return a non-nil *payload.SirenState")
 	}
-	if p.State != "off" {
-		t.Errorf("StatePayload state = %v, want off (not yet observed)", p.State)
+	if p.State != nil {
+		t.Errorf("StatePayload state before observation = %q, want null", *p.State)
+	}
+	r.acousticActiveDP.OnEvent(false)
+	p, _ = r.siren.State().(*payload.SirenState)
+	if textOf(p.State) != "off" {
+		t.Errorf("StatePayload state = %v, want off", textOf(p.State))
 	}
 }
 
@@ -520,8 +525,8 @@ func TestSirenStatePayloadOn(t *testing.T) {
 	if !ok || p == nil {
 		t.Fatal("StatePayload must return a non-nil *payload.SirenState")
 	}
-	if p.State != "on" {
-		t.Errorf("StatePayload state = %v, want on", p.State)
+	if textOf(p.State) != "on" {
+		t.Errorf("StatePayload state = %v, want on", textOf(p.State))
 	}
 }
 
@@ -698,16 +703,21 @@ func TestSmokeSirenConfigPayload(t *testing.T) {
 	}
 }
 
-func TestSmokeSirenStatePayloadIdleOff(t *testing.T) {
+func TestSmokeSirenStatePayloadUnknownThenIdleOff(t *testing.T) {
 	t.Parallel()
 
-	s, _, _ := newSmokeSirenRig(t)
+	s, _, statusDP := newSmokeSirenRig(t)
 	p, ok := s.State().(*payload.SmokeSirenState)
 	if !ok || p == nil {
 		t.Fatal("SmokeSiren.StatePayload must return a non-nil *payload.SmokeSirenState")
 	}
-	if p.State != "off" {
-		t.Errorf("SmokeSiren.StatePayload state = %v, want off before observation", p.State)
+	if p.State != nil {
+		t.Errorf("SmokeSiren.StatePayload state before observation = %q, want null", *p.State)
+	}
+	fireSmokeStatus(t, statusDP, string(SmokeStatusIdleOff))
+	p, _ = s.State().(*payload.SmokeSirenState)
+	if textOf(p.State) != "off" {
+		t.Errorf("SmokeSiren.StatePayload state = %v, want off in IDLE_OFF", textOf(p.State))
 	}
 }
 
@@ -720,8 +730,8 @@ func TestSmokeSirenStatePayloadOn(t *testing.T) {
 	if !ok || p == nil {
 		t.Fatal("SmokeSiren.StatePayload must return a non-nil *payload.SmokeSirenState")
 	}
-	if p.State != "on" {
-		t.Errorf("SmokeSiren.StatePayload state = %v, want on in PRIMARY_ALARM", p.State)
+	if textOf(p.State) != "on" {
+		t.Errorf("SmokeSiren.StatePayload state = %v, want on in PRIMARY_ALARM", textOf(p.State))
 	}
 }
 
@@ -1175,8 +1185,8 @@ func TestSoundPlayerStatePayload(t *testing.T) {
 	if !ok || p == nil {
 		t.Fatal("SoundPlayer.StatePayload must return a non-nil *payload.SoundPlayerState")
 	}
-	if p.State != "off" {
-		t.Errorf("SoundPlayer.StatePayload state = %v, want off before observation", p.State)
+	if p.State != nil {
+		t.Errorf("SoundPlayer.StatePayload state before observation = %q, want null", *p.State)
 	}
 }
 
@@ -1649,4 +1659,12 @@ func TestSirenValidateTone_AcceptsKnownTone(t *testing.T) {
 	if err := s.ValidateTone("FREQUENCY_RISING"); err != nil {
 		t.Fatalf("expected nil for known tone, got %v", err)
 	}
+}
+
+// textOf renders an optional state value, "<nil>" while it is not known.
+func textOf(p *string) string {
+	if p == nil {
+		return "<nil>"
+	}
+	return *p
 }

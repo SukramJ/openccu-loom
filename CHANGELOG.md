@@ -6,6 +6,21 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **A state the CCU has not reported yet is shown as unknown.** Until the first
+  report, locks, sirens, sound players, lights, covers, blinds, garage doors and
+  valves have the value `null` in the REST and WebSocket interface (API 21.28.0),
+  and Home Assistant shows "unknown" over MQTT. The same holds for a lock or a
+  garage door that reports its own position as unknown. Thermostats keep their
+  defaults.
+
+### Fixed
+
+- The lock tile on the device page shows the state OpenCCU-Loom has determined for
+  the lock, for BidCos and HmIP locks alike, and offers both commands while the
+  state is not known.
+
 ## [0.130.0] - 2026-12-31
 
 Link settings, sliders and blinds work better, and several follow-ups to the

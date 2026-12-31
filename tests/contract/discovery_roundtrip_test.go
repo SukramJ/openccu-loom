@@ -25,8 +25,8 @@
 // The Jinja2 engine is approximated by a minimal Go renderer (see
 // jinja_helpers.go) covering the exact filter/test subset openccu-loom's
 // templates use: `lower`, `int`, `float`, `default`, `is defined`,
-// `tojson`, plus the `{% if value_json.<field> %}…{% else %}…{% endif %}`
-// truthiness branch the irrigation-valve builder emits (renderJinjaBoolIfElse).
+// `tojson`. Templates that branch go through the fuller hajinja renderer
+// (renderHA).
 //
 // The aggregate components (cover / climate / siren / valve) are driven
 // from their REAL custom-DP HADiscoveryPayload builders (ADR 0010) — the
@@ -38,7 +38,6 @@ package contract
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -47,12 +46,14 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/internal/model/custom/climate"
 	"github.com/SukramJ/openccu-loom/internal/model/custom/cover"
+	"github.com/SukramJ/openccu-loom/internal/model/custom/lock"
 	"github.com/SukramJ/openccu-loom/internal/model/custom/siren"
 	"github.com/SukramJ/openccu-loom/internal/model/custom/valve"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	mqtt "github.com/SukramJ/openccu-loom/internal/north/mqtt"
 	pload "github.com/SukramJ/openccu-loom/internal/payload"
+	"github.com/SukramJ/openccu-loom/internal/testsupport/hajinja"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
@@ -259,52 +260,15 @@ func mustBodyString(t *testing.T, body map[string]any, key string) string {
 	return s
 }
 
-// boolIfElseRe matches the minimal `{% if value_json.<field> %}A{% else
-// %}B{% endif %}` truthiness branch the irrigation-valve builder emits
-// ([valve.Irrigation.HADiscoveryEntity]). The stock renderJinja
-// only handles the `is defined` guard, so this dedicated renderer covers
-// the boolean if/else shape without pulling a full Jinja engine into the
-// contract suite.
-var boolIfElseRe = regexp.MustCompile(`(?s)\{%\s*if\s+value_json\.([\w.]+)\s*%\}(.*?)\{%\s*else\s*%\}(.*?)\{%\s*endif\s*%\}`)
-
-// renderJinjaBoolIfElse renders the valve/irrigation truthiness template
-// against a status object, returning the true-branch text when the
-// referenced boolean field is truthy and the false-branch otherwise.
-func renderJinjaBoolIfElse(t *testing.T, template, envelope string) string {
+// renderHA renders a value template the way Home Assistant does, jinja's
+// tests and branches included, which the stock renderJinja does not cover.
+func renderHA(t *testing.T, template, envelope string) string {
 	t.Helper()
-	m := boolIfElseRe.FindStringSubmatch(template)
-	if m == nil {
-		t.Fatalf("template %q is not a value_json.<field> if/else branch", template)
+	got, err := hajinja.RenderValue(template, envelope)
+	if err != nil {
+		t.Fatalf("template %q on %q: %v", template, envelope, err)
 	}
-	field, truePart, falsePart := m[1], m[2], m[3]
-	var vj map[string]any
-	if err := json.Unmarshal([]byte(envelope), &vj); err != nil {
-		t.Fatalf("envelope %q is not JSON: %v", envelope, err)
-	}
-	// The field may be nested — `val.is_open` reads the document the status
-	// object carries (ADR 0083).
-	var cur any = vj
-	for _, part := range strings.Split(field, ".") {
-		obj, ok := cur.(map[string]any)
-		if !ok {
-			cur = nil
-			break
-		}
-		cur = obj[part]
-	}
-	truthy := false
-	switch v := cur.(type) {
-	case bool:
-		truthy = v
-	case float64:
-		truthy = v != 0
-	case string:
-		truthy = v != "" && v != "false"
-	}
-	if truthy {
-		return strings.TrimSpace(truePart)
-	}
-	return strings.TrimSpace(falsePart)
+	return got
 }
 
 // --- switch -----------------------------------------------------------------
@@ -572,8 +536,11 @@ func TestDiscoveryRoundTrip_Cover(t *testing.T) {
 
 	// position_template must render the numeric current_position field.
 	posTemplate := mustBodyString(t, body, "position_template")
-	if got := renderJinja(t, posTemplate, openEnv); got != "75" {
+	if got := renderHA(t, posTemplate, openEnv); got != "75" {
 		t.Errorf("cover position_template render = %q, want %q", got, "75")
+	}
+	if got := renderHA(t, posTemplate, closedEnv); got != "0" {
+		t.Errorf("cover position_template render at the bottom = %q, want %q", got, "0")
 	}
 
 	// optimistic must be false so HA waits for the CCU echo.
@@ -714,8 +681,7 @@ func buildModulatingBody(t *testing.T) map[string]any {
 }
 
 // TestDiscoveryRoundTrip_Valve drives the ACTUAL valve-builder output for
-// both flavours. The irrigation builder emits the `{% if
-// value_json.is_open %}open{% else %}closed{% endif %}` truthiness branch
+// both flavours. The irrigation builder branches on `value_json.is_open`
 // ([valve.Irrigation.HADiscoveryEntity]) — the bare
 // `{{ value_json.is_open }}` form would render Python's `True`/`False`
 // and match no state_open / state_closed permutation, leaving HA logging
@@ -739,10 +705,10 @@ func TestDiscoveryRoundTrip_Valve(t *testing.T) {
 		if !strings.Contains(valueTemplate, "{% if") {
 			t.Errorf("irrigation value_template %q must use the {%% if %%} branch", valueTemplate)
 		}
-		if got := renderJinjaBoolIfElse(t, valueTemplate, rtDocStatus(t, `{"is_open":true}`)); got != stateOpen {
+		if got := renderHA(t, valueTemplate, rtDocStatus(t, `{"is_open":true}`)); got != stateOpen {
 			t.Errorf("irrigation open render = %q, want state_open %q", got, stateOpen)
 		}
-		if got := renderJinjaBoolIfElse(t, valueTemplate, rtDocStatus(t, `{"is_open":false}`)); got != stateClosed {
+		if got := renderHA(t, valueTemplate, rtDocStatus(t, `{"is_open":false}`)); got != stateClosed {
 			t.Errorf("irrigation closed render = %q, want state_closed %q", got, stateClosed)
 		}
 		// Binary irrigation must NOT report a position.
@@ -764,6 +730,78 @@ func TestDiscoveryRoundTrip_Valve(t *testing.T) {
 			t.Errorf("modulating reports_position = %v, want true", body["reports_position"])
 		}
 	})
+}
+
+// --- unknown state ----------------------------------------------------------
+
+// TestDiscoveryRoundTrip_UnknownUntilReported renders the state of devices the
+// CCU has not reported yet through the templates of their own discovery
+// config. Home Assistant's lock, siren, valve and cover take the text "None"
+// as "state unknown"; the cover's position and tilt topics warn about it and
+// ignore an empty text, so those render nothing.
+func TestDiscoveryRoundTrip_UnknownUntilReported(t *testing.T) {
+	t.Parallel()
+	w := roundtripWriter{}
+	newChannel := func(addr, kind string) *device.Channel {
+		d := device.New(device.Config{InterfaceID: "HmIP-RF", Address: addr})
+		return d.AddChannel(addr+":1", 1, kind, hmenum.ParamsetKeyValues)
+	}
+	coverCh := newChannel("UNKNOWN001", "BLIND")
+	rtPutFloat(coverCh, coverCh.Address, hmenum.ParameterLevel, w)
+	rtPutFloat(coverCh, coverCh.Address, hmenum.ParameterLevel2, w)
+	irrigationCh := newChannel("UNKNOWN002", "IRRIGATION_VALVE")
+	rtPutSwitch(irrigationCh, irrigationCh.Address, hmenum.ParameterState, w)
+	modulatingCh := newChannel("UNKNOWN003", "MODULATING_VALVE")
+	rtPutFloat(modulatingCh, modulatingCh.Address, hmenum.ParameterLevel, w)
+	caps := custom.CoverCapabilities{SupportsPosition: true, SupportsTilt: true}
+
+	for _, tc := range []struct {
+		name   string
+		source interface {
+			pload.Source
+			pload.HADiscoveryEntityBuilder
+		}
+		want map[string]string
+	}{
+		{
+			"lock", lock.New(lock.Config{Channel: newChannel("UNKNOWN004", "DOOR_LOCK"), Writer: w, Kind: lock.KindIP}),
+			map[string]string{"value_template": "None"},
+		},
+		{
+			"siren", siren.New(siren.Config{Writer: w}),
+			map[string]string{"state_value_template": "None"},
+		},
+		{
+			"irrigation valve", valve.NewIrrigation(irrigationCh, custom.RebasedChannelGroupConfig{}),
+			map[string]string{"value_template": "None"},
+		},
+		{
+			"modulating valve", valve.NewModulating(modulatingCh, custom.RebasedChannelGroupConfig{}),
+			map[string]string{"value_template": "None"},
+		},
+		{
+			"cover", cover.New(cover.Config{Channel: coverCh, Writer: w, Capabilities: caps}),
+			map[string]string{"value_template": "None", "position_template": ""},
+		},
+		{
+			"blind", cover.NewBlind(cover.BlindConfig{Channel: coverCh, Writer: w, Capabilities: caps}),
+			map[string]string{"value_template": "None", "position_template": "", "tilt_status_template": ""},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			state, err := json.Marshal(tc.source.State())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, body := haEntityBody(t, tc.source.HADiscoveryEntity(), roundtripDiscoveryCtx{})
+			for key, want := range tc.want {
+				if got := renderHA(t, mustBodyString(t, body, key), rtDocStatus(t, string(state))); got != want {
+					t.Errorf("%s of %s = %q, want %q", key, state, got, want)
+				}
+			}
+		})
+	}
 }
 
 // --- event ------------------------------------------------------------------

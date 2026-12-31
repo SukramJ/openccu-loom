@@ -73,9 +73,9 @@ func newRGBWLightRig(t *testing.T, address string, w Writer) *RGBWLight {
 	})
 }
 
-// --- 1. Light: default state OFF before any observation ---
+// --- 1. Light: unknown before any observation ---
 
-func TestLightStatePayload_DefaultStateOff(t *testing.T) {
+func TestLightStatePayload_UnknownBeforeObservation(t *testing.T) {
 	t.Parallel()
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 
@@ -83,8 +83,8 @@ func TestLightStatePayload_DefaultStateOff(t *testing.T) {
 	if p == nil {
 		t.Fatalf("StatePayload missing 'state' key; payload=%v", p)
 	}
-	if p.State != "OFF" {
-		t.Errorf("unobserved light: state = %q, want OFF", p.State)
+	if p.State != nil {
+		t.Errorf("unobserved light: state = %q, want null", *p.State)
 	}
 	if p.Brightness != nil {
 		t.Error("'brightness' must not appear before first observation")
@@ -104,10 +104,10 @@ func TestLightStatePayload_OnAndBrightness(t *testing.T) {
 	level.OnEvent(0.5)
 	p, _ := l.State().(*payload.LightState)
 
-	if p == nil || p.State != "ON" {
+	if p == nil || textOf(p.State) != "ON" {
 		state := ""
 		if p != nil {
-			state = p.State
+			state = textOf(p.State)
 		}
 		t.Errorf("level=0.5 → state %q, want ON", state)
 	}
@@ -122,10 +122,10 @@ func TestLightStatePayload_OnAndBrightness(t *testing.T) {
 	// 0 % level → state OFF
 	level.OnEvent(0)
 	p2, _ := l.State().(*payload.LightState)
-	if p2 == nil || p2.State != "OFF" {
+	if p2 == nil || textOf(p2.State) != "OFF" {
 		state := ""
 		if p2 != nil {
-			state = p2.State
+			state = textOf(p2.State)
 		}
 		t.Errorf("level=0 → state %q, want OFF", state)
 	}
@@ -218,8 +218,8 @@ func TestFixedColorLightStatePayload_NoColorKey(t *testing.T) {
 	if p.Color != nil {
 		t.Error("FixedColorLight StatePayload must not contain a 'color' key")
 	}
-	if p.State == "" {
-		t.Error("FixedColorLight StatePayload must contain 'state'")
+	if p.State != nil {
+		t.Errorf("unobserved FixedColorLight: state = %q, want null", *p.State)
 	}
 }
 
@@ -333,4 +333,12 @@ func TestRGBWLightStatePayload_RGBWKeepsHSAndKelvin(t *testing.T) {
 	if p.ColorTempKelvin == nil || *p.ColorTempKelvin != 5000 {
 		t.Errorf("color_temp_kelvin = %v, want 5000", p.ColorTempKelvin)
 	}
+}
+
+// textOf renders an optional state value, "<nil>" while it is not known.
+func textOf(p *string) string {
+	if p == nil {
+		return "<nil>"
+	}
+	return *p
 }

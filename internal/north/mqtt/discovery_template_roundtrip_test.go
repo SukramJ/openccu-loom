@@ -313,6 +313,54 @@ type rtCase struct {
 	body map[string]any
 	// platform is the HA component the config was published under.
 	platform string
+	// unknown says that the published aggregate is one the CCU has not
+	// reported yet. Its state must render as [haUnknown] and its position and
+	// tilt as nothing: Home Assistant's cover ignores an empty position and
+	// logs a warning for a text that is no number (mqtt/cover.py,
+	// _position_message_received and tilt_payload_received).
+	unknown bool
+}
+
+// haUnknown is the text Home Assistant's lock, siren, valve and cover take as
+// "state unknown" (PAYLOAD_NONE in mqtt/const.py; the lock's payload_reset
+// defaults to it).
+const haUnknown = "None"
+
+// reportedState is the aggregate st with its main values filled in, as the
+// model gives them out once the CCU has reported them, and whether st has such
+// values and lacks them.
+func reportedState(t *testing.T, st pload.StatePayload) (pload.StatePayload, bool) {
+	t.Helper()
+	switch v := st.(type) {
+	case *pload.LockState:
+		out := *v
+		out.LockState, out.IsLocked = new("LOCKED"), new(true)
+		return &out, v.LockState == nil
+	case *pload.SirenState:
+		return &pload.SirenState{State: new("on")}, v.State == nil
+	case *pload.SmokeSirenState:
+		return &pload.SmokeSirenState{State: new("on")}, v.State == nil
+	case *pload.SoundPlayerState:
+		return &pload.SoundPlayerState{State: new("on")}, v.State == nil
+	case *pload.IrrigationValveState:
+		return &pload.IrrigationValveState{IsOpen: new(true)}, v.IsOpen == nil
+	case *pload.ModulatingValveState:
+		return &pload.ModulatingValveState{CurrentLevelPct: new(40.0)}, v.CurrentLevelPct == nil
+	case *pload.CoverState:
+		return &pload.CoverState{State: new("open"), CurrentPosition: new(40)}, v.State == nil
+	case *pload.BlindState:
+		return &pload.BlindState{
+			State: new("open"), CurrentPosition: new(40), CurrentTiltPosition: new(0), TiltLevel: new(0.0),
+		}, v.State == nil
+	case *pload.GarageState:
+		return &pload.GarageState{State: new("closed"), CurrentPosition: new(0)}, v.State == nil
+	case *pload.LightState:
+		return &pload.LightState{State: new("ON")}, v.State == nil
+	case *pload.ClimateState, *pload.SwitchState, *pload.TextDisplayState:
+		return st, false
+	}
+	t.Fatalf("aggregate %T is not known here: say which of its values are null until the CCU reports them", st)
+	return nil, false
 }
 
 // checkCase feeds every topic the body reads that nothing published yet,
@@ -367,6 +415,16 @@ func (r *rtRig) checkCase(c rtCase) {
 			var obj map[string]any
 			if json.Unmarshal([]byte(got), &obj) != nil {
 				t.Errorf("%s: json_attributes_template renders %q, not a JSON object — HA drops the attributes", c.name, got)
+			}
+			continue
+		}
+		if c.unknown {
+			want := ""
+			if key == "state_topic" {
+				want = haUnknown
+			}
+			if got != want {
+				t.Errorf("%s: %s renders %q through %q over the unknown state %s, want %q", c.name, tmplKey, got, tmpl, payload, want)
 			}
 			continue
 		}
@@ -528,32 +586,19 @@ func TestEveryDiscoveredTemplateReadsWhatItsPublisherWrites(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s: no entity", c.name)
 			}
-			body := rtDecodeBody(t, c.name, buf)
-			r := newRTRig(t, aggregateGoldenBase, aggregateGoldenCentral)
-			if c.source != nil {
-				src := c.source(t)
-				st, _ := body["state_topic"].(string)
-				if st == "" {
-					st, _ = body["mode_state_topic"].(string)
-				}
-				// The light reads its `ha` twin; the publisher is addressed
-				// by the status item both come from.
-				if rest, isHA := strings.CutPrefix(st, naming.HATopic(r.base)); isHA {
-					st = naming.StatusTopic(r.base) + rest
-				}
-				if it := r.itemOf(st); len(it) == 6 && it[4] == "custom" {
-					ch, _ := strconv.Atoi(it[3])
-					slot := pload.TopicSlot{Address: it[2], Channel: ch, Bucket: pload.BucketCustom, Parameter: it[5]}
-					if err := r.bridge.PublishCustomDPState(r.ctx, it[0], it[1], slot, src.State()); err != nil {
-						t.Fatalf("%s: publish aggregate: %v", c.name, err)
-					}
-				}
+			if c.source == nil {
+				r := newRTRig(t, aggregateGoldenBase, aggregateGoldenCentral)
+				r.checkCase(rtCase{name: c.name, body: rtDecodeBody(t, c.name, buf), platform: component})
+				continue
 			}
-			if component == "light" {
-				checkJSONLight(t, r, c.name, body)
-				delete(body, "state_topic")
+			state := c.source(t).State()
+			reported, unknown := reportedState(t, state)
+			checkAggregate(t, rtCase{name: c.name, body: rtDecodeBody(t, c.name, buf), platform: component}, reported)
+			if unknown {
+				checkAggregate(t, rtCase{
+					name: c.name + " (unknown)", body: rtDecodeBody(t, c.name, buf), platform: component, unknown: true,
+				}, state)
 			}
-			r.checkCase(rtCase{name: c.name, body: body, platform: component})
 		}
 	})
 
@@ -633,15 +678,45 @@ func TestEveryDiscoveredTemplateReadsWhatItsPublisherWrites(t *testing.T) {
 	})
 }
 
+// checkAggregate publishes state as the aggregate of the entity c and checks
+// what the entity makes of it.
+func checkAggregate(t *testing.T, c rtCase, state pload.StatePayload) {
+	t.Helper()
+	r := newRTRig(t, aggregateGoldenBase, aggregateGoldenCentral)
+	st, _ := c.body["state_topic"].(string)
+	if st == "" {
+		st, _ = c.body["mode_state_topic"].(string)
+	}
+	// The light reads its `ha` twin; the publisher is addressed by the status
+	// item both come from.
+	if rest, isHA := strings.CutPrefix(st, naming.HATopic(r.base)); isHA {
+		st = naming.StatusTopic(r.base) + rest
+	}
+	if it := r.itemOf(st); len(it) == 6 && it[4] == "custom" {
+		ch, _ := strconv.Atoi(it[3])
+		slot := pload.TopicSlot{Address: it[2], Channel: ch, Bucket: pload.BucketCustom, Parameter: it[5]}
+		if err := r.bridge.PublishCustomDPState(r.ctx, it[0], it[1], slot, state); err != nil {
+			t.Fatalf("%s: publish aggregate: %v", c.name, err)
+		}
+	}
+	if c.platform == "light" {
+		checkJSONLight(t, r, c)
+		delete(c.body, "state_topic")
+	}
+	r.checkCase(c)
+}
+
 // checkJSONLight is the light's round trip. Its entity has no template to
 // render: Home Assistant's JSON-schema light parses the state topic's
 // document natively (light/schema_json.py, `_state_received`), so the state
 // topic must be the `ha` twin and carry that document bare — an object with
-// `state` ON/OFF — while the `status` twin carries the same document as a
+// `state` ON/OFF, or null while it is unknown; the parser fails on a missing
+// `state` — while the `status` twin carries the same document as a
 // well-formed status object's `val`.
-func checkJSONLight(t *testing.T, r *rtRig, name string, body map[string]any) {
+func checkJSONLight(t *testing.T, r *rtRig, c rtCase) {
 	t.Helper()
-	st, _ := body["state_topic"].(string)
+	name := c.name
+	st, _ := c.body["state_topic"].(string)
 	rest, isHA := strings.CutPrefix(st, naming.HATopic(r.base))
 	if !isHA {
 		t.Errorf("%s: the JSON-schema light reads %s, not its `ha` twin", name, st)
@@ -649,9 +724,16 @@ func checkJSONLight(t *testing.T, r *rtRig, name string, body map[string]any) {
 	}
 	payload, ok := r.last(st)
 	var doc map[string]any
-	if !ok || json.Unmarshal([]byte(payload), &doc) != nil || (doc["state"] != "ON" && doc["state"] != "OFF") {
-		t.Errorf("%s: %s carries %q, not HA's light document with `state` ON/OFF", name, st, payload)
+	if !ok || json.Unmarshal([]byte(payload), &doc) != nil {
+		t.Errorf("%s: %s carries %q, not HA's light document", name, st, payload)
 		return
+	}
+	state, present := doc["state"]
+	if c.unknown && (!present || state != nil) {
+		t.Errorf("%s: %s carries %q, want `state` null", name, st, payload)
+	}
+	if !c.unknown && state != "ON" && state != "OFF" {
+		t.Errorf("%s: %s carries %q, want `state` ON/OFF", name, st, payload)
 	}
 	status, ok := r.last(naming.StatusTopic(r.base) + rest)
 	var obj map[string]any

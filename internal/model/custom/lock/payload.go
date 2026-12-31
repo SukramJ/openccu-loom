@@ -55,8 +55,12 @@ func (l *Lock) Config() payload.ConfigPayload {
 // emitted unconditionally — HA's `value_template` filters (`{{
 // value_json.val.lock_state }}`) log a warning the moment they resolve to
 // `undefined`, so a fresh lock with no observed state would otherwise
-// spam the operator's HA log on every `state_topic` publish. Pre-event values
-// map to "UNLOCKED" / "" (empty direction) — matches HA's lock-default state.
+// spam the operator's HA log on every `state_topic` publish.
+//
+// lock_state and is_locked are null as long as the state is not known: before
+// the CCU has reported it, and while the lock reports it as unknown. The
+// template renders null as "None", which Home Assistant's lock takes as
+// "state unknown" (payload_reset).
 func (l *Lock) State() payload.StatePayload {
 	if l == nil {
 		return nil
@@ -65,16 +69,9 @@ func (l *Lock) State() payload.StatePayload {
 		StateUncertain: l.StateUncertain(),
 		IsJammed:       l.IsJammed(),
 	}
-	if s, ok := l.LockState(); ok {
-		st.LockState = string(s)
-		st.IsLocked = s == StateLocked
-	} else {
-		// Default to UNLOCKED so HA does not warn about a missing
-		// `lock_state` key on every retained-discovery rebroadcast
-		// before the CCU has reported the actual state. The lock
-		// will publish the real value on the next wire event.
-		st.LockState = string(StateUnlocked)
-		st.IsLocked = false
+	if s, ok := l.LockState(); ok && s != StateUnknown {
+		st.LockState = new(string(s))
+		st.IsLocked = new(s == StateLocked)
 	}
 	if d, ok := l.Direction(); ok {
 		st.Direction = string(d)

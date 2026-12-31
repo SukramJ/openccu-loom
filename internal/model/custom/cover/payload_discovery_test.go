@@ -708,32 +708,40 @@ func TestCoverStatePayload_StateString(t *testing.T) {
 	t.Parallel()
 	c, _, level := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 
-	// No level observed: not closed, not moving → "open".
+	// No level observed, not moving → unknown.
 	sp, _ := c.State().(*payload.CoverState)
-	if sp.State != "open" {
-		t.Errorf("initial state = %q, want %q", sp.State, "open")
+	if sp.State != nil {
+		t.Errorf("initial state = %q, want null", *sp.State)
 	}
+
+	// A movement is known before the position is.
+	c.OnDirection(DirectionUp)
+	sp, _ = c.State().(*payload.CoverState)
+	if textOf(sp.State) != "opening" || sp.CurrentPosition != nil {
+		t.Errorf("moving without a level: state = %q, current_position = %v, want opening and null", textOf(sp.State), sp.CurrentPosition)
+	}
+	c.OnDirection(DirectionNone)
 
 	// Level 0 → closed.
 	level.OnEvent(0.0)
 	sp, _ = c.State().(*payload.CoverState)
-	if sp.State != "closed" {
-		t.Errorf("level=0 state = %q, want %q", sp.State, "closed")
+	if textOf(sp.State) != "closed" {
+		t.Errorf("level=0 state = %q, want %q", textOf(sp.State), "closed")
 	}
 
 	// Level 0.5 + DirectionUp → opening.
 	level.OnEvent(0.5)
 	c.OnDirection(DirectionUp)
 	sp, _ = c.State().(*payload.CoverState)
-	if sp.State != "opening" {
-		t.Errorf("opening state = %q, want %q", sp.State, "opening")
+	if textOf(sp.State) != "opening" {
+		t.Errorf("opening state = %q, want %q", textOf(sp.State), "opening")
 	}
 
 	// DirectionDown → closing.
 	c.OnDirection(DirectionDown)
 	sp, _ = c.State().(*payload.CoverState)
-	if sp.State != "closing" {
-		t.Errorf("closing state = %q, want %q", sp.State, "closing")
+	if textOf(sp.State) != "closing" {
+		t.Errorf("closing state = %q, want %q", textOf(sp.State), "closing")
 	}
 }
 
@@ -742,17 +750,17 @@ func TestBlindStatePayload_StateString(t *testing.T) {
 	w := &putWriter{}
 	b := newBlindRig(t, "HmIP-BBL:3", w, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 
-	// No level observed → "open".
+	// No level observed → unknown.
 	sp, _ := b.State().(*payload.BlindState)
-	if sp.State != "open" {
-		t.Errorf("initial state = %q, want %q", sp.State, "open")
+	if sp.State != nil {
+		t.Errorf("initial state = %q, want null", *sp.State)
 	}
 
 	// Feed level 0 (closed) via the underlying Float.
 	b.OnEvent(0.0)
 	sp, _ = b.State().(*payload.BlindState)
-	if sp.State != "closed" {
-		t.Errorf("level=0 state = %q, want %q", sp.State, "closed")
+	if textOf(sp.State) != "closed" {
+		t.Errorf("level=0 state = %q, want %q", textOf(sp.State), "closed")
 	}
 }
 
@@ -760,31 +768,46 @@ func TestGarageStatePayload_StateString(t *testing.T) {
 	t.Parallel()
 	g := NewGarage(GarageConfig{Writer: &stubWriter{}})
 
-	// No state observed → "open" (not closed, not moving).
+	// No state observed → unknown.
 	sp, _ := g.State().(*payload.GarageState)
-	if sp.State != "open" {
-		t.Errorf("initial garage state = %q, want %q", sp.State, "open")
+	if sp.State != nil {
+		t.Errorf("initial garage state = %q, want null", *sp.State)
 	}
 
 	// State = CLOSED → "closed".
 	g.OnState(DoorStateClosed)
 	sp, _ = g.State().(*payload.GarageState)
-	if sp.State != "closed" {
-		t.Errorf("CLOSED state = %q, want %q", sp.State, "closed")
+	if textOf(sp.State) != "closed" {
+		t.Errorf("CLOSED state = %q, want %q", textOf(sp.State), "closed")
+	}
+
+	// A door that reports its position as unknown is unknown.
+	g.OnState(DoorStateUnknown)
+	sp, _ = g.State().(*payload.GarageState)
+	if sp.State != nil || sp.CurrentPosition != nil {
+		t.Errorf("POSITION_UNKNOWN: state = %q, current_position = %v, want null", textOf(sp.State), sp.CurrentPosition)
 	}
 
 	// State = OPEN + section = opening (2) → "opening".
 	g.OnState(DoorStateOpen)
 	g.OnSection(sectionOpening)
 	sp, _ = g.State().(*payload.GarageState)
-	if sp.State != "opening" {
-		t.Errorf("OPEN+opening state = %q, want %q", sp.State, "opening")
+	if textOf(sp.State) != "opening" {
+		t.Errorf("OPEN+opening state = %q, want %q", textOf(sp.State), "opening")
 	}
 
 	// Section = closing (5) → "closing".
 	g.OnSection(sectionClosing)
 	sp, _ = g.State().(*payload.GarageState)
-	if sp.State != "closing" {
-		t.Errorf("closing state = %q, want %q", sp.State, "closing")
+	if textOf(sp.State) != "closing" {
+		t.Errorf("closing state = %q, want %q", textOf(sp.State), "closing")
 	}
+}
+
+// textOf renders an optional state value, "<nil>" while it is not known.
+func textOf(p *string) string {
+	if p == nil {
+		return "<nil>"
+	}
+	return *p
 }

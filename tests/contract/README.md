@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 11 of 593.
+Guards without a doc comment: 11 of 594.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -143,6 +143,7 @@ Guards without a doc comment: 11 of 593.
 | TestDiscoveryRoundTrip_Siren | discovery_roundtrip_test.go | TestDiscoveryRoundTrip_Siren drives the ACTUAL siren-builder output. |
 | TestDiscoveryRoundTrip_Switch | discovery_roundtrip_test.go | TestDiscoveryRoundTrip_Switch verifies the full surface-1→surface-2 loop for HAComponentSwitch: 1. |
 | TestDiscoveryRoundTrip_Text | discovery_roundtrip_test.go | TestDiscoveryRoundTrip_Text verifies that the writable HubValueTypeString path classifies as sensor rather than text — a Home Assistant `text` entity caps at 255 characters, which silently truncates a longer sysvar — AND that the value_template passes a multi-line payload through intact. |
+| TestDiscoveryRoundTrip_UnknownUntilReported | discovery_roundtrip_test.go | TestDiscoveryRoundTrip_UnknownUntilReported renders the state of devices the CCU has not reported yet through the templates of their own discovery config. |
 | TestDiscoveryRoundTrip_Valve | discovery_roundtrip_test.go | TestDiscoveryRoundTrip_Valve drives the ACTUAL valve-builder output for both flavours. |
 | TestDeviceDiscoveryUniqueIDsGoThroughTheScopeGate | discovery_unique_id_scope_test.go | TestDeviceDiscoveryUniqueIDsGoThroughTheScopeGate asserts that no device-bound discovery payload builds a unique_id without passing the address through the serial-scope check. |
 | TestDocPurity_CitedMarkdownEntriesExist | doc_purity_entries_test.go | TestDocPurity_CitedMarkdownEntriesExist closes the half of the reference check the file-existence half cannot see. |

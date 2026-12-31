@@ -313,21 +313,20 @@ func TestStatePayload_NilReceiver(t *testing.T) {
 	}
 }
 
-// TestStatePayload_DefaultsWhenUnobserved verifies that StatePayload
-// returns safe defaults when the Lock has not yet received a state event.
-func TestStatePayload_DefaultsWhenUnobserved(t *testing.T) {
+// TestStatePayload_UnknownWhenUnobserved verifies that a lock whose state the
+// CCU has not reported is given out as unknown, not as unlocked.
+func TestStatePayload_UnknownWhenUnobserved(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
 	p, ok := r.lock.State().(*payload.LockState)
 	if !ok || p == nil {
 		t.Fatal("StatePayload must return a non-nil *payload.LockState")
 	}
-	// Default: unlocked (HA log suppression).
-	if p.LockState != string(StateUnlocked) {
-		t.Errorf("lock_state default = %q, want %q", p.LockState, StateUnlocked)
+	if p.LockState != nil {
+		t.Errorf("lock_state before the first report = %q, want null", *p.LockState)
 	}
-	if p.IsLocked {
-		t.Error("is_locked default must be false")
+	if p.IsLocked != nil {
+		t.Errorf("is_locked before the first report = %v, want null", *p.IsLocked)
 	}
 	if p.IsJammed {
 		t.Error("is_jammed default must be false")
@@ -344,11 +343,28 @@ func TestStatePayload_Locked(t *testing.T) {
 	if !ok || p == nil {
 		t.Fatal("StatePayload must return a non-nil *payload.LockState")
 	}
-	if p.LockState != string(StateLocked) {
-		t.Errorf("lock_state = %q, want %q", p.LockState, StateLocked)
+	if p.LockState == nil || *p.LockState != string(StateLocked) {
+		t.Errorf("lock_state = %v, want %q", p.LockState, StateLocked)
 	}
-	if !p.IsLocked {
-		t.Error("is_locked must be true after LOCKED event")
+	if p.IsLocked == nil || !*p.IsLocked {
+		t.Errorf("is_locked = %v, want true after LOCKED event", p.IsLocked)
+	}
+}
+
+// TestStatePayload_UnlockedAndUnknown verifies that a reported UNLOCKED is a
+// real false, and that a lock reporting UNKNOWN is given out as unknown.
+func TestStatePayload_UnlockedAndUnknown(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
+	fireLockEnum(t, r.stateDP, string(StateUnlocked))
+	p, _ := r.lock.State().(*payload.LockState)
+	if p.IsLocked == nil || *p.IsLocked || p.LockState == nil || *p.LockState != string(StateUnlocked) {
+		t.Errorf("after UNLOCKED: is_locked = %v, lock_state = %v, want false and UNLOCKED", p.IsLocked, p.LockState)
+	}
+	fireLockEnum(t, r.stateDP, string(StateUnknown))
+	p, _ = r.lock.State().(*payload.LockState)
+	if p.IsLocked != nil || p.LockState != nil {
+		t.Errorf("after UNKNOWN: is_locked = %v, lock_state = %v, want null for both", p.IsLocked, p.LockState)
 	}
 }
 
