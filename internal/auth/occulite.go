@@ -27,7 +27,27 @@ const OcculiteSessionHeader = "X-Occulite-Session"
 type OcculiteSessionVerifier interface {
 	// VerifySession confirms a box-shell session id or box API token against
 	// the local box and returns what the box says about it.
+	// The box counts the question as activity of the session.
 	VerifySession(ctx context.Context, credential string) (OcculiteSession, error)
+	// PeekSession is VerifySession without counting as activity, for asking
+	// again about something that stays open: the session then still ends
+	// after the box's idle time.
+	PeekSession(ctx context.Context, credential string) (OcculiteSession, error)
+}
+
+const keyRecheck ctxKey = "credential-recheck"
+
+// ContextForRecheck returns a context under which the resolvers ask about a
+// credential on the daemon's own account, for a response that stays open, and
+// not because its owner did something. A box session is then asked about
+// without restarting its idle time on the box.
+func ContextForRecheck(ctx context.Context) context.Context {
+	return context.WithValue(ctx, keyRecheck, true)
+}
+
+func isRecheck(ctx context.Context) bool {
+	on, _ := ctx.Value(keyRecheck).(bool)
+	return on
 }
 
 // OcculiteSession is the box's answer about one credential.
@@ -245,7 +265,11 @@ func (s *occuliteSSO) resolve(ctx context.Context, sid string) (Identity, bool) 
 		return e.id, e.ok
 	}
 	vctx, cancel := context.WithTimeout(ctx, occuliteVerifyTimeout)
-	sess, err := s.trust.Verifier.VerifySession(vctx, sid)
+	recheck, ask := isRecheck(ctx), s.trust.Verifier.VerifySession
+	if recheck {
+		ask = s.trust.Verifier.PeekSession
+	}
+	sess, err := ask(vctx, sid)
 	cancel()
 	if err != nil {
 		// A request that ended on its own says nothing about the session;
@@ -274,7 +298,11 @@ func (s *occuliteSSO) resolve(ctx context.Context, sid string) (Identity, bool) 
 		s.store(sid, occuliteEntry{}, occuliteNegativeTTL)
 		return Identity{}, false
 	}
-	s.store(sid, occuliteEntry{id: id, ok: true}, occulitePositiveTTL)
+	// The box has not counted a recheck. Caching its answer would let the
+	// owner's next request pass on it, and that one would go uncounted too.
+	if !recheck {
+		s.store(sid, occuliteEntry{id: id, ok: true}, occulitePositiveTTL)
+	}
 	return id, true
 }
 

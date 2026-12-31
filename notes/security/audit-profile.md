@@ -112,6 +112,8 @@ Not findings. An audit may question a decision, and then says so.
 | The add-on update trusts the project's GitHub releases; checksum, no signature | ADR 0057 |
 | Ingress users become administrators because the panel is for Home Assistant administrators only | ADR 0044 |
 | An administrator may bind a key of a virtual remote to an alarm action through the REST API; the picker does not offer them, because their addresses are the same on every CCU | `internal/alarm/candidates.go` |
+| An open web interface counts as use of an openccu-lite session, because its pages load data at intervals, as the shell of the box does; only the daemon's own check does not | ADR 0079, amendment of 2026-12-31 |
+| The BIN-RPC callback listener has no share per address: CUxD opens a connection per event and does not repeat one that is refused | `cmd/openccu-loom/callback_receiver.go` |
 | Matter certificates, IDs and ACLs stay readable in the database | ADR 0092 |
 
 ## Slices

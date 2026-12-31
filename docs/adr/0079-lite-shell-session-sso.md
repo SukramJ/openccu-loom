@@ -186,3 +186,11 @@ The box's web server is the one sender the design has, and it connects to
 it does not apply the address ranges a token is limited to, so a header from
 the network would escape them. This replaces the sentence above that the direct
 port follows the same rule: there, a login of the daemon's own is needed.
+
+## Amendment (2026-12-31) — asking again is no use of the session
+
+The check of an established socket, and that of a long response, asks the box
+with `?peek=1` (occulited 2.0.0-beta.7 or newer), which leaves the idle time of
+the session running. An answer obtained that way is not cached, so the next
+request of the session's owner still reaches the box as activity. Requests of
+the SPA count as before, those it makes at intervals included.
