@@ -47,6 +47,8 @@
     onDetermine?: (name: string) => Promise<void>;
     /** False hides the raw CCU names under the labels. */
     showRawName?: boolean;
+    /** One-line rows for the link page's table, see parameter/dense-row.ts. */
+    dense?: boolean;
   };
 
   let {
@@ -62,6 +64,7 @@
     onAction,
     onDetermine,
     showRawName = true,
+    dense = false,
   }: Props = $props();
 
   // Build the per-field brightness helper for a condition-threshold
@@ -224,6 +227,7 @@
       valueError={errors[pair.valueParam.name] ?? null}
       onChange={(name, v) => onParamChange(name, v)}
       {showRawName}
+      {dense}
     />
   {/each}
   {#if !useCategoryGrouping}
@@ -232,6 +236,7 @@
       <ParameterField
         parameter={dis ? { ...p, label: decorateLabel(p, dis) } : p}
         nameBadge={dis?.emphasizeName ?? false}
+        {dense}
         {showRawName}
         value={currentValue(p)}
         dirty={dirty.has(p.name)}
@@ -261,6 +266,7 @@
             <ParameterField
               parameter={dis ? { ...p, label: decorateLabel(p, dis) } : p}
               nameBadge={dis?.emphasizeName ?? false}
+              {dense}
               {showRawName}
               value={currentValue(p)}
               dirty={dirty.has(p.name)}

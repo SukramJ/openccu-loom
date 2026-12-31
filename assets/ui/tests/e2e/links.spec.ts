@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The openccu-loom Authors.
 
+import type { Page } from '@playwright/test';
 import { test, expect } from './helpers/fixtures';
 import { mockAllApis, mockHiddenSurfaces, addStylesForStableScreenshots } from './helpers/mock-api';
 import { DEVICE_URL, RECEIVER, SENDER, mockDeviceLinkEditor } from './helpers/link-device';
@@ -134,6 +135,119 @@ test.describe('Link page (Profileinstellung)', () => {
     });
   }
 });
+
+// ---------------------------------------------------------------------------
+// The expert view of a wall switch whose own button is the sender: the sender
+// has no link parameters, the receiver has 22 for each keypress.
+// ---------------------------------------------------------------------------
+
+async function mockExpertLink(page: Page) {
+  await mockDeviceLinkEditor(page, 0);
+  const base = {
+    operations: { read: true, write: true, event: false },
+    flags: { visible: true, internal: false, service: false },
+    observed: true,
+  };
+  const number = (name: string, label: string, value: number, max: number) => ({
+    ...base, name, label, type: 'INTEGER', min: 0, max, value, default: value,
+  });
+  const list = (name: string, label: string, keys: [string, string][], value: number) => ({
+    ...base, name, label, type: 'ENUM', value, default: keys[value][0],
+    value_list: keys.map(([key, text], i) => ({ value: i, key, label: text })),
+  });
+  const conditions: [string, string][] = [
+    ['VALUE_GE_LO', '≥ lower threshold'], ['VALUE_GE_HI', '≥ upper threshold'],
+    ['VALUE_LT_LO', '< lower threshold'], ['VALUE_LT_HI', '< upper threshold'],
+    ['VALUE_BETWEEN', 'between the thresholds'], ['VALUE_OUTSIDE', 'outside the thresholds'],
+  ];
+  const targets: [string, string][] = [
+    ['NO_JUMP_IGNORE_COMMAND', 'No jump'], ['ON_DELAY', 'Switch-on delay'], ['ON', 'On'],
+    ['OFF_DELAY', 'Switch-off delay'], ['OFF', 'Off'],
+  ];
+  const states: [string, string][] = [
+    ['OFF', 'Off'], ['OFFDELAY', 'Switch-off delay'], ['ON', 'On'], ['ONDELAY', 'Switch-on delay'],
+  ];
+  const side = (prefix: string, word: string) => [
+    number(`${prefix}_COND_VALUE_HI`, `Upper threshold (${word})`, 150, 255),
+    number(`${prefix}_COND_VALUE_LO`, `Lower threshold (${word})`, 50, 255),
+    ...states.map(([k, l]) => list(`${prefix}_CT_${k}`, `Condition ${l} (${word})`, conditions, 0)),
+    ...states.map(([k, l], i) => list(`${prefix}_JT_${k}`, `Jump target ${l} (${word})`, targets, i + 1)),
+    { ...base, name: `${prefix}_MULTIEXECUTE`, label: `Multiple execution (${word})`, type: 'BOOL', value: false, default: false },
+    ...states.flatMap(([k, l]) => [
+      number(`${prefix}_${k}_TIME_BASE`, `${l} time (${word})`, 0, 7),
+      number(`${prefix}_${k}_TIME_FACTOR`, `${l} time (${word})`, 0, 31),
+    ]),
+    ...states.filter(([k]) => !k.endsWith('DELAY')).map(([k, l]) =>
+      list(`${prefix}_${k}_TIME_MODE`, `${l} time mode (${word})`, [['TIME_IS_ABSOLUTE', 'Absolute'], ['TIME_IS_MINIMAL', 'Minimal']], 0)),
+    list(`${prefix}_PROFILE_ACTION_TYPE`, `Profile action type (${word})`,
+      [['INACTIVE', 'Inactive'], ['PROFILE_ACTION_TYPE_JUMP', 'Jump'], ['TOGGLE', 'Toggle']], 1),
+  ];
+  await page.route('**/api/v1/**/channels/*/ui-schema*', (route) => {
+    const receiver = route.request().url().includes(RECEIVER.split(':')[0] + '/channels');
+    return route.fulfill({
+      json: {
+        channel: { address: receiver ? RECEIVER : SENDER, number: 1, type: 'X', device_address: 'X' },
+        parameters: receiver ? [...side('SHORT', 'short'), ...side('LONG', 'long')] : [],
+      },
+    });
+  });
+}
+
+const EXPERT_LINK = `http://localhost:5173/app/#/links/${encodeURIComponent(SENDER)}/${encodeURIComponent(RECEIVER)}`;
+
+test.describe('Link page in the expert view', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockAllApis(page);
+    await mockExpertLink(page);
+  });
+
+  test('a sender without parameters leaves the width to the receiver', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.goto(EXPERT_LINK);
+    await expect(page.getByText('This sender has no link parameters to set.')).toBeVisible();
+    const panels = await page.getByTestId('link-panels').boundingBox();
+    const receiver = await page.locator('[aria-labelledby="link-receiver-heading"]').boundingBox();
+    expect(receiver!.width).toBe(panels!.width);
+  });
+
+  for (const width of [700, 1280, 1666, 1920]) {
+    test(`label and widget share a line at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(EXPERT_LINK);
+      const short = page.locator('[data-keypress="short"]');
+      for (const stem of ['CT_OFFDELAY', 'OFFDELAY_TIME']) {
+        const row = short.locator(`[data-row="${stem}"]`);
+        const widget = (await row.locator('[aria-haspopup="listbox"]').boundingBox({ timeout: 5000 }))!;
+        const label = (await row.getByText(/Switch-off delay/).first().boundingBox())!;
+        expect(widget.x).toBeGreaterThanOrEqual(label.x + label.width);
+        expect(label.y).toBeLessThan(widget.y + widget.height);
+      }
+      // The widgets of one block start on one line.
+      const lefts = await short.locator('[aria-haspopup="listbox"]').evaluateAll((els) =>
+        els.map((e) => Math.round(e.getBoundingClientRect().left)));
+      expect(new Set(lefts).size).toBe(1);
+    });
+  }
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`link page expert view ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockAllApis(page);
+    await page.addInitScript((t) => {
+      localStorage.setItem(
+        'openccu-loom.prefs.v1',
+        JSON.stringify({ theme: t, locale: 'en', navCollapsed: false, expertMode: false }),
+      );
+    }, theme);
+    await mockExpertLink(page);
+    await page.goto(EXPERT_LINK);
+    const table = page.getByTestId('keypress-table');
+    await expect(table).toBeVisible();
+    await addStylesForStableScreenshots(page);
+    await expect(table).toHaveScreenshot(`link-expert-${theme}.png`);
+  });
+}
 
 for (const theme of ['light', 'dark'] as const) {
   test.describe(`Link page visual - ${theme}`, () => {

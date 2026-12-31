@@ -11,7 +11,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Home Assistant add-ons are built on Alpine 3.24 (was 3.23).
 - The Config UI is built with Node 26 LTS (was 24) and uses `@lucide/svelte`
   1.96.0.
-- **The device data is on OpenCCU 3.89.16** (go-openccu-data v0.6.6). About 90
+- **The device data is on OpenCCU 3.89.16** (go-openccu-data v0.6.7). About 90
   more models have a name and a picture, mostly homebrew (`HB-*`) devices; most of
   their pictures are drawings that show what the device does. Many labels are new
   or corrected.
@@ -20,6 +20,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The settings of a direct link are grouped by keypress**: one coloured block for
   the short and one for the long keypress, side by side where there is room,
   otherwise one below the other. The link page uses the full window width.
+- **The link page is much shorter**: name, field and default of a link setting share
+  a row, and a sender without settings leaves the whole width to the receiver.
 - **Changes over the web interface's session need the `X-CSRF-Token` header.** The
   form field `_csrf`, which nothing in OpenCCU-Loom used, no longer counts. Tokens
   and scripts are not affected.
@@ -35,6 +37,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Equal entries in the alarm journal that follow each other within 15 minutes are
   counted instead of stored one by one, now also for key presses at a keypad
   without a matching code, repeated activations and motion resets.
+- **New setting `north.rest.auth.trusted_proxies`** for an OpenCCU-Loom behind a
+  reverse proxy: login attempts are then limited per client instead of for all
+  together. Empty by default, which changes nothing.
+- An import of a backup is refused while ten or more imported ones are stored.
+  Delete some to make room; none is removed by itself.
 - The release checks the images of the Home Assistant add-ons for known
   vulnerabilities too.
 
@@ -42,6 +49,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - On large windows (from 1536 px) the link page showed the settings for short and
   long keypress in turn instead of side by side (discussion #1394).
+- The setting `LONG_PROFILE_ACTION_TYPE` is called "Profile action type" like its
+  counterpart for the short keypress; it was labelled "Long keypress".
+- The default of a selection shows its translated name instead of the raw CCU value.
+- **The sliders for device and link settings no longer produce values such as
+  16.74065** (#1398). Temperatures move in steps of 0.5, other settings in the
+  decimals the CCU declares for them. The field next to the slider still takes any
+  value.
 - **A backup restores again when `config.yaml` lies in the data directory.**
   `backup restore --config` refused the archive that `backup create` had made.
   Archives made so far can be restored as well.

@@ -166,6 +166,11 @@ north:
       # is still running — it caps how long a stolen but unused session cookie
       # stays usable. 0 (the default) disables the idle check.
       # session_idle_timeout: 30m
+      # Reverse proxies in front of the daemon, as addresses or networks. Login
+      # attempts through them are limited per client (X-Forwarded-For) instead
+      # of for all together. List only proxies that append the client's address,
+      # never a network that also holds clients.
+      # trusted_proxies: ["192.168.1.5"]
   # MCP server (Model Context Protocol) — exposes the daemon to LLM
   # agents as tools over Streamable HTTP, mounted on the REST listener
   # behind the same auth chain. Disabled by default. Read-only even when

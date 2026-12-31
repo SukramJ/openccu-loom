@@ -287,14 +287,18 @@
          padding and the gap. Measured on the container, because the
          navigation takes its share of the viewport. -->
     <div class="@container">
-    <div class="grid gap-6 @min-[90rem]:grid-cols-2" data-testid="link-panels">
+    <!-- A sender without parameters leaves the whole width to the receiver. -->
+    <div
+      class="grid gap-6 {senderParamCount === 0 ? '' : '@min-[90rem]:grid-cols-2'}"
+      data-testid="link-panels"
+    >
       <section class="min-w-0" aria-labelledby="link-sender-heading">
         <h2 id="link-sender-heading" class="mb-2 text-base font-semibold">
           {t("links.editor.sender_profile")}
         </h2>
         {#if senderParamCount === 0}
           <p
-            class="rounded-lg border border-[var(--ha-divider-color)] p-6 text-center text-sm text-[var(--ha-secondary-text-color)]"
+            class="text-sm text-[var(--ha-secondary-text-color)]"
           >
             {t("links.editor.sender_empty")}
           </p>

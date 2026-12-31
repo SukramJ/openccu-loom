@@ -13,6 +13,8 @@
   import { t } from "$lib/i18n";
   import { prefs } from "$lib/stores/preferences.svelte";
   import { formatDisplayValue } from "$lib/parameter/display-value";
+  import { sliderStep, snapToStep } from "$lib/parameter/slider-step";
+  import { DENSE_LABEL, DENSE_NOTE, DENSE_ROW } from "$lib/parameter/dense-row";
 
   type Props = {
     parameter: UISchemaParameter;
@@ -76,6 +78,8 @@
      * link (config/ic_ifacecmd.cgi cmd_determineParameter).
      */
     onDetermine?: () => Promise<void>;
+    /** One-line row for the link page's table, see parameter/dense-row.ts. */
+    dense?: boolean;
   };
 
   let {
@@ -91,13 +95,20 @@
     showRawName = true,
     brightnessHelper = null,
     onDetermine,
+    dense = false,
   }: Props = $props();
 
   // Row height follows the operator's density preference: a MASTER paramset
   // can run to eighty parameters, where the comfortable spacing that suits a
   // six-field link editor turns into a page of scrolling.
   const rowPad = $derived(
-    prefs.paramDensity === "comfortable" ? "py-3" : "py-1.5",
+    prefs.paramDensity === "comfortable"
+      ? dense
+        ? "py-2"
+        : "py-3"
+      : dense
+        ? "py-0.5"
+        : "py-1.5",
   );
 
   // Third column of the row: the constraints the operator would otherwise
@@ -226,7 +237,10 @@
   //
   // When neither heuristic applies we fall through to the existing
   // Select / Input widgets.
+  // A dense row has no room for several options side by side; there the
+  // dropdown keeps the row at one line.
   const renderAsRadio = $derived.by(() => {
+    if (dense) return false;
     const list = parameter.value_list;
     return !!list && list.length > 0 && list.length <= 4;
   });
@@ -298,10 +312,12 @@
     return false;
   });
 
-  // A multiplier turns an INTEGER-declared field's displayed number
-  // fractional (TIME_OF_OPERATION: seconds -> days), so "1" is only the
-  // right step when no projection is happening.
-  const sliderStep = $derived(
+  // The slider moves on a grid in the displayed unit. The number field
+  // takes any value, except that a plain INTEGER counts in ones; a
+  // multiplier turns even an INTEGER fractional (TIME_OF_OPERATION:
+  // seconds -> days).
+  const rangeStep = $derived(cleanFloat(sliderStep(parameter) * multiplier));
+  const inputStep = $derived(
     parameter.type === "FLOAT" || multiplier !== 1 ? "any" : "1",
   );
 
@@ -323,18 +339,27 @@
     {error}
     {writable}
     readOnly={isReadOnly}
+    {dense}
     {onChange}
   />
 {:else}
 <!-- One parameter row. The three columns line up across a whole section:
      label (with the raw CCU name beneath it), the widget, and the range /
      default the CCU will hold the write to. The columns need about 34rem;
-     in anything narrower — a phone, or one cell of the link page's
-     short/long table — they stack, so the breakpoint is the row's own
-     width, not the viewport's. -->
+     in anything narrower — a phone, or a narrow panel — they stack, so the breakpoint is the
+     row's own width, not the viewport's. The link page's short/long table
+     uses the dense row instead. -->
 <div class="@container">
-<div class="grid grid-cols-1 gap-x-4 gap-y-1 {rowPad} @xl:grid-cols-[minmax(14rem,1fr)_minmax(12rem,2fr)_auto] @xl:items-start">
-  <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 @xl:flex-col @xl:items-start @xl:gap-y-0.5">
+<div
+  class="{rowPad} {dense
+    ? DENSE_ROW
+    : 'grid grid-cols-1 gap-x-4 gap-y-1 @xl:grid-cols-[minmax(14rem,1fr)_minmax(12rem,2fr)_auto] @xl:items-start'}"
+>
+  <div
+    class={dense
+      ? `flex flex-wrap items-baseline gap-x-2 ${DENSE_LABEL}`
+      : "flex flex-wrap items-baseline gap-x-2 gap-y-1 @xl:flex-col @xl:items-start @xl:gap-y-0.5"}
+  >
     <span class="min-w-0 break-words text-sm font-medium text-slate-700 dark:text-slate-300">
       {parameter.label || parameter.name}
       {#if parameter.unit}
@@ -497,19 +522,19 @@
         type="range"
         min={displayMin ?? undefined}
         max={displayMax ?? undefined}
-        step={sliderStep}
+        step={rangeStep}
         value={value != null ? String(toDisplay(value)) : displayMin ?? 0}
         disabled={interactionDisabled}
         class="h-3 flex-1 cursor-pointer appearance-none rounded-full bg-slate-200 accent-brand-500 dark:bg-slate-700"
         oninput={(e) => {
           const n = toNumber((e.target as HTMLInputElement).value);
-          if (n !== null) onChange(fromDisplay(n));
+          if (n !== null) onChange(snapToStep(parameter, fromDisplay(n)));
         }}
       />
       <div class="w-24">
         <Input
           type="number"
-          step={sliderStep}
+          step={inputStep}
           min={displayMin ?? undefined}
           max={displayMax ?? undefined}
           value={toDisplay(value) as number | null}
@@ -524,7 +549,7 @@
   {:else if parameter.type === "FLOAT" || parameter.type === "INTEGER"}
     <Input
       type="number"
-      step={sliderStep}
+      step={inputStep}
       min={displayMin ?? undefined}
       max={displayMax ?? undefined}
       value={toDisplay(value) as number | null}
@@ -623,7 +648,11 @@
   </div>
 
   {#if rangeSummary}
-    <div class="whitespace-nowrap text-xs tabular-nums text-[var(--ha-secondary-text-color)] @xl:pt-1.5 @xl:text-right">
+    <div
+      class="text-xs tabular-nums text-[var(--ha-secondary-text-color)] {dense
+        ? DENSE_NOTE
+        : 'whitespace-nowrap @xl:pt-1.5 @xl:text-right'}"
+    >
       {rangeSummary}
     </div>
   {/if}

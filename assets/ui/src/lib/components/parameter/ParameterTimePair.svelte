@@ -12,6 +12,7 @@
     type TimePair,
   } from "$lib/channel/time-pairs";
   import { t } from "$lib/i18n";
+  import { DENSE_LABEL, DENSE_ROW } from "$lib/parameter/dense-row";
 
   type Props = {
     pair: TimePair;
@@ -25,6 +26,8 @@
     onChange: (name: string, value: unknown) => void;
     /** False hides the raw CCU names next to the label. */
     showRawName?: boolean;
+    /** One-line row for the link page's table, see parameter/dense-row.ts. */
+    dense?: boolean;
   };
 
   let {
@@ -38,6 +41,7 @@
     valueError,
     onChange,
     showRawName = true,
+    dense = false,
   }: Props = $props();
 
   // The LINK classifier attaches a selector-specific preset list
@@ -89,12 +93,13 @@
   const label = $derived(derivePairLabel(pair, locale));
 </script>
 
-<div class="flex flex-col gap-1">
-  <div class="flex items-baseline gap-2">
+<div class={dense ? "@container" : ""}>
+<div class={dense ? `py-0.5 ${DENSE_ROW}` : "flex flex-col gap-1"}>
+  <div class="flex items-baseline gap-2 {dense ? `flex-wrap ${DENSE_LABEL}` : ''}">
     <span class="text-sm font-medium text-slate-700 dark:text-slate-300">
       {label}
       {#if showRawName}
-        <span class="ml-1 font-mono text-[10px] text-[var(--ha-secondary-text-color)]">
+        <span class="font-mono text-[10px] {dense ? 'block' : 'ml-1'} text-[var(--ha-secondary-text-color)]">
           {pair.unitParam.name} / {pair.valueParam.name}
         </span>
       {/if}
@@ -105,6 +110,7 @@
     {/if}
   </div>
 
+  <div class="flex min-w-0 flex-col gap-1">
   {#if !writable}
     <!-- Show the matched preset label (or the raw pair) as plain
          text; a disabled select would imply interactivity. -->
@@ -130,7 +136,7 @@
     <!-- Two raw inputs for edge cases the preset list does not cover.
          homematicip-local-frontend's config panel offers the same
          fallback (config-form.ts, _renderCustomFields). -->
-    <div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
+    <div class="mt-2 grid grid-cols-1 gap-2 {dense ? '' : 'md:grid-cols-2'}">
       <ParameterField
         parameter={pair.unitParam}
         value={unitValue}
@@ -153,4 +159,6 @@
   {#if combinedError}
     <p class="text-xs text-red-600 dark:text-red-400">{combinedError}</p>
   {/if}
+</div>
+</div>
 </div>

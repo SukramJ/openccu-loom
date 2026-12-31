@@ -131,7 +131,12 @@ the old key: keep it as long as you keep them.
   correct, so a guess cannot be confirmed by the status code. There is
   no setting for it.
   The address is the direct peer of the connection; behind a reverse
-  proxy every client therefore shares the proxy's budget.
+  proxy every client therefore shares the proxy's budget. List the proxy
+  in `north.rest.auth.trusted_proxies` (addresses or networks, restart
+  needed) and the address it appends to `X-Forwarded-For` counts instead.
+  List only proxies that append the client's address, and no network that
+  also holds clients, such as the whole home network: otherwise a client
+  can choose the address it is counted for.
 - **Session lifetime.** A login session lasts at most 12 hours.
   `north.rest.auth.session_idle_timeout` additionally ends a session
   that has not been used for that long, even while its 12 hours are
