@@ -636,6 +636,13 @@ func authRestartRules() []RestartRule {
 				return b.North.REST.Auth.SessionIdleTimeout != e.North.REST.Auth.SessionIdleTimeout
 			},
 		},
+		// The login limits are built once at boot with the proxies they trust.
+		{
+			Path: "north.rest.auth.trusted_proxies",
+			Differs: func(b, e *Config) bool {
+				return !slices.Equal(b.North.REST.Auth.TrustedProxies, e.North.REST.Auth.TrustedProxies)
+			},
+		},
 		// The HA Ingress auth-passthrough middleware is also wired once at boot.
 		{
 			Path: "north.rest.auth.ha_ingress",

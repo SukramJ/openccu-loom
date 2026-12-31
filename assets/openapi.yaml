@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.26.0
+  version: 21.27.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -5653,6 +5653,13 @@ paths:
             configuration archive or its signature — or an encrypted
             openccu-lite archive while no openccu-lite central is configured
             to restore it.
+        "409":
+          description: >
+            Ten or more uploaded archives are stored. Nothing removes them
+            by itself; delete some until fewer than ten are left.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "500":
           $ref: "#/components/responses/InternalError"
         "503":

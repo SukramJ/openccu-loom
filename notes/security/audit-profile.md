@@ -111,6 +111,7 @@ Not findings. An audit may question a decision, and then says so.
 | Three roles, no rights per device; every viewer reads everything the read routes serve | ADR 0051 |
 | The add-on update trusts the project's GitHub releases; checksum, no signature | ADR 0057 |
 | Ingress users become administrators because the panel is for Home Assistant administrators only | ADR 0044 |
+| An administrator may bind a key of a virtual remote to an alarm action through the REST API; the picker does not offer them, because their addresses are the same on every CCU | `internal/alarm/candidates.go` |
 | Matter certificates, IDs and ACLs stay readable in the database | ADR 0092 |
 
 ## Slices

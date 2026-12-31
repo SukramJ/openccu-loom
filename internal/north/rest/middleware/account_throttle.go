@@ -49,7 +49,7 @@ func (l *LoginRateLimiter) ReserveAccount(r *http.Request, account string) (atte
 	if l == nil || account == "" {
 		return auth.AccountAttempt{}, 0
 	}
-	address := loginClientIP(r)
+	address := l.clientIP(r)
 	// Hashed, so a long name costs no more memory than a short one.
 	digest := sha256.Sum256([]byte(account))
 	accountKey := string(digest[:])

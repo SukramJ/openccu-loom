@@ -317,7 +317,13 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 	// resolver has to hold it too, not just the guard in front of the
 	// handlers — the password KDF sits inside the resolver, so a throttle
 	// that only reads the bucket afterwards never stops the work.
-	loginLimiter := middleware.NewLoginRateLimiter()
+	proxies, err := config.ParseTrustedProxies(cfg.North.REST.Auth.TrustedProxies)
+	if err != nil {
+		// Validation refuses such a list before it gets here. Without it an
+		// attempt counts for the direct peer.
+		logger.Warn("rest.trusted_proxies.invalid", slog.String("err", err.Error()))
+	}
+	loginLimiter := middleware.NewLoginRateLimiter(proxies...)
 	pairingSvc := buildPairingService(cfg, d.sqTokens, d.auditRec, tlsReloader, d.wsHub, d.warningsSvc, d.onPairingChange, logger)
 	if d.authMw != nil {
 		d.authMw.BasicThrottle = loginLimiter

@@ -803,7 +803,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			if d.LoginRateLimit == nil {
 				return h
 			}
-			return middleware.NewLoginRateLimiter().Middleware()(h)
+			return d.LoginRateLimit.WithOwnBudget().Middleware()(h)
 		}
 		// First-run onboarding. Unauthenticated: no admin exists yet when the
 		// wizard runs. POST /setup hard-gates itself on the first-run probe.

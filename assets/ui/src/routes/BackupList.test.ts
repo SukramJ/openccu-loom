@@ -14,6 +14,7 @@ const mockListBackups = vi.fn();
 const mockTriggerBackup = vi.fn();
 const mockBackupStorageInfo = vi.fn();
 const mockDeleteBackup = vi.fn();
+const mockUploadBackup = vi.fn();
 
 // ---------------------------------------------------------------------------
 // Module mocks — hoisted before any import of the component
@@ -51,6 +52,7 @@ vi.mock("$lib/api/client", () => ({
     listBackups: (...args: unknown[]) => mockListBackups(...args),
     triggerBackup: (...args: unknown[]) => mockTriggerBackup(...args),
     backupStorageInfo: (...args: unknown[]) => mockBackupStorageInfo(...args),
+    uploadBackup: (...args: unknown[]) => mockUploadBackup(...args),
     deleteBackup: (...args: unknown[]) => mockDeleteBackup(...args),
     backupDownloadUrl: (id: string) => `/api/v1/backups/${id}/download`,
   },
@@ -84,6 +86,8 @@ vi.mock("$lib/stores/confirm.svelte", () => ({
 // ---------------------------------------------------------------------------
 
 import BackupList from "./BackupList.svelte";
+import { ApiError } from "$lib/api/client";
+import { toastStore } from "$lib/stores/toast.svelte";
 
 const ONE_CENTRAL = [{ name: "alpha", host: "192.0.2.29", interfaces: [] }];
 const TWO_CENTRALS = [
@@ -459,5 +463,20 @@ describe("BackupList — encrypted archives", () => {
     });
     const accept = container.querySelector('input[type="file"]')!.getAttribute("accept") ?? "";
     expect(accept.split(",")).toEqual(expect.arrayContaining([".sbk", ".age"]));
+  });
+});
+
+describe("BackupList — import", () => {
+  it.each([
+    ["names the limit when too many imports are stored", 409, "backup.upload_full"],
+    ["shows the daemon's answer otherwise", 422, "422: refused"],
+  ])("%s", async (_name, status, shown) => {
+    mockListCentralsV2.mockResolvedValue(ONE_CENTRAL);
+    mockUploadBackup.mockRejectedValue(new ApiError(status, {}, "refused"));
+    const { container } = render(BackupList);
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: [new File(["x"], "x.sbk")] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor(() => expect(toastStore.error).toHaveBeenCalledWith(shown));
   });
 });

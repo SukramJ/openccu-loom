@@ -159,6 +159,10 @@
       );
       await load();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        toastStore.error(t("backup.upload_full"));
+        return;
+      }
       toastStore.error(
         err instanceof ApiError ? `${err.status}: ${err.message}` : String(err),
       );

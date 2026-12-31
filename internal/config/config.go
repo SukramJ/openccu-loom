@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -1887,6 +1888,39 @@ type AuthConfig struct {
 	// usable. Zero (the default) disables the idle check, leaving only the
 	// absolute session lifetime in charge.
 	SessionIdleTimeout time.Duration `yaml:"session_idle_timeout,omitempty" json:"session_idle_timeout,omitempty" cfg:"expert"`
+	// TrustedProxies lists the reverse proxies, as IP addresses or CIDR
+	// networks, whose X-Forwarded-For header names the client a login attempt
+	// is counted for. Empty (the default) counts for the direct peer, which
+	// behind a proxy is one budget for everybody. Only the login limits read
+	// it: Home Assistant's ingress, the pairing's local-network check and the
+	// callback listeners keep to the direct peer. A listed network must hold
+	// proxies only: a client in it could name the address it is counted for.
+	// No omitempty, so that a cleared list replaces one from the file.
+	TrustedProxies []string `yaml:"trusted_proxies" json:"trusted_proxies" cfg:"expert"`
+}
+
+// ParseTrustedProxies reads the entries of `north.rest.auth.trusted_proxies`.
+// A network that holds every address is refused: with it anybody could name
+// the address an attempt is counted for.
+func ParseTrustedProxies(entries []string) ([]netip.Prefix, error) {
+	out := make([]netip.Prefix, 0, len(entries))
+	for i, entry := range entries {
+		entry = strings.TrimSpace(entry)
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil {
+			addr, addrErr := netip.ParseAddr(entry)
+			if addrErr != nil || addr.Zone() != "" {
+				return nil, fmt.Errorf("config: north.rest.auth.trusted_proxies[%d]: %q is neither an IP address nor a network in CIDR form", i, entry)
+			}
+			addr = addr.Unmap()
+			prefix = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		if prefix.Bits() == 0 || prefix.Addr().Is4In6() {
+			return nil, fmt.Errorf("config: north.rest.auth.trusted_proxies[%d]: %q: name the proxy's address or its network", i, entry)
+		}
+		out = append(out, prefix.Masked())
+	}
+	return out, nil
 }
 
 // PairingAuthConfig gates the client token pairing surface.
@@ -2578,6 +2612,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Callback.MaxConnections < 0 {
 		return fmt.Errorf("config: callback.max_connections must be >= 0: %d", c.Callback.MaxConnections)
+	}
+	if _, err := ParseTrustedProxies(c.North.REST.Auth.TrustedProxies); err != nil {
+		return err
 	}
 	if err := validateOperatorSurfaces(c); err != nil {
 		return err
