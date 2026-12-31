@@ -66,8 +66,9 @@ const handshakeMagic = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 // browsers always attach an Origin to WebSocket handshakes, so an absent
 // Origin identifies a non-browser client (native app, server-side
 // API-token client) that no cross-site page could have forged. Handshakes
-// carrying a non-empty Bearer token are exempt for the same reason; Basic
-// credentials are not, because a browser replays them ambiently. Pass nil
+// signed in with a bearer token are exempt for the same reason (see
+// [tokenHandshake]); Basic credentials are not, because a browser replays them
+// ambiently. Pass nil
 // to skip the check entirely; an empty list allows the daemon's own origin
 // only.
 func Handler(hub *Hub, logger *slog.Logger, allowedOrigins []string, opts ...HandlerOption) http.Handler {

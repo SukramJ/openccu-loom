@@ -486,8 +486,7 @@ func awaitShutdown(ctx context.Context, logger *slog.Logger, northBridges *north
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	// Reverse-order StopAll: the REST/HTTP surface (registered last) stops
-	// first — a graceful drain before the rest of the daemon tears down —
-	// then the webhook.
+	// first — a graceful drain before the rest of the daemon tears down.
 	northBridges.StopAll(shutdownCtx) //nolint:contextcheck // shutdown path: shutdownCtx intentionally not derived from daemon ctx
 }
 

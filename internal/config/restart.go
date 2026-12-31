@@ -291,7 +291,7 @@ func matterRestartRules() []RestartRule {
 
 // matterEndpointRestartRules covers the rest of the bridge's boot-time
 // surface: the attestation material read from disk while the root clusters are
-// built, the CASE identity handed to the session layer, and the label,
+// built, the CASE section (accepted, without effect), and the
 // secondary-channel policy, time-sync opt-in and IPv4 preference frozen into
 // the endpoint assembly and the UDP listener.
 func matterEndpointRestartRules() []RestartRule {

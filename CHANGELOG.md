@@ -6,6 +6,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.130.0] - 2026-12-31
+
+Link settings, sliders and blinds work better, and several follow-ups to the
+stricter defaults of 0.129.0 are in. The database stays compatible with 0.129.0.
+
 ### Changed
 
 - The Home Assistant add-ons are built on Alpine 3.24 (was 3.23).
@@ -79,8 +84,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Sessions from a Home Assistant backup are no longer valid after a restore.
 - The browser origin of a WebSocket connection is checked with every listen
   address.
-- A repeated request with an `Idempotency-Key` gets the stored answer only with the
-  same credential and role.
+- A repeated request with an `Idempotency-Key` gets the stored answer only for the
+  same user with the same kind of login and role.
 - A flood of reports from a CCU writes a limited number of log lines.
 
 ## [0.129.0] - 2026-12-30

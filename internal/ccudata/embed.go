@@ -15,8 +15,9 @@ import (
 )
 
 // The CCU-metadata archives ship as the versioned data-artifact
-// module (see docs/adr/0003-embed-occu-extracts.md). Read here and in
-// profiles.go, device_semantics.go, device_images.go and feature_catalog.go:
+// module (see docs/adr/0003-embed-occu-extracts.md). Read here, in
+// profiles.go, profilefs.go and device_images.go, and through the module's own
+// loaders in device_semantics.go and feature_catalog.go:
 //
 //   - translation_extract.json.gz   — the WebUI's translation tables
 //   - easymode_extract.json.gz      — the WebUI's easymode TCL files

@@ -19,7 +19,7 @@ const CSRFCookieName = "openccu_loom_csrf"
 const CSRFHeaderName = "X-CSRF-Token"
 
 // CSRFMiddleware implements the double-submit pattern:
-//   - every response carries (or refreshes) a CSRF cookie
+//   - a request without the CSRF cookie gets one with its response
 //   - mutating requests must echo the cookie value in `X-CSRF-Token`
 //
 // The header is the only place that counts. A cookie belongs to a host, not to
@@ -114,9 +114,8 @@ func viaIngress(r *http.Request) bool {
 }
 
 // hasBearerAuthHeader reports whether the request carries a non-empty
-// `Authorization: Bearer <token>` header. Such requests are CSRF-exempt
-// regardless of whether the token resolved to a known identity — see the
-// rationale at the call site.
+// `Authorization: Bearer <token>` header. It exempts a request only when
+// nobody is signed in — see the rationale at the call site.
 func hasBearerAuthHeader(r *http.Request) bool {
 	h := r.Header.Get("Authorization")
 	return strings.HasPrefix(h, "Bearer ") && strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")) != ""

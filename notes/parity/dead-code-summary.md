@@ -1,14 +1,14 @@
 # Dead-Code Summary
 
-Generated: eeac8ec37
-HEAD: eeac8ec37
+Generated: e7fba1f83
+HEAD: e7fba1f83
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6327 |
-| Reachable | 4293 |
+| Total Exported | 6328 |
+| Reachable | 4294 |
 | Whitelisted | 1981 |
 | **Unreachable** | **53** |
 

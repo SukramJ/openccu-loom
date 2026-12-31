@@ -119,9 +119,9 @@ func newDeviceIconProxyWith(
 	}
 }
 
-// insecureIconTransport clones the stdlib default and only relaxes
-// certificate verification, so dial and TLS timeouts and
-// HTTP/2 survive. Building a bare &http.Transport{} instead would drop
+// insecureIconTransport is the daemon's direct transport with certificate
+// verification relaxed: a clone of the stdlib default without its proxy, so
+// dial and TLS timeouts and HTTP/2 survive. Building a bare &http.Transport{} instead would drop
 // all of them, and leaving Transport nil would put this opt-in-insecure
 // client on the process-wide default transport shared with every other
 // caller. See [httpx.NewDirectTransport].
