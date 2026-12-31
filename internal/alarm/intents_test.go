@@ -254,6 +254,20 @@ func TestIntentsWKP_PressOutsideTheCorrelationWindowIsUnmatched(t *testing.T) {
 			t.Fatalf("zone state = %s, want disarmed (a stale scan must not correlate)", got)
 		}
 		h.wantJournalEvent("keypad_press_unmatched")
+
+		for range 20 {
+			h.svc.intents.onEvent(h.ctx, intentsTestCentral, wkpEvent("WKP0001:1", hmenum.ParameterPressLock, hmtypes.BoolValue(true)))
+			time.Sleep(3 * time.Second)
+		}
+		stored := 0
+		for _, e := range h.journalEvents() {
+			if e == "keypad_press_unmatched" {
+				stored++
+			}
+		}
+		if stored != 1 {
+			t.Errorf("%d entries for equal presses within a minute, want one", stored)
+		}
 	})
 }
 

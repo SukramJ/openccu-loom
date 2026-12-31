@@ -177,6 +177,8 @@ func TestAdoptHotBackupSnapshot(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
 		snapshotOf(t, dir, "restored")
+		execDB(t, filepath.Join(dir, hotBackupSnapshotName),
+			`CREATE TABLE auth_sessions (id TEXT)`, `INSERT INTO auth_sessions VALUES ('old')`)
 		// A sidecar of no database at all, and a crashed snapshot's temp.
 		if err := os.WriteFile(filepath.Join(dir, "openccu-loom.db-wal"), []byte("stale"), 0o600); err != nil {
 			t.Fatal(err)
@@ -198,6 +200,9 @@ func TestAdoptHotBackupSnapshot(t *testing.T) {
 		if got := readProbe(t, filepath.Join(dir, "openccu-loom.db")); got != "restored" {
 			t.Errorf("database probe = %q, want the snapshot's", got)
 		}
+		// It fails on a duplicate as long as the old session is there.
+		execDB(t, filepath.Join(dir, "openccu-loom.db"),
+			`CREATE UNIQUE INDEX one_session ON auth_sessions (id)`, `INSERT INTO auth_sessions VALUES ('old')`)
 		for _, gone := range []string{hotBackupSnapshotName, filepath.Base(leftover)} {
 			if _, err := os.Stat(filepath.Join(dir, gone)); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("%s still there after adoption: stat err = %v", gone, err)
@@ -255,6 +260,20 @@ func TestIsSnapshotLeftover(t *testing.T) {
 	} {
 		if got := isSnapshotLeftover(base, name); got != want {
 			t.Errorf("isSnapshotLeftover(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func execDB(t *testing.T, path string, statements ...string) {
+	t.Helper()
+	db, err := sql.Open(sqlite.DriverName, sqlite.FileURI(path)+"?mode=rw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	for _, s := range statements {
+		if _, err := db.ExecContext(t.Context(), s); err != nil {
+			t.Errorf("%s: %v", s, err)
 		}
 	}
 }

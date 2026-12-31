@@ -254,6 +254,7 @@ func TestBoxNoticeTextsCoverEveryWarning(t *testing.T) {
 		{MessageKey: "warnings.device_firmware", Args: map[string]string{"central": "attic", "count": "1", "firmware": "HmIP-SAM 1.4.6"}},
 		{MessageKey: "warnings.lite_move_pending.no_token", Args: map[string]string{"central": "attic"}},
 		{MessageKey: "warnings.lite_move_pending.ambiguous", Args: map[string]string{"central": "attic"}},
+		{MessageKey: "warnings.lite_move_pending.by_name", Args: map[string]string{"central": "attic"}},
 		{MessageKey: "warnings.lite_move_pending.failed", Args: map[string]string{"central": "attic"}},
 	} {
 		got := texts.Warning(w)

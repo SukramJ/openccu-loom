@@ -262,3 +262,23 @@ func TestWSHandlerOriginCheckFollowsTheLogin(t *testing.T) {
 		}
 	}
 }
+
+// TestWSHandlerChecksTheOriginWithoutAList pins that an empty list allows the
+// daemon's own origin only, and that nil alone switches the check off.
+func TestWSHandlerChecksTheOriginWithoutAList(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		list []string
+		want int
+	}{{[]string{}, http.StatusForbidden}, {nil, http.StatusSwitchingProtocols}} {
+		hub, _, _, _, _, _ := newTestHub(t)
+		server := httptest.NewServer(Handler(hub, nil, tc.list))
+		t.Cleanup(server.Close)
+		if got := wsHandshakeStatusWithHeaders(t, server, "https://other.example", nil); got != tc.want {
+			t.Errorf("list %#v, foreign origin: status = %d, want %d", tc.list, got, tc.want)
+		}
+		if got := wsHandshakeStatusWithHeaders(t, server, server.URL, nil); got != http.StatusSwitchingProtocols {
+			t.Errorf("list %#v, own origin: status = %d", tc.list, got)
+		}
+	}
+}

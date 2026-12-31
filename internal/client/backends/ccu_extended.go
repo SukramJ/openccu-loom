@@ -687,7 +687,7 @@ func (b *CcuBackend) downloadBackup(ctx context.Context) ([]byte, error) {
 
 	hc := b.httpClient
 	if hc == nil {
-		hc = httpx.StayOnOrigin(httpx.NewClient(firmwareDownloadTimeout))
+		hc = httpx.StayOnOrigin(httpx.NewDirectClient(firmwareDownloadTimeout))
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, http.NoBody)

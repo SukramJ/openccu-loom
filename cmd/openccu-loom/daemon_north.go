@@ -1114,7 +1114,7 @@ func splitListenPort(addr string) (int, bool) {
 
 // wsAllowedOrigins returns the list of origins the WebSocket handler
 // should accept when CSRF protection is active. When CSRF is disabled
-// (pure API-token setups without browser sessions) the list is empty
+// (pure API-token setups without browser sessions) the list is nil
 // and the handler skips the Origin check entirely. When CSRF is
 // enabled the daemon derives the self-origin from its REST listen
 // address so the embedded SPA — served on the same host:port — can

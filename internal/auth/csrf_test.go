@@ -274,20 +274,24 @@ func TestCSRFFollowsTheCredentialThatSignedIn(t *testing.T) {
 	}
 }
 
-// TestCSRFTokenInTheURLDoesNotCount pins that the form field is read from the
-// body alone.
-func TestCSRFTokenInTheURLDoesNotCount(t *testing.T) {
+// TestCSRFTokenCountsInTheHeaderOnly pins that a form cannot carry the token: a
+// page on another port of the host can read it and send a form without asking.
+func TestCSRFTokenCountsInTheHeaderOnly(t *testing.T) {
 	t.Parallel()
 	for _, inBody := range []bool{true, false} {
-		target, body := "/api/v1/something?"+CSRFFormField+"=tok", ""
+		target, body := "/api/v1/something?_csrf=tok", ""
 		if inBody {
-			target, body = "/api/v1/something", CSRFFormField+"=tok"
+			target, body = "/api/v1/something", "_csrf=tok"
 		}
 		r := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.AddCookie(&http.Cookie{Name: CSRFCookieName, Value: "tok"})
-		if rr, called := applyCSRF(r); called != inBody {
-			t.Errorf("token in the body %t: let through = %t (%d)", inBody, called, rr.Code)
+		if rr, called := applyCSRF(r); called || rr.Code != http.StatusForbidden {
+			t.Errorf("token in the body %t: let through = %t (%d), want 403", inBody, called, rr.Code)
+		}
+		r.Header.Set(CSRFHeaderName, "tok")
+		if rr, called := applyCSRF(r); !called {
+			t.Errorf("token in the header: refused (%d)", rr.Code)
 		}
 	}
 }

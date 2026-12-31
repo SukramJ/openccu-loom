@@ -53,6 +53,10 @@ var roleGateWriteCommands = []struct {
 	// them to any viewer made both REST gates a formality.
 	{"sysvars.fetch", `{}`, auth.RoleOperator},
 	{"ccu.get_rssi_info", `{}`, auth.RoleAdmin},
+	// Their REST twins are for administrators too.
+	{"change_history.list", `{}`, auth.RoleAdmin},
+	{"change_history.clear", `{}`, auth.RoleAdmin},
+	{"backup.status", `{}`, auth.RoleAdmin},
 }
 
 // newRoleGateRouter wires just enough of the command surface to exercise
@@ -72,6 +76,8 @@ func newRoleGateRouter() *Router {
 		Devices:      &stubDevices{},
 		Paramsets:    &stubParamsetWriter{},
 		CacheClearer: &stubCacheClearer{},
+
+		ChangeHistory: &stubChangeHistory{},
 	})
 	RegisterMissingCommands(r, MissingCommandsConfig{RSSIInfo: &stubRSSI{}, ParameterDeterminer: &stubParameterDeterminer{}})
 	return r

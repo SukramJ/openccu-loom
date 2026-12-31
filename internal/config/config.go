@@ -2306,7 +2306,7 @@ func Load(path string) (*Config, error) {
 func Parse(buf []byte) (*Config, error) {
 	cfg := &Config{}
 	if err := yaml.Unmarshal(buf, cfg); err != nil {
-		return nil, fmt.Errorf("config: parse: %w", err)
+		return nil, fmt.Errorf("config: parse: %w", withoutValues(err))
 	}
 	if err := rejectRemovedKeys(buf); err != nil {
 		return nil, err
@@ -3243,13 +3243,15 @@ func RedactBrokerURL(rawURL string) string { return RedactURL(brokerURLPath, raw
 // names the field: there is no telling which part of it is the secret.
 //
 // A receiver may know its sender by the webhook URL alone, so of that one only
-// scheme and host are shown.
+// scheme and host are shown. The addresses of the measurements and tracing
+// receivers are treated so when they have a query, where some services take a
+// key; a mere path is shown.
 func RedactURL(path, rawURL string) string {
 	if URLIsRedacted(rawURL) {
 		return rawURL
 	}
 	out := redactURLLogin(path, rawURL)
-	if path != webhookURLPath {
+	if path == brokerURLPath || path != webhookURLPath && !strings.ContainsAny(out, "?#") {
 		return out
 	}
 	u, err := url.Parse(out)

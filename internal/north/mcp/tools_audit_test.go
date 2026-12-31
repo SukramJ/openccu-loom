@@ -15,6 +15,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/north/mcp"
+	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 )
 
 // serveMCPAs mounts the real Streamable-HTTP handler behind a middleware
@@ -151,5 +152,22 @@ func TestWriteToolsRecordTheCallersIdentity(t *testing.T) {
 	}
 	if e := entries[0]; e.User != "assistant-op" {
 		t.Errorf("audit row %s: User=%q, want the resolved caller %q", e.Action, e.User, "assistant-op")
+	}
+}
+
+// TestListInterfaces_HidesTheHostFromAViewer pins that the address of the CCU is
+// for administrators over MCP as over REST.
+func TestListInterfaces_HidesTheHostFromAViewer(t *testing.T) {
+	for role, want := range map[auth.Role]string{auth.RoleViewer: "", auth.RoleAdmin: "192.0.2.7"} {
+		deps := fleetDeps()
+		deps.Interfaces = &fakeInterfaceLister{interfaces: []hmapi.InterfaceState{{ID: "a", Host: "192.0.2.7"}}}
+		cs := serveMCPAs(t, auth.Identity{Subject: "x", Role: role, Scheme: auth.SchemeBasic}, deps)
+		var out struct {
+			Interfaces []hmapi.InterfaceState `json:"interfaces"`
+		}
+		unmarshalStructured(t, callTool(t, cs, "list_interfaces", map[string]any{}), &out)
+		if len(out.Interfaces) != 1 || out.Interfaces[0].Host != want {
+			t.Errorf("%s: %+v, want the host %q", role, out.Interfaces, want)
+		}
 	}
 }

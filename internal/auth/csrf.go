@@ -4,7 +4,6 @@
 package auth
 
 import (
-	"context"
 	"crypto/subtle"
 	"net/http"
 	"net/url"
@@ -19,25 +18,14 @@ const CSRFCookieName = "openccu_loom_csrf"
 // CSRFHeaderName is the matching header the client echoes back.
 const CSRFHeaderName = "X-CSRF-Token"
 
-// CSRFFormField is the form field [CSRFMiddleware] accepts as an
-// alternative to [CSRFHeaderName] on plain form posts.
-const CSRFFormField = "_csrf"
-
-type csrfCtxKey struct{}
-
-// CSRFToken fetches the active token [CSRFMiddleware] stored in ctx. A
-// handler that renders a form can embed it as [CSRFFormField]; no
-// production handler does so today, since the SPA echoes the cookie
-// value in [CSRFHeaderName] instead.
-func CSRFToken(ctx context.Context) string {
-	v, _ := ctx.Value(csrfCtxKey{}).(string)
-	return v
-}
-
 // CSRFMiddleware implements the double-submit pattern:
 //   - every response carries (or refreshes) a CSRF cookie
-//   - mutating requests must echo the cookie value in either
-//     `X-CSRF-Token` or the form field `_csrf`
+//   - mutating requests must echo the cookie value in `X-CSRF-Token`
+//
+// The header is the only place that counts. A cookie belongs to a host, not to
+// a port, so a page on another port of the host can read the token; but a
+// header of its own makes the browser ask the daemon first, which it does not
+// allow to other origins. A form field would need no such question.
 //
 // Safe methods (GET/HEAD/OPTIONS) pass through unchanged.
 //
@@ -86,9 +74,6 @@ func CSRFMiddleware(secure bool, exempt ...func(*http.Request) bool) func(http.H
 					SameSite: http.SameSiteLaxMode,
 				})
 			}
-			ctx := context.WithValue(r.Context(), csrfCtxKey{}, token)
-			r = r.WithContext(ctx)
-
 			if csrfIsSafe(r.Method) {
 				next.ServeHTTP(w, r)
 				return
@@ -98,7 +83,6 @@ func CSRFMiddleware(secure bool, exempt ...func(*http.Request) bool) func(http.H
 			// inbound-webhook token is checked by its own route, and a request
 			// without an identity has nothing to forge with. Next to a session
 			// cookie it says nothing about the request.
-			//nolint:contextcheck // r carries a context derived from r.Context() via WithValue above; reading it back is not a new detached context
 			id, signedIn := IdentityFrom(r.Context())
 			if signedIn && csrfExempt(r, id.Scheme) || !signedIn && hasBearerAuthHeader(r) {
 				next.ServeHTTP(w, r)
@@ -111,16 +95,6 @@ func CSRFMiddleware(secure bool, exempt ...func(*http.Request) bool) func(http.H
 				}
 			}
 			submitted := r.Header.Get(CSRFHeaderName)
-			if submitted == "" {
-				// Cap the form body before parsing — a malicious POST
-				// with a multi-GB body would otherwise pin one
-				// goroutine in r.ParseForm. 64 KiB is well above what
-				// any legitimate CSRF-protected form sends.
-				r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
-				_ = r.ParseForm()
-				// The body only: a URL ends up in logs, histories and links.
-				submitted = r.PostForm.Get(CSRFFormField)
-			}
 			if submitted == "" || subtle.ConstantTimeCompare([]byte(token), []byte(submitted)) != 1 {
 				problem.Write(w, http.StatusForbidden,
 					problem.New(problem.TypeForbidden, r, "CSRF check failed", "token mismatch"))

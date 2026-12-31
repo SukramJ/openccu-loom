@@ -36,6 +36,21 @@ func NewClient(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: NewTransport()}
 }
 
+// NewDirectClient is [NewClient] on a [NewDirectTransport].
+func NewDirectClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, Transport: NewDirectTransport()}
+}
+
+// NewDirectTransport is [NewTransport] without the proxy of the environment
+// (HTTP_PROXY). It is for a CCU: that stands in the own network, the calls
+// carry its session, and the library that speaks XML-RPC and JSON-RPC to it
+// uses no proxy either.
+func NewDirectTransport() *http.Transport {
+	t := NewTransport()
+	t.Proxy = nil
+	return t
+}
+
 // NewTransport returns a private clone of [http.DefaultTransport].
 // Callers that need to customise the transport — TLS configuration
 // above all — clone here and adjust the result rather than mutating the

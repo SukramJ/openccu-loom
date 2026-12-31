@@ -7,7 +7,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 )
 
@@ -141,23 +140,6 @@ func TestWriteAndClearSessionCookie(t *testing.T) {
 	}
 }
 
-// TestCSRFTokenFromContext exercises CSRFToken when the context carries a token.
-func TestCSRFTokenFromContext(t *testing.T) {
-	// The CSRF middleware stores the token in context via csrfCtxKey{}. We can
-	// verify this by going through the middleware and reading the token in the
-	// next handler.
-	expectedToken := ""
-	mw := CSRFMiddleware(false)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		expectedToken = CSRFToken(r.Context())
-	}))
-	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
-	rr := httptest.NewRecorder()
-	mw.ServeHTTP(rr, req)
-	if expectedToken == "" {
-		t.Fatal("CSRFToken returned empty from context")
-	}
-}
-
 // TestCSRFMiddlewareExemptBasicAuth verifies that an authenticated Basic-auth
 // request bypasses the double-submit token check. Browsers do not auto-include
 // Authorization headers on cross-origin requests, so per-request credentials
@@ -238,25 +220,6 @@ func TestCSRFMiddlewareEnforcesOnAnonymous(t *testing.T) {
 	mw.ServeHTTP(rr, req)
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("anonymous POST without token: status=%d, want 403", rr.Code)
-	}
-}
-
-// TestCSRFMiddlewareFormField exercises the form-field branch of the CSRF check.
-func TestCSRFMiddlewareFormField(t *testing.T) {
-	hit := 0
-	mw := CSRFMiddleware(false)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hit++
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	// Submit via form field instead of header.
-	body := strings.NewReader(CSRFFormField + "=match-form")
-	req := httptest.NewRequest(http.MethodPost, "/", body)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.AddCookie(&http.Cookie{Name: CSRFCookieName, Value: "match-form"})
-	rr := httptest.NewRecorder()
-	mw.ServeHTTP(rr, req)
-	if rr.Code != 204 || hit != 1 {
-		t.Fatalf("status=%d hit=%d; want 204/1", rr.Code, hit)
 	}
 }
 

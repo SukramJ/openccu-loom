@@ -182,3 +182,22 @@ func writeExecutable(t *testing.T, path, content string) {
 		t.Fatalf("write stub %s: %v", path, err)
 	}
 }
+
+// TestCCUAddonDataDirIsClosedToOthers pins the mode of the data directory: the
+// database lies there, and other users of the CCU may pass through only.
+func TestCCUAddonDataDirIsClosedToOthers(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../../packaging/ccu-addon/ccu/update_script")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var modes []string
+	for line := range strings.Lines(string(raw)) {
+		if f := strings.Fields(line); len(f) == 3 && f[0] == "chmod" && f[2] == "${ADDON_DIR}/var" {
+			modes = append(modes, f[1])
+		}
+	}
+	if len(modes) != 1 || modes[0] != "711" {
+		t.Errorf("modes set on the data directory: %v, want 711 once", modes)
+	}
+}

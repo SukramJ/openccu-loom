@@ -163,6 +163,8 @@ func (e *Engine) ResetTriggeredMotion(ctx context.Context, zoneID, by, source st
 			Event:  "motion_reset",
 			Actor:  by,
 			Source: source,
+			// A command without a code, as often as its sender likes.
+			Coalesce: true,
 			Details: map[string]any{
 				"sensors": ids,
 				"reset":   t.reset,

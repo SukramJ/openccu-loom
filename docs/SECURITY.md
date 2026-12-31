@@ -148,8 +148,7 @@ Browser-facing mutating requests are guarded by a double-submit token,
 controlled by `north.rest.csrf_enabled` (default **true**).
 
 - The daemon sets a JS-readable cookie `openccu_loom_csrf`. The SPA
-  echoes it back in the `X-CSRF-Token` header; server-rendered forms
-  submit it as the `_csrf` field.
+  echoes it back in the `X-CSRF-Token` header, the only place that counts.
 - Safe methods (`GET`, `HEAD`, `OPTIONS`) pass through untouched.
 - **Bearer tokens bypass CSRF on purpose:** a browser never attaches an
   `Authorization: Bearer` header on its own, so a foreign page cannot

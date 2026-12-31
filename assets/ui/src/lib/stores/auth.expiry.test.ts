@@ -32,7 +32,14 @@ vi.mock("$lib/stores/events.svelte", () => ({
 
 import { api } from "$lib/api/client";
 import { shutdown as shutdownEventPump } from "$lib/stores/events.svelte";
-import { authStore, EXPIRY_WARNING_MS } from "./auth.svelte";
+import { EXPIRY_WARNING_MS } from "./auth.svelte";
+
+// Each test is a page of its own: the store loads the page anew for another user.
+let authStore: typeof import("./auth.svelte").authStore;
+beforeEach(async () => {
+  vi.resetModules();
+  ({ authStore } = await import("./auth.svelte"));
+});
 
 const meMock = api.me as ReturnType<typeof vi.fn>;
 const loginMock = api.login as ReturnType<typeof vi.fn>;

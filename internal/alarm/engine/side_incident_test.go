@@ -448,8 +448,8 @@ func TestSilenceCoversEveryShownAlarm(t *testing.T) {
 		if last := trig[len(trig)-1]; last.IncidentID != smoke || len(last.Sources) != 2 {
 			t.Errorf("the press during the silenced alarm is not recorded: %+v", last)
 		}
-		if !h.journal.has("always_on_activation") {
-			t.Error("the press during the silenced alarm is not journalled")
+		if !h.journal.coalesced("always_on_activation") {
+			t.Error("the press during the silenced alarm is not journalled, or each press on its own")
 		}
 		h.advance(time.Minute)
 		if n := h.outputs.fireCount(); n != 2 {

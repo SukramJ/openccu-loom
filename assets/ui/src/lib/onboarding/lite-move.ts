@@ -11,11 +11,11 @@ import type { CentralProbeResult, CentralRow } from "$lib/api/client";
  */
 
 /** Why the automatic move did not happen, as the warning names it. */
-export type LiteMoveReason = "no_token" | "ambiguous" | "failed";
+export type LiteMoveReason = "no_token" | "ambiguous" | "by_name" | "failed";
 
 const WARNING_PREFIX = "lite-move:";
 const MESSAGE_PREFIX = "warnings.lite_move_pending.";
-const REASONS: readonly LiteMoveReason[] = ["no_token", "ambiguous", "failed"];
+const REASONS: readonly LiteMoveReason[] = ["no_token", "ambiguous", "by_name", "failed"];
 
 /** Whether a warning id is a pending lite move. */
 export function isLiteMoveWarning(id: string): boolean {

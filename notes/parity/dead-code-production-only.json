@@ -1,16 +1,16 @@
 {
-  "generated": "601ac6f58",
-  "head": "601ac6f58",
+  "generated": "00fcc2de4",
+  "head": "00fcc2de4",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6325,
-    "reachable": 4228,
+    "total_exported": 6326,
+    "reachable": 4230,
     "whitelisted": 1980,
-    "unreachable": 117
+    "unreachable": 116
   },
   "by_package": [
     {
@@ -56,12 +56,6 @@
       "unreachable_other": 0
     },
     {
-      "package": "internal/auth",
-      "unreachable_funcs": 1,
-      "unreachable_types": 0,
-      "unreachable_other": 1
-    },
-    {
       "package": "internal/ccudata",
       "unreachable_funcs": 1,
       "unreachable_types": 0,
@@ -96,6 +90,12 @@
       "unreachable_funcs": 1,
       "unreachable_types": 20,
       "unreachable_other": 3
+    },
+    {
+      "package": "internal/auth",
+      "unreachable_funcs": 0,
+      "unreachable_types": 0,
+      "unreachable_other": 1
     },
     {
       "package": "internal/central/coordinators",
@@ -192,13 +192,6 @@
     },
     {
       "package": "internal/auth",
-      "identifier": "CSRFToken",
-      "file": "internal/auth/csrf.go",
-      "line": 32,
-      "kind": "func"
-    },
-    {
-      "package": "internal/auth",
       "identifier": "ErrForbidden",
       "file": "internal/auth/auth.go",
       "line": 133,
@@ -208,7 +201,7 @@
       "package": "internal/ccudata",
       "identifier": "SnapshotVersion",
       "file": "internal/ccudata/embed.go",
-      "line": 37,
+      "line": 38,
       "kind": "func"
     },
     {
@@ -1065,7 +1058,7 @@
       "identifier": "CSRFMiddleware",
       "reason": "wired into the REST router middleware chain for SPA mutation protection",
       "file": "internal/auth/csrf.go",
-      "line": 61
+      "line": 49
     },
     {
       "package": "internal/auth",
@@ -1086,7 +1079,7 @@
       "identifier": "PasswordGate",
       "reason": "the field type of sqlite.UserStore.gate and MemoryUserStore.gate, both filled by NewPasswordGate",
       "file": "internal/auth/password_gate.go",
-      "line": 21
+      "line": 22
     },
     {
       "package": "internal/auth",
@@ -1373,7 +1366,7 @@
       "identifier": "CheckMethodText",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 617
+      "line": 618
     },
     {
       "package": "internal/client/rega",
@@ -1429,7 +1422,7 @@
       "identifier": "SanitizeJSONControls",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 669
+      "line": 676
     },
     {
       "package": "internal/client/rega",
@@ -1758,7 +1751,7 @@
       "identifier": "ErrMQTTBrokerURLCredentials",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3400
+      "line": 3402
     },
     {
       "package": "internal/config",
@@ -1933,7 +1926,7 @@
       "identifier": "MinTokenLength",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3349
+      "line": 3351
     },
     {
       "package": "internal/config",
@@ -2150,7 +2143,7 @@
       "identifier": "RedactURL",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3247
+      "line": 3249
     },
     {
       "package": "internal/config",
@@ -2283,14 +2276,14 @@
       "identifier": "URLIsRedacted",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3288
+      "line": 3290
     },
     {
       "package": "internal/config",
       "identifier": "URLOrigin",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3310
+      "line": 3312
     },
     {
       "package": "internal/config",
@@ -9514,7 +9507,7 @@
       "identifier": "Setup",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/setup.go",
-      "line": 165
+      "line": 166
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9556,7 +9549,7 @@
       "identifier": "SetupStatus",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/setup.go",
-      "line": 148
+      "line": 149
     },
     {
       "package": "internal/north/rest/handlers",
@@ -10942,98 +10935,98 @@
       "identifier": "CommandError",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 243
+      "line": 245
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorBadRequest",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 315
+      "line": 317
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorFeatureUnavailable",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 353
+      "line": 355
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorForbidden",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 320
+      "line": 322
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorInternal",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 316
+      "line": 318
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorLocked",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 342
+      "line": 344
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorNotFound",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 348
+      "line": 350
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorNotImplemented",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 334
+      "line": 336
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorRateLimited",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 337
+      "line": 339
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorSuperseded",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 328
+      "line": 330
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnauthorized",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 317
+      "line": 319
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnencodableString",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 325
+      "line": 327
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnknownCommand",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 314
+      "line": 316
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandHandler",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 237
+      "line": 239
     },
     {
       "package": "internal/north/rest/ws",
@@ -11327,7 +11320,7 @@
       "identifier": "FeatureDetails",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 253
+      "line": 255
     },
     {
       "package": "internal/north/rest/ws",
@@ -11348,7 +11341,7 @@
       "identifier": "Handler",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/handler.go",
-      "line": 72
+      "line": 73
     },
     {
       "package": "internal/north/rest/ws",
@@ -11523,7 +11516,7 @@
       "identifier": "NewCommandError",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 308
+      "line": 310
     },
     {
       "package": "internal/north/rest/ws",
@@ -11579,7 +11572,7 @@
       "identifier": "NewRouter",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 414
+      "line": 416
     },
     {
       "package": "internal/north/rest/ws",
@@ -11712,7 +11705,7 @@
       "identifier": "Result",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 635
+      "line": 637
     },
     {
       "package": "internal/north/rest/ws",
@@ -11726,7 +11719,7 @@
       "identifier": "Router",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 394
+      "line": 396
     },
     {
       "package": "internal/north/rest/ws",
@@ -11915,7 +11908,7 @@
       "identifier": "WriteCommands",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 475
+      "line": 477
     },
     {
       "package": "internal/north/ui/surface",

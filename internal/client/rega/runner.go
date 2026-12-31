@@ -613,7 +613,8 @@ func EscapeString(v string) string {
 // and the firmware before OpenCCU-Base 3.89.11 leaves a backslash in them as it
 // is: the name then ends elsewhere than the caller wrote. The firmware in use
 // is not known at the call, so a backslash is refused on every CCU, and a
-// control character as in a script of our own ([firstControlChar]).
+// control character and a character outside ISO-8859-1 as in a script of our
+// own ([substitute]).
 func CheckMethodText(values ...string) error {
 	for _, v := range values {
 		if strings.Contains(v, `\`) {
@@ -622,12 +623,18 @@ func CheckMethodText(values ...string) error {
 		if c, found := firstControlChar(v); found {
 			return fmt.Errorf("rega: text contains the control character %U: %w", c, hmerr.ErrScriptText)
 		}
+		for _, r := range v {
+			if r > 0xFF {
+				return fmt.Errorf("rega: text contains %U: %w", r, hmerr.ErrUnencodableString)
+			}
+		}
 	}
 	return nil
 }
 
 // firstControlChar reports the first C0 control character (rune < 0x20)
-// or DEL (0x7F) in v, and whether one was found.
+// or DEL (0x7F) in v, and whether one was found. C1 (0x80 to 0x9F) passes: a
+// name the CCU already has may hold such a byte, and is sent back as it is.
 //
 // A ReGa script receives its parameters by textual substitution (see
 // substitute), and several scripts interpolate a placeholder inside a
