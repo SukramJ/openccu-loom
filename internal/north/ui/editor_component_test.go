@@ -6,9 +6,11 @@ package ui
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -47,6 +49,32 @@ func TestEditorComponentManifestCarriesTheModuleHashAndRoutes(t *testing.T) {
 	}
 	if other.Manifest().Hash == m.Hash {
 		t.Fatal("two modules share one hash")
+	}
+}
+
+// TestEditorComponentManifestCarriesTheReleaseSignature pins both builds: a
+// release hands its signature on, any other build leaves both fields out.
+func TestEditorComponentManifestCarriesTheReleaseSignature(t *testing.T) {
+	fsys := componentFS("x")
+	unsigned, err := loadEditorComponent(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(unsigned.Manifest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "signature") {
+		t.Errorf("manifest of an unsigned build = %s, want no signature field", raw)
+	}
+
+	fsys["component/signature.json"] = &fstest.MapFile{Data: []byte(`{"key_id":"editor-1","signature":"AQID"}`)}
+	signed, err := loadEditorComponent(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := signed.Manifest(); m.Signature != "AQID" || m.SignatureKeyID != "editor-1" {
+		t.Errorf("signature = %q, key ID = %q", m.Signature, m.SignatureKeyID)
 	}
 }
 

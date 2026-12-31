@@ -84,7 +84,9 @@ Never tag before both add-on versions match.
 Pushing a `v*` tag runs [`.github/workflows/release.yml`](https://github.com/SukramJ/openccu-loom/blob/main/.github/workflows/release.yml):
 
 - **SBOM** — generates the bill of materials in a job that can only read the repository.
-- **goreleaser** — the only job with write rights. It builds the SPA bundle, takes over the SBOM, then builds the binaries and the amd64 images, and publishes the GitHub release with the changelog section as its body.
+- **SPA bundle** — checks the shape of the tag, then builds the SPA and the device editor's web component.
+- **Editor signature** — signs the editor component with the private key of the `editor-signing` environment (see [The editor signing key](#the-editor-signing-key)).
+- **goreleaser** — the only job with write rights. It takes over the SPA bundle, the editor signature and the SBOM, checks the signature, then builds the binaries and the amd64 images, and publishes the GitHub release with the changelog section as its body.
 - **Home Assistant add-ons** — after the version check above, builds and publishes both add-on images.
 - **Image scan** — Trivy checks the published image in a job without write rights. A critical finding stops the client regeneration, not the release, which is already out.
 - **Client regeneration** — the `notify-client-repo` job dispatches a `daemon-release` event to [openccu-loom-client](https://github.com/SukramJ/openccu-loom-client). It marks the release as breaking when the `APIVersion` major is higher than at the previous tag. The receiving workflow regenerates the wire bindings and opens a pull request there; it does not bump, merge or tag. Whether the hand-written layer of the client must follow is a separate decision — see that repository's [`daemon-update` skill](https://github.com/SukramJ/openccu-loom-client/blob/main/.claude/skills/daemon-update/SKILL.md). Without the `TYPES_REPO_DISPATCH_TOKEN` secret the job warns and skips the dispatch.
@@ -93,3 +95,17 @@ Pushing a `v*` tag runs [`.github/workflows/release.yml`](https://github.com/Suk
 The versions of the release tools are fixed: goreleaser, BuildKit and Trivy in the workflow, `cyclonedx-gomod` in the Makefile. Dependabot does not raise them; raise them in a pull request of their own, and try goreleaser with `make release` first (it runs the goreleaser on your `PATH`, so install that version).
 
 The release is finished when those follow-ups are handled, not at the tag.
+
+## The editor signing key
+
+A release signs the device editor's web component, so that a client that embeds it can tell a release build ([ADR 0089](../adr/0089-editor-component-transport.md)). The private key is the secret `EDITOR_SIGNING_KEY` of the GitHub environment `editor-signing`, which only `v*` tags may use. The public key is `internal/editorsign/key.json`; clients carry a copy of it. `internal/editorsign/testdata/vector.json` is a signature made with a test key, to check another implementation with.
+
+To create the key, run this in a terminal of your own, signed in with `gh` as an administrator of the repository:
+
+```sh
+go run ./script/editor_signature.go create-key
+```
+
+It creates the environment, shows the private key once for your password manager, stores it as the secret and writes the public key. Commit `key.json`.
+
+To replace the key, set a new `key_id` and an empty `public_key` in `key.json` and run the command again. Give the clients the new public key first and tag afterwards: they refuse a signature of a key they do not know.

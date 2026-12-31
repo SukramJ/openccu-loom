@@ -18,6 +18,12 @@ type EditorComponentManifest struct {
 	// Routes are the calls the editor makes: a method and a path prefix
 	// below /api/v1 each.
 	Routes []EditorRoute `json:"routes"`
+	// Signature is the base64 Ed25519 signature a release makes over the
+	// module's hash (internal/editorsign). A daemon that is no release build
+	// has none.
+	Signature string `json:"signature,omitempty"`
+	// SignatureKeyID names the key of Signature.
+	SignatureKeyID string `json:"signature_key_id,omitempty"`
 }
 
 // EditorRoute is one call class of the device editor. Prefix covers itself

@@ -20,6 +20,7 @@ type releaseWorkflow struct {
 }
 
 type releaseJob struct {
+	Environment string            `yaml:"environment"`
 	Permissions map[string]string `yaml:"permissions"`
 	Steps       []releaseStep     `yaml:"steps"`
 }
@@ -28,6 +29,7 @@ type releaseStep struct {
 	Uses string            `yaml:"uses"`
 	Run  string            `yaml:"run"`
 	With map[string]string `yaml:"with"`
+	Env  map[string]string `yaml:"env"`
 }
 
 var (
@@ -55,8 +57,8 @@ var releaseStepWith = map[string]map[string]string{
 // that floats on the newest release, or a cache another workflow wrote, would
 // reach every installation with nobody having looked at it. That job therefore
 // runs no tool fetched by hand, the versions of the tools it gets from actions
-// are fixed, and no job restores a cache. The locked npm tree of the SPA is
-// installed there; the base images of the containers are not covered.
+// are fixed, and no job restores a cache. The SPA is built with its locked npm
+// tree in a job of its own; the base images of the containers are not covered.
 func TestReleaseWorkflowPublishesFromPinnedTools(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("../../.github/workflows/release.yml")
@@ -137,6 +139,61 @@ func TestReleaseWorkflowPublishesFromPinnedTools(t *testing.T) {
 	}
 	if !slices.Equal(writers, []string{"goreleaser"}) {
 		t.Errorf("jobs with write rights = %v, want only goreleaser", writers)
+	}
+}
+
+// TestEditorSigningKeyStaysInItsJob pins where the release may read the private
+// key of the editor signature: in the one step that signs, in a job that is
+// bound to the protected environment, cannot write and runs no npm; and that
+// the job that publishes checks the signature first.
+func TestEditorSigningKeyStaysInItsJob(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf releaseWorkflow
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(raw), "secrets.EDITOR_SIGNING_KEY"); n != 1 {
+		t.Errorf("the signing key is read %d times, want once", n)
+	}
+	for name, job := range wf.Jobs {
+		if (job.Environment == "editor-signing") != (name == "sign-editor") {
+			t.Errorf("job %s has the environment %q; only sign-editor may use editor-signing, and must", name, job.Environment)
+		}
+	}
+	job := wf.Jobs["sign-editor"]
+	if hasWrite(job.Permissions) || len(job.Permissions) == 0 {
+		t.Errorf("sign-editor has the permissions %v, want read rights only", job.Permissions)
+	}
+	signs := 0
+	for _, step := range job.Steps {
+		if step.Env["EDITOR_SIGNING_KEY"] != "" {
+			signs++
+		}
+		if step.Run != "" && step.Run != `go run ./script/editor_signature.go sign "$RUNNER_TEMP/spa/component"` {
+			t.Errorf("sign-editor runs %q beside the signing script", step.Run)
+		}
+		if strings.HasPrefix(step.Uses, "actions/setup-node@") {
+			t.Error("sign-editor sets up Node")
+		}
+	}
+	if signs != 1 {
+		t.Errorf("%d steps of sign-editor have the key, want one", signs)
+	}
+	checked := false
+	for _, step := range wf.Jobs["goreleaser"].Steps {
+		if strings.Contains(step.Run, "editor_signature.go verify internal/north/ui/spa_dist/component") {
+			checked = true
+		}
+		if strings.HasPrefix(step.Uses, "goreleaser/goreleaser-action@") && !checked {
+			t.Error("goreleaser builds before the editor signature is checked")
+		}
+	}
+	if !checked {
+		t.Error("the release does not check the editor signature")
 	}
 }
 

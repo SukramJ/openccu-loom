@@ -12239,6 +12239,20 @@ export interface components {
              *     path below /api/v1.
              */
             routes: components["schemas"]["EditorRoute"][];
+            /**
+             * @description Base64 Ed25519 signature (64 bytes) of a release over the UTF-8
+             *     bytes of `openccu-loom-editor-v1`, a line feed and `hash`, with
+             *     no line feed at the end. Absent when the daemon is not a
+             *     release build. A client that checks it computes the hash from
+             *     the bytes it fetched.
+             */
+            signature?: string;
+            /**
+             * @description Short name of the key `signature` was made with. Present
+             *     exactly when `signature` is.
+             * @example editor-1
+             */
+            signature_key_id?: string;
         };
         /**
          * @description The export format of a change-log read: `csv` answers a downloadable

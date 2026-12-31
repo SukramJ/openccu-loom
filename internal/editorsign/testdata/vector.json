@@ -1,0 +1,7 @@
+{
+  "module": "export const editor = 1;\n",
+  "message": "openccu-loom-editor-v1\n78ce7e9eea917ab30f288c0707adeddd685620b24d4aed1007a49fe304aa0d77",
+  "key_id": "test",
+  "public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=",
+  "signature": "2R7IRAqfLDbu4zyJPtt6jhXSqxojPArKqUPXcwB6rk/asdidR8Uo7KGlifi5GzB8OMNOtBEBkwCQrIjvqfwOCQ=="
+}

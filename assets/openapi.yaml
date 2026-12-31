@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.28.0
+  version: 21.29.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -15497,6 +15497,20 @@ components:
             entry covers it: the method matches and the prefix covers the
             path below /api/v1.
           items: { $ref: "#/components/schemas/EditorRoute" }
+        signature:
+          type: string
+          description: |
+            Base64 Ed25519 signature (64 bytes) of a release over the UTF-8
+            bytes of `openccu-loom-editor-v1`, a line feed and `hash`, with
+            no line feed at the end. Absent when the daemon is not a
+            release build. A client that checks it computes the hash from
+            the bytes it fetched.
+        signature_key_id:
+          type: string
+          description: |
+            Short name of the key `signature` was made with. Present
+            exactly when `signature` is.
+          example: editor-1
     AuditExportFormat:
       type: string
       enum: [csv]
