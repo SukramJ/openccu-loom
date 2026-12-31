@@ -11,7 +11,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Home Assistant add-ons are built on Alpine 3.24 (was 3.23).
 - The Config UI is built with Node 26 LTS (was 24) and uses `@lucide/svelte`
   1.96.0.
-- **The device data is on OpenCCU 3.89.16** (go-openccu-data v0.6.6). About 90
+- **The device data is on OpenCCU 3.89.16** (go-openccu-data v0.6.7). About 90
   more models have a name and a picture, mostly homebrew (`HB-*`) devices; most of
   their pictures are drawings that show what the device does. Many labels are new
   or corrected.
@@ -44,6 +44,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - On large windows (from 1536 px) the link page showed the settings for short and
   long keypress in turn instead of side by side (discussion #1394).
+- The setting `LONG_PROFILE_ACTION_TYPE` is called "Profile action type" like its
+  counterpart for the short keypress; it was labelled "Long keypress".
 - The default of a selection shows its translated name instead of the raw CCU value.
 - **The sliders for device and link settings no longer produce values such as
   16.74065** (#1398). Temperatures move in steps of 0.5, other settings in the

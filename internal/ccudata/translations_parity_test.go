@@ -679,3 +679,23 @@ func TestLocalesUnionCoversAllBuckets(t *testing.T) {
 		t.Error("Locales() must include 'en'")
 	}
 }
+
+// TestEmbeddedProfileActionTypeTwinsShareTheirName verifies on the shipped
+// data that the long-press twin is named after the setting. The extracted
+// text is the WebUI's "Long keypress", which the curated layer replaces.
+func TestEmbeddedProfileActionTypeTwinsShareTheirName(t *testing.T) {
+	t.Parallel()
+	tx, err := LoadTranslationsEmbedded()
+	if err != nil {
+		t.Fatalf("LoadTranslationsEmbedded: %v", err)
+	}
+	for _, locale := range []string{LocaleDE, LocaleEN} {
+		base := tx.ParameterLabel(locale, "", "PROFILE_ACTION_TYPE")
+		for _, name := range []string{"SHORT_PROFILE_ACTION_TYPE", "LONG_PROFILE_ACTION_TYPE"} {
+			want := base + " (" + linkPrefixSuffix(name, locale) + ")"
+			if got := tx.ParameterLabel(locale, "", name); base == "" || got != want {
+				t.Errorf("%s %s = %q, want %q", locale, name, got, want)
+			}
+		}
+	}
+}
