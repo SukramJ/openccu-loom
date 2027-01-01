@@ -98,6 +98,7 @@ Alarm system zones, arming, sensors, outputs, journal, walk-test
 | POST | `/pairing-requests/{id}/reject` | Reject a pairing request | admin |
 | GET | `/pairing/{id}` | Wait for the pairing decision | public |
 | DELETE | `/pairing/{id}` | Withdraw the pairing request | public |
+| POST | `/pairing/{id}/confirm` | Confirm that the token arrived | public |
 
 ## backup {#backup}
 

@@ -1,5 +1,5 @@
 {
- "api_version": "21.31.0",
+ "api_version": "21.32.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -284,6 +284,7 @@
   "POST /pairing": "startPairing",
   "POST /pairing-requests/{id}/approve": "approvePairing",
   "POST /pairing-requests/{id}/reject": "rejectPairing",
+  "POST /pairing/{id}/confirm": "confirmPairing",
   "POST /programs/{id}/execute": "executeProgram",
   "POST /rooms": "createRoom",
   "POST /security/faults/{id}/acknowledge": "acknowledgeSecurityFault",
@@ -2152,6 +2153,7 @@
    "app:string",
    "app_version:string",
    "commit:string",
+   "confirm:boolean",
    "instance:string",
    "name:string",
    "purpose:string",

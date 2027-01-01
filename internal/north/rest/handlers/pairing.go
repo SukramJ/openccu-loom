@@ -32,9 +32,10 @@ const (
 // PairingService is the client token pairing (ADR 0076) as the routes need
 // it. The refusals are the sentinel errors of the pairing package.
 type PairingService interface {
-	// Open, Poll and Withdraw serve the asking program.
+	// Open, Poll, Confirm and Withdraw serve the asking program.
 	Open(ctx context.Context, host string, ask pairing.Ask) (pairing.Answer, error)
 	Poll(ctx context.Context, id, secret, clientNonce string, wait time.Duration) (pairing.Result, error)
+	Confirm(ctx context.Context, id, secret string) error
 	Withdraw(ctx context.Context, id, secret string) error
 	// Pending, Approve and Reject serve the administrator. A decision
 	// returns the request it was about, a wrong code included.
@@ -119,6 +120,17 @@ func PollPairing(s PairingService) http.HandlerFunc {
 	})
 }
 
+// ConfirmPairing serves POST /pairing/{id}/confirm.
+func ConfirmPairing(s PairingService) http.HandlerFunc {
+	return pairingRoute(s, func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Confirm(r.Context(), chi.URLParam(r, "id"), pairingSecret(r)); err != nil {
+			writePairingError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+}
+
 // WithdrawPairing serves DELETE /pairing/{id}.
 func WithdrawPairing(s PairingService) http.HandlerFunc {
 	return pairingRoute(s, func(w http.ResponseWriter, r *http.Request) {
@@ -191,7 +203,7 @@ func RejectPairing(s PairingService, rec audit.Recorder) http.HandlerFunc {
 	}
 }
 
-// pairingRoute guards the three routes of the asking program: they answer
+// pairingRoute guards the routes of the asking program: they answer
 // pairing_off without a service, and no cache keeps their secrets.
 func pairingRoute(s PairingService, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +277,8 @@ func writePairingError(w http.ResponseWriter, r *http.Request, err error) {
 		write(http.StatusNotFound, problem.TypeNotFound, "No such pairing request", "")
 	case errors.Is(err, pairing.ErrNotRevealed):
 		write(http.StatusConflict, problem.TypeConflict, "The program has not confirmed its half of the code yet", "")
+	case errors.Is(err, pairing.ErrNotDelivered):
+		write(http.StatusConflict, problem.TypeConflict, "No token was handed out yet", "")
 	case errors.Is(err, pairing.ErrWrongCode):
 		write(http.StatusConflict, problem.TypeConflict, "Wrong code, the request is rejected", "")
 	case errors.Is(err, pairing.ErrStrayToken):
