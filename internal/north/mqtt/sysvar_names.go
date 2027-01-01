@@ -36,16 +36,20 @@ type autoSysvarClass struct {
 // internal/model/hub; this table is the translation of that answer, which is
 // the part HA cares about and no other plane shares.
 var autoSysvarPresentation = map[hub.AutoSysvarKind]autoSysvarClass{
-	hub.AutoSysvarEnergyCounterFeedIn:      {translationKey: "discovery.energy_counter_feed_in_total", deviceClass: "energy", stateClass: "total_increasing"},
-	hub.AutoSysvarEnergyCounterGas:         {translationKey: "discovery.energy_counter_gas_total", deviceClass: "gas", stateClass: "total_increasing"},
-	hub.AutoSysvarEnergyCounterIEC:         {translationKey: "discovery.energy_counter_iec_total", deviceClass: "energy", stateClass: "total_increasing"},
-	hub.AutoSysvarEnergyCounter:            {translationKey: "discovery.energy_counter_total", deviceClass: "energy", stateClass: "total_increasing"},
-	hub.AutoSysvarRainCounterToday:         {translationKey: "discovery.rain_counter_today", deviceClass: "", stateClass: "total_increasing"},
-	hub.AutoSysvarRainCounterYesterday:     {translationKey: "discovery.rain_counter_yesterday", deviceClass: "", stateClass: "total_increasing"},
-	hub.AutoSysvarRainCounter:              {translationKey: "discovery.rain_counter_total", deviceClass: "", stateClass: "total_increasing"},
-	hub.AutoSysvarSunshineCounterToday:     {translationKey: "discovery.sunshine_counter_today", deviceClass: "duration", stateClass: "total_increasing"},
-	hub.AutoSysvarSunshineCounterYesterday: {translationKey: "discovery.sunshine_counter_yesterday", deviceClass: "duration", stateClass: "total_increasing"},
-	hub.AutoSysvarSunshineCounter:          {translationKey: "discovery.sunshine_counter_total", deviceClass: "duration", stateClass: "total_increasing"},
+	hub.AutoSysvarEnergyCounterFeedIn:          {translationKey: "discovery.energy_counter_feed_in_total", deviceClass: "energy", stateClass: "total_increasing"},
+	hub.AutoSysvarEnergyCounterGas:             {translationKey: "discovery.energy_counter_gas_total", deviceClass: "gas", stateClass: "total_increasing"},
+	hub.AutoSysvarEnergyCounterIEC:             {translationKey: "discovery.energy_counter_iec_total", deviceClass: "energy", stateClass: "total_increasing"},
+	hub.AutoSysvarEnergyCounter:                {translationKey: "discovery.energy_counter_total", deviceClass: "energy", stateClass: "total_increasing"},
+	hub.AutoSysvarEnergyCounterToday:           {translationKey: "discovery.energy_counter_today", deviceClass: "energy", stateClass: "total_increasing"},
+	hub.AutoSysvarEnergyCounterYesterday:       {translationKey: "discovery.energy_counter_yesterday", deviceClass: "energy", stateClass: "total_increasing"},
+	hub.AutoSysvarEnergyCounterFeedInToday:     {translationKey: "discovery.energy_counter_feed_in_today", deviceClass: "energy", stateClass: "total_increasing"},
+	hub.AutoSysvarEnergyCounterFeedInYesterday: {translationKey: "discovery.energy_counter_feed_in_yesterday", deviceClass: "energy", stateClass: "total_increasing"},
+	hub.AutoSysvarRainCounterToday:             {translationKey: "discovery.rain_counter_today", deviceClass: "", stateClass: "total_increasing"},
+	hub.AutoSysvarRainCounterYesterday:         {translationKey: "discovery.rain_counter_yesterday", deviceClass: "", stateClass: "total_increasing"},
+	hub.AutoSysvarRainCounter:                  {translationKey: "discovery.rain_counter_total", deviceClass: "", stateClass: "total_increasing"},
+	hub.AutoSysvarSunshineCounterToday:         {translationKey: "discovery.sunshine_counter_today", deviceClass: "duration", stateClass: "total_increasing"},
+	hub.AutoSysvarSunshineCounterYesterday:     {translationKey: "discovery.sunshine_counter_yesterday", deviceClass: "duration", stateClass: "total_increasing"},
+	hub.AutoSysvarSunshineCounter:              {translationKey: "discovery.sunshine_counter_total", deviceClass: "duration", stateClass: "total_increasing"},
 }
 
 // classifyAutoSysvar returns the HA presentation of a CCU-auto-generated
