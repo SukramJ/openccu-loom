@@ -187,6 +187,15 @@ ADR 0068 requires that a key, once handed out, does not move.
    meta mirror at `Logic.var-<key>` / `Logic.prg-<key>`. Value events
    arrive on the lite event stream like any other, and `updateDevice`
    re-reads the description fields.
+   *Amendment (2027-01-01).* `LOGIC_CHANNEL` (lite-addon-logic
+   v1.0.0-beta.11, `internal/rpciface/devices.go:62-65`) is the variable's
+   explicit channel assignment, the counterpart of the CCU WebUI's
+   "Kanalzuordnung", and for a device helper's variable the helper's
+   channel. Loom takes it with every read and resolves it by the rule of a
+   CCU variable: the explicit channel when the central has it, else a device
+   identifier in the name. The link is resolved after every read and rename
+   of the Logic objects as well as after every device ingest, because the
+   interfaces load independently and either side can be there first.
    *Amendment (2026-12-06, as implemented).* An alarm variable's state is
    its `VALUE`, as on a CCU, where the hub variable carries only the
    triggered flag. `COUNT`, `FIRST` and `LAST` have no field on the hub

@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 11 of 595.
+Guards without a doc comment: 11 of 596.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -527,6 +527,7 @@ Guards without a doc comment: 11 of 595.
 | TestLiteCentralAnchorsOnTheBoardSerial | wiring_pins/lite_identity_test.go | TestLiteCentralAnchorsOnTheBoardSerial pins the boot order of a box and a daemon that start together: while the box answers with its host name as the serial, the central stays down and pins nothing; once the radio detection has written the board serial, that serial becomes the key anchor (ADR 0096). |
 | TestLiteLogicHubReadsAndWritesThroughTheAddon | wiring_pins/lite_logic_hub_test.go | TestLiteLogicHubReadsAndWritesThroughTheAddon pins ADR 0097, point 8, through WireCentrals: values the add-on pushes reach the hub, the hub's writes reach the add-on (VALUE, ACKNOWLEDGE for an alarm written false, RUN_THEN for a program start, RUN for a start with conditions, ACTIVE), names follow the box's metadata, a deleted object leaves the hub, and the hub features go with the interface while its objects stay. |
 | TestLiteLogicObjectsBecomeHubEntitiesKeyedOnTheAnchor | wiring_pins/lite_logic_hub_test.go | TestLiteLogicObjectsBecomeHubEntitiesKeyedOnTheAnchor pins ADR 0097, points 3 to 7, through WireCentrals: the Logic add-on's objects become the hub's system variables and programs, keyed on the ReGa id where the source serial is absent or is the central's anchor and on the Logic key otherwise; the counters are not repeated; the raw devices never reach the device model; the hub features follow the running interface. |
+| TestLiteLogicVariableLinksToADeviceAlreadyLoaded | wiring_pins/lite_logic_hub_test.go | TestLiteLogicVariableLinksToADeviceAlreadyLoaded pins through WireCentrals that a Logic variable read after the radio interfaces loaded is linked to its channel: no device ingest follows that would link it. |
 | TestLiteMetaGapResnapshots | wiring_pins/lite_metadata_test.go | TestLiteMetaGapResnapshots pins the gap detection: when a revision never arrives on the change stream (the fake drops one on purpose), the mirror notices at the next revision and re-reads the snapshot, so the lost change still arrives. |
 | TestLiteMetaMultiEventRevisionAppliedFromStream | wiring_pins/lite_metadata_test.go | TestLiteMetaMultiEventRevisionAppliedFromStream pins that a revision of several events is applied from the change stream alone. |
 | TestLiteMetaOversizedRevisionResyncs | wiring_pins/lite_metadata_test.go | TestLiteMetaOversizedRevisionResyncs pins the mirror against a revision too large for its stream queue. |

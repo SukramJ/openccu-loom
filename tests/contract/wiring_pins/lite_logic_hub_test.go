@@ -253,3 +253,34 @@ func TestLiteLogicHubReadsAndWritesThroughTheAddon(t *testing.T) {
 		t.Error("the variables left the hub with the interface; their keys must survive an add-on update")
 	}
 }
+
+// TestLiteLogicVariableLinksToADeviceAlreadyLoaded pins through
+// WireCentrals that a Logic variable read after the radio interfaces loaded
+// is linked to its channel: no device ingest follows that would link it.
+// The fake box serves no LOGIC_CHANNEL, so the name carries the address.
+func TestLiteLogicVariableLinksToADeviceAlreadyLoaded(t *testing.T) {
+	fake := startFake(t, litefake.Options{Logic: &logicImport})
+	unit := startLiteCentral(t, fake, litefake.DefaultToken)
+	waitLiteReady(t, unit)
+	waitLogicHub(t, unit, "Flag")
+
+	channel := ""
+	for _, d := range unit.ModelRegistry.List() {
+		for _, ch := range d.Channels() {
+			if ch.Address > channel {
+				channel = ch.Address
+			}
+		}
+	}
+	if channel == "" {
+		t.Fatal("the lite central loaded no channel")
+	}
+	name := "svEnergyCounter_102561_" + channel
+	if err := fake.PutLogicVariable(litefake.LogicVariable{Key: "counter", Name: name, Type: litefake.LogicNumber, Visible: true, Internal: true}); err != nil {
+		t.Fatalf("PutLogicVariable: %v", err)
+	}
+	waitFor(t, 10*time.Second, "the variable linked to "+channel, func() bool {
+		sv := hubSysvar(unit, name)
+		return sv != nil && sv.Channel() == channel
+	})
+}
