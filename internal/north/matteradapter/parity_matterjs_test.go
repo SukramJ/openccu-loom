@@ -32,6 +32,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // stubParityClusterServer is a minimal [contract.ClusterServer]
@@ -307,6 +308,7 @@ func TestParityMatterJS_BridgedEndpoint_ServerListDerivedFromMountedClusters(t *
 	const sourceClusterID datatype.ClusterID = 0x0006 // OnOff — a real cluster ID, deterministic
 
 	ep := &endpoint.Endpoint{
+		Version:      interfaces.MatterProfile(),
 		ID:           2,
 		DeviceType:   0x010A, // OnOffPlugInUnit
 		Reachable:    true,
@@ -525,6 +527,7 @@ func TestParityMatterJS_MeasurementDeviceTypeMandatoryClusters(t *testing.T) {
 			}
 
 			ep := &endpoint.Endpoint{
+				Version:      interfaces.MatterProfile(),
 				ID:           2,
 				DeviceType:   r.deviceType,
 				Reachable:    true,

@@ -16,11 +16,13 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/endpoint/memstore"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // scenarioTopology bundles a snapshotter + the notifier sources it
@@ -41,8 +43,9 @@ type scenarioTopology struct {
 // …) are the ids that assembly allocates.
 func newScenarioSnapshotter(snapshots []matteradapter.DeviceSnapshot) (bridge.Snapshotter, *memstore.Store, error) {
 	epStore := memstore.New()
-	asm := matteradapter.New(matteradapter.Config{IncludeMeasurements: true}, slog.New(slog.DiscardHandler))
+	asm := matteradapter.New(matteradapter.Config{IncludeMeasurements: true, Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, slog.New(slog.DiscardHandler))
 	inner, err := matterendpoint.New(epStore, matterendpoint.Config{
+		Version:   interfaces.MatterProfile(),
 		VendorID:  0x1234,
 		ProductID: 0x5678,
 	}, slog.New(slog.DiscardHandler))

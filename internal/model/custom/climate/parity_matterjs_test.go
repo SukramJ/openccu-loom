@@ -20,6 +20,7 @@ import (
 	matterparity "thingfabric.dev/go-fabric/parity"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestParityMatterJS_ClimateClusterRevisions pins every cluster revision
@@ -186,7 +187,7 @@ func TestParityMatterJS_SystemModeAutoRequiresAutoFeature(t *testing.T) {
 	t.Run("standalone server clears AUTO without HEAT+COOL", func(t *testing.T) {
 		t.Parallel()
 
-		cfg := thermo.DefaultThermostatConfig()
+		cfg := thermo.DefaultThermostatConfig(interfaces.MatterProfile())
 		cfg.Features = thermostatspec.FeatureHeating | thermostatspec.FeatureAutoMode
 		srv, err := thermo.NewThermostat(cfg)
 		if err != nil {

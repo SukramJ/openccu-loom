@@ -156,7 +156,7 @@ func TestASpecLevelWithholdIsADeviceWithheldFinding(t *testing.T) {
 		deviceType: fabricdevice.ClosureID,
 	})
 	cfg := validConfig()
-	cfg.Build.Surface = surface.Policies{Level: "1.4.2"}
+	cfg.Build.Surface = surface.Policies{Version: interfaces.MatterVersion, Level: "1.4.2"}
 	s := newFindingsSite(cfg)
 	s.describe(t, matteradapter.DeviceSnapshot{CentralName: "c", Devices: []*device.Device{dev}})
 	got := s.asm.Findings()
@@ -216,7 +216,7 @@ func TestFindingsAreOrderedByCodeThenKey(t *testing.T) {
 		deviceType: fabricdevice.ClosureID,
 	})
 	cfg := validConfig()
-	cfg.Build.Surface = surface.Policies{Level: "1.4.2"}
+	cfg.Build.Surface = surface.Policies{Version: interfaces.MatterVersion, Level: "1.4.2"}
 	s := newFindingsSite(cfg)
 	s.describe(t, matteradapter.DeviceSnapshot{CentralName: "c", Devices: []*device.Device{
 		refusingDevice("VCU0000309"), closure, refusingDevice("VCU0000307"), refusingDevice("VCU0000308"),

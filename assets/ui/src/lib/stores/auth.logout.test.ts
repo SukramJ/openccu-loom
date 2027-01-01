@@ -108,6 +108,29 @@ describe("toasts go when the identity goes", () => {
   });
 });
 
+describe("what onSignedOut registered", () => {
+  it("runs on a logout and on an expired session, not on a login", async () => {
+    vi.resetModules();
+    const { authStore: store } = await import("./auth.svelte");
+    const fn = vi.fn();
+    store.onSignedOut(fn);
+    loginMock.mockResolvedValue(identity);
+    await store.login("admin", "secret");
+    expect(fn).not.toHaveBeenCalled();
+    await store.logout();
+    expect(fn).toHaveBeenCalledTimes(1);
+    await store.login("admin", "secret");
+    meMock.mockRejectedValueOnce(new ApiError(401, {}, "unauthorized"));
+    await store.expire();
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it("is the reset of the Matter pages in the entry of the SPA", async () => {
+    const spa = (await import("../../main.ts?raw")).default;
+    expect(spa).toContain("authStore.onSignedOut(() => fabricUI.reset());");
+  });
+});
+
 describe("a login after another user", () => {
   it.each([
     ["another user", { subject: "guest" }, true, 1],

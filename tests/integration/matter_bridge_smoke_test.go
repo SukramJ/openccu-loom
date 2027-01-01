@@ -20,6 +20,7 @@ import (
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/groups"
 	matterstore "thingfabric.dev/go-fabric/store"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
@@ -148,7 +149,7 @@ func (s *smokeEndpointSource) MatterClusterServers() []interfaces.MatterClusterS
 // smokeValidConfig returns a minimal walk config.
 func smokeValidConfig(t *testing.T) matteradapter.Config {
 	t.Helper()
-	return matteradapter.Config{}
+	return matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}
 }
 
 // smokeEndpointConfig is the endpoint assembly the smoke fleet is run
@@ -169,6 +170,7 @@ func smokeEndpointConfig(t *testing.T) endpoint.Config {
 		t.Fatalf("groups.NewManager: %v", err)
 	}
 	return endpoint.Config{
+		Version:   interfaces.MatterProfile(),
 		VendorID:  0xFFF1,
 		ProductID: 0x8001,
 		Groups:    mgr,

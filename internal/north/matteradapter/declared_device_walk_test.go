@@ -14,6 +14,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
@@ -50,11 +51,11 @@ func genericSwitchDevice(addr string, p hmenum.Parameter) *device.Device {
 // nothing of it could be exposed, so no row names a reason.
 func TestCandidatesOfAGenericSwitch(t *testing.T) {
 	t.Parallel()
-	state := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{genericSwitchDevice("VCU0000201", hmenum.ParameterState)})
+	state := matteradapter.New(matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, nil).CollectCandidates(t.Context(), "c", []*device.Device{genericSwitchDevice("VCU0000201", hmenum.ParameterState)})
 	if len(state) != 1 || state[0].Verdict.State != contract.EligibilityMappable || state[0].Verdict.DeviceType != 0x010A {
 		t.Fatalf("STATE candidates = %+v, want one mappable OnOffPlugInUnit row", state)
 	}
-	if other := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{genericSwitchDevice("VCU0000202", hmenum.ParameterOnTime)}); len(other) != 0 {
+	if other := matteradapter.New(matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, nil).CollectCandidates(t.Context(), "c", []*device.Device{genericSwitchDevice("VCU0000202", hmenum.ParameterOnTime)}); len(other) != 0 {
 		t.Fatalf("ON_TIME candidates = %+v, want none: a switch on a parameter other than STATE projects no device", other)
 	}
 }

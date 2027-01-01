@@ -13,6 +13,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestAssemble_UnbuildableSourceIsAFindingNotAnEndpoint pins that a source
@@ -40,7 +41,7 @@ func TestAssemble_UnbuildableSourceIsAFindingNotAnEndpoint(t *testing.T) {
 				deviceType: fabricdevice.ClosureID,
 			})
 			cfg := validConfig()
-			cfg.Build.Surface = surface.Policies{Level: tc.level}
+			cfg.Build.Surface = surface.Policies{Version: interfaces.MatterVersion, Level: tc.level}
 			a := matteradapter.New(cfg, nil)
 
 			top, err := assembleDevicesWith(context.Background(), a, newFakeStore(), testEndpointConfig(),

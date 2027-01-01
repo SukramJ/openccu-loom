@@ -14,6 +14,7 @@ import (
 	psdef "thingfabric.dev/go-fabric/cluster/spec/powersource"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
@@ -21,6 +22,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // pairedSite is a started, commissioned node with a reconciler over its
@@ -36,7 +38,7 @@ func newPairedSite(t *testing.T) *pairedSite {
 	t.Helper()
 	site := fabrictest.NewSite(t, fabrictest.Options{})
 	pair := site.CommissionedPair(fabrictest.PairOptions{})
-	asm := matteradapter.New(matteradapter.Config{}, slog.New(slog.DiscardHandler))
+	asm := matteradapter.New(matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, slog.New(slog.DiscardHandler))
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	rec := matteradapter.NewReconciler(pair.Device.Node().Aggregator(), asm, nil, slog.New(slog.DiscardHandler))

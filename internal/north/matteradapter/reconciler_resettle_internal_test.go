@@ -13,19 +13,22 @@ import (
 	fabricdevice "thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/surface"
 
 	matterendpoint "github.com/SukramJ/openccu-loom/internal/store/matterendpoint"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // plugDevice builds an OnOffPlugInUnit under key, as the assembler builds
 // a device the walk owns.
 func plugDevice(t *testing.T, key matterendpoint.SourceKey) *fabricdevice.Device {
 	t.Helper()
-	typ, ok := fabricdevice.Lookup(fabricdevice.OnOffPlugInUnitID)
+	typ, ok := fabricdevice.Lookup(interfaces.MatterProfile(), fabricdevice.OnOffPlugInUnitID)
 	if !ok {
 		t.Fatal("OnOffPlugInUnit is not in the device layer")
 	}
 	d, err := fabricdevice.New(context.Background(), typ, fabricdevice.Options{
+		Surface:   surface.Policies{Version: interfaces.MatterVersion},
 		StableKey: key, Name: "Plug", DeviceKey: bridgedDeviceKey(key),
 	})
 	if err != nil {
@@ -46,7 +49,7 @@ func TestReconcilerHoldsOnlyWhatABatchServed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	agg := pair.Device.Node().Aggregator()
-	r := NewReconciler(agg, New(Config{}, slog.New(slog.DiscardHandler)), nil, slog.New(slog.DiscardHandler))
+	r := NewReconciler(agg, New(Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, slog.New(slog.DiscardHandler)), nil, slog.New(slog.DiscardHandler))
 
 	key := matterendpoint.SourceKey{
 		CentralName: "ccu1", DeviceAddress: "PLG0001", ChannelNo: 1,
@@ -90,7 +93,7 @@ func TestReconcilerKeepsTheReplacedDeviceABatchUndid(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	agg := pair.Device.Node().Aggregator()
-	r := NewReconciler(agg, New(Config{}, slog.New(slog.DiscardHandler)), nil, slog.New(slog.DiscardHandler))
+	r := NewReconciler(agg, New(Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, slog.New(slog.DiscardHandler)), nil, slog.New(slog.DiscardHandler))
 
 	key := matterendpoint.SourceKey{
 		CentralName: "ccu1", DeviceAddress: "PLG0001", ChannelNo: 1,
@@ -115,7 +118,7 @@ func TestReconcilerKeepsTheReplacedDeviceABatchUndid(t *testing.T) {
 
 	// A bridged node takes a part of any device type, as go-fabric's own
 	// batch tests compose one (node/forget_served_test.go bridgedWithParts).
-	bridged, err := fabricdevice.NewBridgedNode(context.Background(), fabricdevice.Options{StableKey: key, Name: "Plug", DeviceKey: bridgedDeviceKey(key)})
+	bridged, err := fabricdevice.NewBridgedNode(context.Background(), fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: key, Name: "Plug", DeviceKey: bridgedDeviceKey(key)})
 	if err != nil {
 		t.Fatalf("build the bridged node: %v", err)
 	}
@@ -156,7 +159,7 @@ func TestReconcilerQueuesAForgetItCouldNotLookUpAgain(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	agg := pair.Device.Node().Aggregator()
-	r := NewReconciler(agg, New(Config{}, slog.New(slog.DiscardHandler)), failingKeys{}, slog.New(slog.DiscardHandler))
+	r := NewReconciler(agg, New(Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, slog.New(slog.DiscardHandler)), failingKeys{}, slog.New(slog.DiscardHandler))
 
 	r.QueueForget("ccu1", "PLG0001")
 	if err := r.Sync(ctx, nil); err == nil {

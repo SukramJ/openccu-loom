@@ -10,6 +10,7 @@ import (
 	"thingfabric.dev/go-fabric/endpoint"
 
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // The walk's tests look at the endpoints it describes through an
@@ -24,7 +25,7 @@ import (
 // testEndpointConfig is the endpoint assembly the tests run the walk's
 // output through.
 func testEndpointConfig() endpoint.Config {
-	return endpoint.Config{VendorID: 0x1234, ProductID: 0x5678}
+	return endpoint.Config{Version: interfaces.MatterProfile(), VendorID: 0x1234, ProductID: 0x5678}
 }
 
 var (

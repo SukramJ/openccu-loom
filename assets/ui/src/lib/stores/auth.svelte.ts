@@ -51,6 +51,9 @@ function createAuthStore() {
   // which would otherwise recurse.
   let reprobing = false;
 
+  // What the page's entry wants emptied when the identity goes.
+  const signedOut: (() => void)[] = [];
+
   // Who this page was loaded for. The stores of the page keep what they have
   // read, open Matter pairing codes included, and nothing empties all of them.
   let pageOwner: Identity | null = null;
@@ -84,12 +87,14 @@ function createAuthStore() {
 
   /**
    * Drop the identity. Toasts go with it: warnings and errors are sticky
-   * and would otherwise stay readable on the login page.
+   * and would otherwise stay readable on the login page. So does what
+   * onSignedOut registered.
    */
   function clearIdentity() {
     identity = null;
     adoptDeadline(null);
     toastStore.dismissAll();
+    for (const fn of signedOut) fn();
   }
 
   /**
@@ -225,6 +230,14 @@ function createAuthStore() {
   }
 
   return {
+    /**
+     * Has fn run whenever the identity goes: on a logout, an expired session
+     * and a probe that finds none. For stores this one must not import,
+     * because the device editor element bundles it too.
+     */
+    onSignedOut(fn: () => void) {
+      signedOut.push(fn);
+    },
     get identity() {
       return identity;
     },

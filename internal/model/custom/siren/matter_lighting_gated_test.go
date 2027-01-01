@@ -11,6 +11,8 @@ import (
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 
 	"thingfabric.dev/go-fabric/cluster/onoff"
+
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestSirenOnOffAdvertisesLighting pins the LT (Lighting) feature on the
@@ -23,13 +25,13 @@ func TestSirenOnOffAdvertisesLighting(t *testing.T) {
 	if v, ok := srv.MatterRead(context.Background(), 0xFFFC); !ok || v != uint32(onoffdef.FeatureLighting) {
 		t.Errorf("FeatureMap = (%v, %v), want (0x%02X, true)", v, ok, onoffdef.FeatureLighting)
 	}
-	if v, ok := srv.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffdef.Revision {
-		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoffdef.Revision)
+	if v, ok := srv.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffdef.Definition(interfaces.MatterProfile()).Revision {
+		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoffdef.Definition(interfaces.MatterProfile()).Revision)
 	}
-	if got, want := srv.MatterDescribe().Attributes, onoff.LightingAttributes(); !slices.Equal(got, want) {
+	if got, want := srv.MatterDescribe().Attributes, onoff.LightingAttributes(interfaces.MatterProfile()); !slices.Equal(got, want) {
 		t.Errorf("MatterAttributes() = %#x, want the LT set %#x", got, want)
 	}
-	if got, want := srv.MatterDescribe().AcceptedCommands, onoff.LightingCommands(); !slices.Equal(got, want) {
+	if got, want := srv.MatterDescribe().AcceptedCommands, onoff.LightingCommands(interfaces.MatterProfile()); !slices.Equal(got, want) {
 		t.Errorf("MatterAcceptedCommands() = %#x, want the LT set %#x", got, want)
 	}
 	if n := len(srv.MatterDescribe().GeneratedCommands); n != 0 {

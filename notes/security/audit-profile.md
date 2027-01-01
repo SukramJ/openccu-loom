@@ -125,18 +125,18 @@ chain, L MQTT.
 
 | # | Slice | Files | Topics | Last audit |
 |---|---|---|---|---|
-| 1 | Login, sessions, tokens, OIDC | `internal/auth/`, auth handlers | A, C, J | |
-| 2 | Roles on every write path | REST router, `ws/commands*.go`, `internal/north/mcp/`, webhook | B, J | |
-| 3 | Trusted headers and proxies | ingress, openccu-lite SSO, `forwardedHost`, WebSocket origin, `internal/remoteproxy/` | C, D | |
-| 4 | First run and pairing | setup and pairing handlers, `cmd/openccu-loom/lite_addon_onboard.go` | A, D, H | |
-| 5 | Callbacks and CCU answers | callback receiver, `internal/central/adapter/`, `internal/client/` | D, E, J | |
-| 6 | ReGa scripts and the CCU's web pages | `internal/client/rega/`, `internal/client/backends/` | F, H | |
-| 7 | Archives and uploads | `cmd/openccu-loom/backup.go`, `internal/backup/`, `internal/devicefirmware/`, upload handlers | E, G | |
-| 8 | Secrets and exports | `internal/secret/`, `internal/configstore/`, configuration export, `internal/diagnostics/`, logs | I | |
-| 9 | MQTT commands and the alarm | `internal/north/mqtt/`, `internal/alarm/` | E, F, L | |
-| 10 | Outbound requests and discovery | the outbound table above, `internal/north/discovery/` | H | |
-| 11 | SPA | `assets/ui/src/` | C, F | |
-| 12 | Delivery | `.github/workflows/`, `packaging/`, `internal/addonupdate/` | K | |
+| 1 | Login, sessions, tokens, OIDC | `internal/auth/`, auth handlers | A, C, J | 2026-12-30, 20c01d706 |
+| 2 | Roles on every write path | REST router, `ws/commands*.go`, `internal/north/mcp/`, webhook | B, J | 2026-12-30, 20c01d706 |
+| 3 | Trusted headers and proxies | ingress, openccu-lite SSO, `forwardedHost`, WebSocket origin, `internal/remoteproxy/` | C, D | 2026-12-30, 20c01d706 |
+| 4 | First run and pairing | setup and pairing handlers, `cmd/openccu-loom/lite_addon_onboard.go` | A, D, H | 2026-12-30, 20c01d706 |
+| 5 | Callbacks and CCU answers | callback receiver, `internal/central/adapter/`, `internal/client/` | D, E, J | 2026-12-30, 20c01d706 |
+| 6 | ReGa scripts and the CCU's web pages | `internal/client/rega/`, `internal/client/backends/` | F, H | 2026-12-30, 20c01d706 |
+| 7 | Archives and uploads | `cmd/openccu-loom/backup.go`, `internal/backup/`, `internal/devicefirmware/`, upload handlers | E, G | 2026-12-30, 20c01d706 |
+| 8 | Secrets and exports | `internal/secret/`, `internal/configstore/`, configuration export, `internal/diagnostics/`, logs | I | 2026-12-30, 20c01d706 |
+| 9 | MQTT commands and the alarm | `internal/north/mqtt/`, `internal/alarm/` | E, F, L | 2026-12-30, 20c01d706 |
+| 10 | Outbound requests and discovery | the outbound table above, `internal/north/discovery/` | H | 2026-12-30, 20c01d706 |
+| 11 | SPA | `assets/ui/src/` | C, F | 2026-12-30, 20c01d706 |
+| 12 | Delivery | `.github/workflows/`, `packaging/`, `internal/addonupdate/` | K | 2026-12-30, 20c01d706 |
 
 Matter itself is audited in go-fabric, go-fabric-server and go-fabric-ui with
 their own profiles. This repository checks only how it uses them.

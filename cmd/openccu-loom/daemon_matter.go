@@ -207,11 +207,13 @@ const matterSetupPasscodeMax = 99999998
 // an ahead-of-matter.js feature whose register row is not enabled; loom
 // offers no such feature, so no extension is named. The week programs
 // (MatterScheduleConfiguration) are part of the baseline and gated by
-// north.matter.thermostat_schedules in the climate source alone. The level
+// north.matter.thermostat_schedules in the climate source alone. The version
+// is the build's ([interfaces.MatterVersion], no setting); the level
 // and the controller profile are the operator's.
 func matterSurfacePolicies(mc config.NorthMatter) surface.Policies {
 	p := surface.Policies{
-		Level: schema.Level(mc.SpecLevel),
+		Version: interfaces.MatterVersion,
+		Level:   schema.Level(mc.SpecLevel),
 	}
 	if mc.ControllerProfile != "" {
 		p.Profiles = []string{mc.ControllerProfile}

@@ -15,6 +15,8 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 
 	matterparity "thingfabric.dev/go-fabric/parity"
+
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // The generic Switch declares its own OnOff cluster id, attribute ids, command
@@ -79,9 +81,9 @@ func TestParityMatterJSGenericOnOffIdentity(t *testing.T) {
 	if c.Name != "OnOff" {
 		t.Errorf("cluster 0x%04X is %q in matter.js, not OnOff", c.ID, c.Name)
 	}
-	if onoffdef.Revision != c.Revision {
-		t.Errorf("onoffdef.Revision = %d, matter.js OnOff revision = %d",
-			onoffdef.Revision, c.Revision)
+	if onoffdef.Definition(interfaces.MatterProfile()).Revision != c.Revision {
+		t.Errorf("onoffdef.Definition(interfaces.MatterProfile()).Revision = %d, matter.js OnOff revision = %d",
+			onoffdef.Definition(interfaces.MatterProfile()).Revision, c.Revision)
 	}
 }
 

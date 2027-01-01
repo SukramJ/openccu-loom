@@ -15,7 +15,6 @@ import (
 
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
-	"thingfabric.dev/go-fabric/schema"
 
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
@@ -144,14 +143,14 @@ func TestMatterDeviceTypeNameCoversEveryAdvertisedType(t *testing.T) {
 
 		name := interfaces.MatterDeviceTypeName(src.id)
 		if name == fmt.Sprintf("0x%04X", src.id) {
-			want, _ := schema.DeviceTypeName(src.id)
+			want, _ := interfaces.MatterProfile().DeviceTypeName(src.id)
 			t.Errorf("MatterDeviceTypeName(0x%04X) falls through to the hex fallback, but %s advertises that "+
 				"device type; the SPA then groups and searches the exposure row under the raw hex string. "+
 				"matter.js HEAD names it %q (go-fabric schema/devicetypes.go)",
 				src.id, src.from, want)
 			continue
 		}
-		if _, ok := schema.DeviceTypeName(src.id); !ok {
+		if _, ok := interfaces.MatterProfile().DeviceTypeName(src.id); !ok {
 			t.Errorf("MatterDeviceTypeName names 0x%04X %q, but the matter.js HEAD schema snapshot defines no "+
 				"such device type", src.id, name)
 		}

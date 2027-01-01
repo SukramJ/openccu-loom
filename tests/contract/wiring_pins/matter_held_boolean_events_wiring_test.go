@@ -15,6 +15,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/mdns"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
@@ -24,6 +25,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestABinaryReadingChangeReachesTheMatterEventLogOnce pins that a contact,
@@ -114,8 +116,8 @@ func startBinaryReadingBridge(t *testing.T, dev *device.Device) *matterbridge.Br
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	assembler := matteradapter.New(matteradapter.Config{}, nil)
-	inner, err := matterendpoint.New(loomendpoint.New(db), matterendpoint.Config{VendorID: 0x1234, ProductID: 0x5678}, nil)
+	assembler := matteradapter.New(matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, nil)
+	inner, err := matterendpoint.New(loomendpoint.New(db), matterendpoint.Config{Version: interfaces.MatterProfile(), VendorID: 0x1234, ProductID: 0x5678}, nil)
 	if err != nil {
 		t.Fatalf("endpoint.New: %v", err)
 	}
@@ -130,7 +132,7 @@ func startBinaryReadingBridge(t *testing.T, dev *device.Device) *matterbridge.Br
 		}
 		return inner.Assemble(ctx, snaps)
 	}
-	bridge, err := matterbridge.New(snapshotter, mdns.NewNoop(), matterbridge.Config{Listen: ":0"}, nil)
+	bridge, err := matterbridge.New(snapshotter, mdns.NewNoop(), matterbridge.Config{Version: interfaces.MatterProfile(), Listen: ":0"}, nil)
 	if err != nil {
 		t.Fatalf("matterbridge.New: %v", err)
 	}

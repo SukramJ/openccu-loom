@@ -14,5 +14,5 @@
 # weeks on 16 phantom `group_no` drifts. Bump promptly, and when a bump
 # does surface real drift, fix the drift or record it in
 # notes/parity/by_design.md — do not pin backwards to hide it.
-aiohomematic==2026.12.14
-openccu-data==2026.12.8
+aiohomematic==2026.12.17
+openccu-data==2026.12.14

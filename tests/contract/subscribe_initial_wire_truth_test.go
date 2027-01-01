@@ -13,6 +13,8 @@ import (
 	matterbridge "thingfabric.dev/go-fabric/bridge"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/tlv"
+
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestSubscribeInitial_WireTruth_StrictTLV asserts that every
@@ -76,7 +78,7 @@ func TestSubscribeInitial_WireTruth_StrictTLV(t *testing.T) {
 		},
 	}
 
-	wire, err := matterbridge.EncodeReportData(rd)
+	wire, err := matterbridge.EncodeReportData(interfaces.MatterProfile().InteractionModelRevision(), rd)
 	if err != nil {
 		t.Fatalf("EncodeReportData: %v", err)
 	}
@@ -122,7 +124,7 @@ func TestSubscribeInitial_WireTruth_EmptyReports(t *testing.T) {
 		HasSubscription: true,
 		Reports:         nil,
 	}
-	wire, err := matterbridge.EncodeReportData(rd)
+	wire, err := matterbridge.EncodeReportData(interfaces.MatterProfile().InteractionModelRevision(), rd)
 	if err != nil {
 		t.Fatalf("EncodeReportData: %v", err)
 	}
@@ -159,7 +161,7 @@ func TestSubscribeInitial_WireTruth_AttributePathStructure(t *testing.T) {
 			},
 		},
 	}
-	wire, err := matterbridge.EncodeReportData(rd)
+	wire, err := matterbridge.EncodeReportData(interfaces.MatterProfile().InteractionModelRevision(), rd)
 	if err != nil {
 		t.Fatalf("EncodeReportData: %v", err)
 	}

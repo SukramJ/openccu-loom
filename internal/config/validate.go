@@ -24,6 +24,7 @@ import (
 	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/i18n"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // validateFieldRanges range-checks the config leaves whose out-of-range
@@ -203,11 +204,11 @@ func validateMatter(m *NorthMatter) error {
 	// leave the bridge down at start; the validator names the field
 	// instead. The level and the profile are checked together because a
 	// profile may carry a level of its own.
-	if err := (surface.Policies{Level: schema.Level(m.SpecLevel)}).Validate(); err != nil {
+	if err := (surface.Policies{Version: interfaces.MatterVersion, Level: schema.Level(m.SpecLevel)}).Validate(); err != nil {
 		return fmt.Errorf("config: north.matter.spec_level: %w", err)
 	}
 	if m.ControllerProfile != "" {
-		if err := (surface.Policies{Level: schema.Level(m.SpecLevel), Profiles: []string{m.ControllerProfile}}).Validate(); err != nil {
+		if err := (surface.Policies{Version: interfaces.MatterVersion, Level: schema.Level(m.SpecLevel), Profiles: []string{m.ControllerProfile}}).Validate(); err != nil {
 			return fmt.Errorf("config: north.matter.controller_profile: %w", err)
 		}
 	}
@@ -446,13 +447,14 @@ func validateMatterNodeLabel(label string) error {
 	if label == "" {
 		return nil
 	}
-	inst, err := specserver.NewElements(basicdef.Definition, specserver.Selection{})
+	def := basicdef.Definition(interfaces.MatterProfile())
+	inst, err := specserver.NewElements(def, specserver.Selection{})
 	if err != nil {
 		return fmt.Errorf("config: north.matter.node_label: the BasicInformation definition: %w", err)
 	}
 	if _, err := inst.CheckValue(basicdef.AttrNodeLabel, label, nil); err != nil {
 		return fmt.Errorf("config: north.matter.node_label (constraint %q): %w",
-			basicdef.Definition.Attribute(basicdef.AttrNodeLabel).Constraint.Text, err)
+			def.Attribute(basicdef.AttrNodeLabel).Constraint.Text, err)
 	}
 	return nil
 }

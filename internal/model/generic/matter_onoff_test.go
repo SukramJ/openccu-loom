@@ -10,6 +10,9 @@ import (
 
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/surface"
+
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestMatterOnOffServerAcceptsASynchronousEcho pins the go-fabric contract
@@ -28,7 +31,7 @@ func TestMatterOnOffServerAcceptsASynchronousEcho(t *testing.T) {
 		echoed = make(chan time.Duration, 1)
 	)
 	d, err := NewMatterDevice(t.Context(), nil, fabricdevice.OnOffPlugInUnitID,
-		fabricdevice.Options{StableKey: fabricdevice.StringKey("echo"), Name: "echo"},
+		fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: fabricdevice.StringKey("echo"), Name: "echo"},
 		MatterOnOffDeclaration(true, false, func(ctx context.Context, on bool) error {
 			start := time.Now()
 			SetMatterOnOff(ctx, dev, on) // the echo, from inside the Sink

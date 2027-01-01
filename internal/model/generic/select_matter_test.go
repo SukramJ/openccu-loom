@@ -17,6 +17,7 @@ import (
 	msdef "thingfabric.dev/go-fabric/cluster/spec/modeselect"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/surface"
 	"thingfabric.dev/go-fabric/tlv"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -60,7 +61,7 @@ func newModeSelect(t *testing.T, ops hmenum.Operations, values []string) (*Selec
 // projects nothing.
 func modeSelectDevice(t *testing.T, s *Select) *fabricdevice.Device {
 	t.Helper()
-	d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("select"), Name: "select"}})
+	d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: fabricdevice.StringKey("select"), Name: "select"}})
 	if err != nil {
 		t.Fatalf("MatterDevice: %v", err)
 	}
@@ -149,7 +150,7 @@ type decodedModeOption struct {
 // SupportedModes array back out of the AttributeDataIB.
 func supportedModesOnTheWire(t *testing.T, modes any) []decodedModeOption {
 	t.Helper()
-	wire, err := matterbridge.EncodeReportData(im.ReportData{
+	wire, err := matterbridge.EncodeReportData(interfaces.MatterProfile().InteractionModelRevision(), im.ReportData{
 		Reports: []im.AttributeReport{{
 			Path: im.ConcreteAttributePath{
 				Endpoint: 1, Cluster: msdef.ClusterID, Attribute: msdef.AttrSupportedModes,

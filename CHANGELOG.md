@@ -6,6 +6,27 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Matter stack: go-fabric v0.52.0 and go-fabric-ui v0.37.0.** The bridge stays
+  at Matter 1.6 and now says so itself, so a later update of the module does not
+  move a paired bridge to another version. Handshakes, queues and caches have
+  limits in time and size, and the public variant of a Matter report hides more
+  identifiers. The Matter pages name the target in every question, close a
+  question when you leave its page, and "Surface" says why an element is missing in
+  the bridge's Matter version.
+- The surface report (`GET /api/v1/node/surface`) has `version` and
+  `version_state`, and the reason codes `absent-at-version` and
+  `withheld-at-version` (API 21.30.0). Why a bridge is pending is told to
+  administrators only.
+- A factory reset of the Matter bridge also closes a commissioning window that is
+  still open, and removes a fabric that joins meanwhile.
+
+### Fixed
+
+- Signing out, and a session that ends, clear what the Matter pages hold, open
+  pairing codes included.
+
 ## [0.131.0] - 2026-12-31
 
 A state the CCU has not reported yet is shown as unknown, and releases sign the

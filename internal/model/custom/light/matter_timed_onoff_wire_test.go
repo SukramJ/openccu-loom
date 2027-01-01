@@ -18,6 +18,7 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // errNoDefinition marks a command the generated registry does not decode;
@@ -30,7 +31,7 @@ var errNoDefinition = errors.New("no generated definition decodes this command")
 // cluster/spec/onoff links into the binary. Its second step, the plain tag
 // map for a command without a definition, is an error here.
 func generatedFieldsReader(path im.CommandPath, dec *tlv.Decoder, el tlv.Element) (any, error) {
-	fields, ok, err := spec.DecodeRequest(path.ClusterID(), path.CommandID(), dec, el)
+	fields, ok, err := spec.DefinitionsOf(interfaces.MatterProfile()).DecodeRequest(path.ClusterID(), path.CommandID(), dec, el)
 	if !ok {
 		return nil, errNoDefinition
 	}
@@ -61,7 +62,7 @@ func encodeOnWithTimedOffInvoke(t *testing.T, ep uint16, control uint8, onTime, 
 	_ = enc.EndContainer()
 	_ = enc.EndContainer()
 	_ = enc.EndContainer()
-	enc.PutUint(tlv.ContextTag(0xFF), uint64(im.MatterInteractionModelRevision))
+	enc.PutUint(tlv.ContextTag(0xFF), uint64(interfaces.MatterProfile().InteractionModelRevision()))
 	_ = enc.EndContainer()
 	b, err := enc.Bytes()
 	if err != nil {
@@ -84,9 +85,9 @@ func TestOnWithTimedOffFromWireReachesTheCCU(t *testing.T) {
 	l.OnLevel(0.0)
 
 	const ep = 2
-	top := &endpoint.Topology{Endpoints: []*endpoint.Endpoint{
-		{ID: 0},
-		{ID: ep, DeviceType: l.MatterDeviceType(), Reachable: true, Source: matterDeviceOf(t, l)},
+	top := &endpoint.Topology{Version: interfaces.MatterProfile(), Endpoints: []*endpoint.Endpoint{
+		{ID: 0, Version: interfaces.MatterProfile()},
+		{ID: ep, Version: interfaces.MatterProfile(), DeviceType: l.MatterDeviceType(), Reachable: true, Source: matterDeviceOf(t, l)},
 	}}
 	dispatcher := endpoint.NewTopologyDispatcher(top)
 

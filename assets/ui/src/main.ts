@@ -3,6 +3,8 @@
 
 import { mount } from "svelte";
 import App from "./App.svelte";
+import { authStore } from "$lib/stores/auth.svelte";
+import { fabricUI } from "$lib/stores/fabric-node.svelte";
 import { ownThePage } from "$lib/stores/page-reload";
 import "./app.css";
 
@@ -12,4 +14,7 @@ if (!target) {
 }
 
 ownThePage();
+// Ends the Matter pages' session with ours: pairing codes, fabrics and reports
+// leave their stores, and the streams close.
+authStore.onSignedOut(() => fabricUI.reset());
 mount(App, { target });

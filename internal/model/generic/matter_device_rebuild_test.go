@@ -10,6 +10,7 @@ import (
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -27,7 +28,7 @@ func confirmedHookCount(s *Switch) int {
 func matterSwitchDeviceFor(t *testing.T, s *Switch, host interfaces.MatterHostFacts) *fabricdevice.Device {
 	t.Helper()
 	d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{
-		Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("switch"), Name: "switch"},
+		Options: fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: fabricdevice.StringKey("switch"), Name: "switch"},
 		Host:    host,
 	})
 	if err != nil {
