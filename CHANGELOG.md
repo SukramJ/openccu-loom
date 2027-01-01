@@ -49,6 +49,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Assistant. Until now the link depended on which interface loaded first, and the
   assignment made in Logic was ignored. Needs Logic 1.0.0-beta.11 or later for
   variables whose name does not carry the channel address (#1411).
+- **The Logic add-on's daily energy values have their own names in Home
+  Assistant.** Today's and yesterday's consumption and feed-in were all called
+  "Energy Counter Total", like the total beside them (#1411).
 - Signing out, and a session that ends, clear what the Matter pages hold, open
   pairing codes included.
 - The log downloaded from the "Logs" page is saved as `.log`, so it can be attached

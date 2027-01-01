@@ -26,6 +26,12 @@ func TestClassifyAutoSysvarPrefersTheLongestToken(t *testing.T) {
 	}{
 		{"svEnergyCounter", hub.AutoSysvarEnergyCounter, "Wh"},
 		{"svEnergyCounterFeedIn", hub.AutoSysvarEnergyCounterFeedIn, "Wh"},
+		// The day values the Logic add-on keeps beside the totals. FeedIn comes
+		// last in these names, so svEnergyCounterFeedIn does not match them.
+		{"svEnergyCounterToday_102561", hub.AutoSysvarEnergyCounterToday, "Wh"},
+		{"svEnergyCounterYesterday_102561", hub.AutoSysvarEnergyCounterYesterday, "Wh"},
+		{"svEnergyCounterTodayFeedIn_102561", hub.AutoSysvarEnergyCounterFeedInToday, "Wh"},
+		{"svEnergyCounterYesterdayFeedIn_102561", hub.AutoSysvarEnergyCounterFeedInYesterday, "Wh"},
 		// The HM-ES-TX-WM's gas and IEC counters are not in Wh.
 		{"svEnergyCounterGas_2429_ABC0123456:1", hub.AutoSysvarEnergyCounterGas, "m³"},
 		{"svEnergyCounterIEC_2429_ABC0123456:1", hub.AutoSysvarEnergyCounterIEC, "kWh"},
