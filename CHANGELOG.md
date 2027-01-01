@@ -25,6 +25,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A factory reset of the Matter bridge also closes a commissioning window that is
   still open, and removes a fabric that joins meanwhile.
 
+- The WebSocket contract says how a client learns that the whole model of a central
+  was rebuilt: `central.readiness_changed` leaves `ready` and returns to it, and
+  every open connection gets `replay_lost`. The daemon did this before; now a test
+  guards it (#1415).
+
 ### Added
 
 - **A program that pairs can confirm that its token arrived.** If it announces
