@@ -238,7 +238,7 @@ body:
         2. Click **Download diagnostics** at the top right. The browser saves a file that starts with `openccu-loom-diagnostics` and ends in `.json`.
         3. Drag this file into this field. The log goes into the next field.
 
-        ⚠️ The issue is public, and the file can contain the names and addresses of your CCUs and devices **in clear text**. If you do not want that, use the diagnostic report above instead.
+        Names and addresses in the file are replaced by placeholders. Up to version 0.131.0 they are in it **in clear text**, and the issue is public. If you do not want that, update first or use the diagnostic report above.
 
         Without the web interface, with placeholders instead of names: `curl -u <user>:<pass> "http://<host>:8119/api/v1/diagnostics" -o diagnostics.json`
 

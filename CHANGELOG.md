@@ -19,6 +19,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `version_state`, and the reason codes `absent-at-version` and
   `withheld-at-version` (API 21.30.0). Why a bridge is pending is told to
   administrators only.
+- "Download diagnostics" saves the file with placeholders instead of names and
+  addresses, because it usually goes into a public issue. The clear text is in the
+  menu beside the button.
 - A factory reset of the Matter bridge also closes a commissioning window that is
   still open, and removes a fabric that joins meanwhile.
 

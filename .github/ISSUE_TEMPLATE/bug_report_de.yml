@@ -241,7 +241,7 @@ body:
         2. Oben rechts auf **Diagnose herunterladen** klicken. Der Browser speichert eine Datei, die mit `openccu-loom-diagnostics` beginnt und auf `.json` endet.
         3. Diese Datei in dieses Feld ziehen. Das Protokoll gehört ins nächste Feld.
 
-        ⚠️ Das Issue ist öffentlich, und die Datei kann Namen und Adressen Deiner CCUs und Geräte **im Klartext** enthalten. Möchtest Du das nicht, nimm stattdessen den Diagnosebericht oben.
+        Namen und Adressen sind in der Datei durch Platzhalter ersetzt. Bis Version 0.131.0 stehen sie dagegen **im Klartext** darin, und das Issue ist öffentlich. Möchtest Du das nicht, aktualisiere vorher oder nimm den Diagnosebericht oben.
 
         Ohne Oberfläche, mit Platzhaltern statt Namen: `curl -u <user>:<pass> "http://<host>:8119/api/v1/diagnostics" -o diagnostics.json`
 
