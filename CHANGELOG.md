@@ -32,6 +32,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   variables whose name does not carry the channel address (#1411).
 - Signing out, and a session that ends, clear what the Matter pages hold, open
   pairing codes included.
+- The log downloaded from the "Logs" page is saved as `.log`, so it can be attached
+  to a GitHub issue as it is. The content is unchanged.
 
 ## [0.131.0] - 2026-12-31
 
