@@ -753,3 +753,45 @@ describe("Diagnostics warnings: newer device firmware", () => {
     expect(screen.queryByText("diagnostics.warnings.device_firmware_action") !== null).toBe(offered);
   });
 });
+
+describe("Diagnostics — dump download", () => {
+  // The file usually ends up in a public issue, so names and addresses leave
+  // the page only when the operator picks the clear-text entry.
+  function savedNames() {
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    return names;
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks for the anonymised dump on the button", async () => {
+    const names = savedNames();
+    render(Diagnostics);
+    // The page reads the dump for its own panels when it loads.
+    await waitFor(() => expect(mockDiagnostics).toHaveBeenCalled());
+    mockDiagnostics.mockClear();
+    await fireEvent.click(screen.getByText("diagnostics.download_dump"));
+
+    await waitFor(() => expect(names).toHaveLength(1));
+    expect(mockDiagnostics).toHaveBeenCalledExactlyOnceWith(true);
+    expect(names[0]).toMatch(/^openccu-loom-diagnostics-anonymised-.*\.json$/);
+  });
+
+  it("asks for clear text only through its own menu entry", async () => {
+    const names = savedNames();
+    render(Diagnostics);
+    // The page reads the dump for its own panels when it loads.
+    await waitFor(() => expect(mockDiagnostics).toHaveBeenCalled());
+    mockDiagnostics.mockClear();
+    await fireEvent.click(screen.getByLabelText("diagnostics.download_more"));
+    await fireEvent.click(screen.getByText("diagnostics.download_dump_raw"));
+
+    await waitFor(() => expect(names).toHaveLength(1));
+    expect(mockDiagnostics).toHaveBeenCalledExactlyOnceWith(false);
+    expect(names[0]).toMatch(/^openccu-loom-diagnostics-raw-.*\.json$/);
+  });
+});

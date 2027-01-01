@@ -16,8 +16,15 @@ body:
         in particular the **diagnostics dump (`.json`)** and a **log file (DEBUG preferred)**.
         Issues without this data may be closed without comment.
 
-        💡 Every diagnostic file can be **drag-and-dropped directly into the fields below** —
-        it is then attached to the issue as a file. Please do not paste pages of logs into the text.
+        📎 **How to get the files into the issue** (easiest in a browser on a computer):
+
+        1. The fields **Diagnostics dump** and **Log** further down explain how to get each file. You need to be
+           signed in to OpenCCU-Loom as an **administrator**.
+        2. Drag the file into the matching field and wait until a link to the file appears there.
+        3. A screenshot does not replace a file. Extra screenshots go into "Additional information" at the bottom.
+
+        **Forgot something?** Do not open a new issue: at the top right of your report, click **⋯** → **Edit**, drag the
+        file below the matching heading and save.
 
         🤖 **We do not use analyses by AI agents.** Root-cause analyses, diagnoses, timelines,
         source-code derivations and proposed fixes produced by ChatGPT/Claude/Copilot or similar
@@ -107,6 +114,9 @@ body:
     attributes:
       label: How do you run OpenCCU-Loom?
       options:
+        - Home Assistant add-on (app)
+        - Add-on on the CCU / OpenCCU
+        - Add-on on openccu-lite
         - Docker (linux/amd64)
         - Docker (linux/arm64)
         - Static binary (Linux)
@@ -129,6 +139,7 @@ body:
       label: Which Homematic backend?
       options:
         - OpenCCU
+        - openccu-lite
         - CCU3
         - piVCCU / debmatic
         - CCU2
@@ -196,7 +207,7 @@ body:
       placeholder: |
         # Relevant excerpt from config.yaml — remove the secrets!
       description: >-
-        Relevant excerpt of your `config.yaml`. **Remove the secrets:**
+        Only if you use a `config.yaml`, otherwise leave it empty. Relevant excerpt of the file. **Remove the secrets:**
         `centrals[].password`, `centrals[].api_token`, `north.mqtt.password`, `north.rest.auth.users`,
         `north.rest.auth.tokens`, `north.rest.auth.oidc.client_secret`, `north.webhook.secret`,
         `north.webhook.inbound.token`, `north.matter.commissioning.passcode`; internal host names too, if you like.
@@ -205,68 +216,64 @@ body:
     id: report
     attributes:
       label: Generated diagnostic report
-      description: >-
-        Filled in by the daemon when you open the issue from a diagnostic report (Config UI →
-        **Reports**, or a Matter report). Leave the text as it is and drag the public JSON report
-        the page downloaded into this field. A generated report stands in for the diagnostics
-        dump and the log below; without one, both are required.
+      description: |
+        **The easiest way:** a report replaces the diagnostics dump and the log below. Names, addresses and hosts in it are replaced by placeholders.
+
+        1. Open OpenCCU-Loom as an administrator, then in the menu **Status & diagnostics** → **Reports**.
+        2. Create the report soon after the problem occurred: click **Cut report …**.
+        3. Open the new report in the list and click **Download JSON**.
+        4. Drag the file into this field. Screenshots do not belong here.
+
+        Is there text here already because you came from **Open GitHub issue**? Leave it as it is and add the downloaded file. Without a report, the diagnostics dump **and** the log are required.
 
   - type: textarea
     id: raw_diagnostics
     attributes:
       label: Diagnostics dump (`.json`) — no logs here!
-      placeholder: "Drag and drop the .json diagnostics file here."
-      description: >-
-        Required unless the generated diagnostic report above is filled in.
+      placeholder: "Drag the .json diagnostics file here."
+      description: |
+        Required unless there is a diagnostic report above.
 
+        1. Open OpenCCU-Loom as an administrator, then in the menu **Status & diagnostics** → **Diagnostics**.
+        2. Click **Download diagnostics** at the top right. The browser saves a file that starts with `openccu-loom-diagnostics` and ends in `.json`.
+        3. Drag this file into this field. The log goes into the next field.
 
-        ⚠️ Upload only the **`.json` diagnostics file** — no log content (that goes in the field below).
+        Names and addresses in the file are replaced by placeholders. Up to version 0.131.0 they are in it **in clear text**, and the issue is public. If you do not want that, update first or use the diagnostic report above.
 
-
-        **How to obtain the diagnostics dump:**
-
-        - **Config UI:** the **Diagnostics** page → **"Download diagnostics"** button (anonymises operator-identifying fields by default).
-
-        - **REST (headless):** `curl -u <user>:<pass> "http://<host>:8119/api/v1/diagnostics" -o diagnostics.json`
-          (raw, un-anonymised: append `?anonymize=0`). The dump bundles health, interfaces, incidents and log-level overrides.
+        Without the web interface, with placeholders instead of names: `curl -u <user>:<pass> "http://<host>:8119/api/v1/diagnostics" -o diagnostics.json`
 
   - type: textarea
     id: raw_log
     attributes:
       label: Log (DEBUG preferred)
-      placeholder: "Drag and drop the log file (.ndjson / .gz) here."
-      description: >-
-        Required unless the generated diagnostic report above is filled in.
+      placeholder: "Drag the log file (.log or .gz) here."
+      description: |
+        Required unless there is a diagnostic report above.
 
+        1. Open OpenCCU-Loom as an administrator, then in the menu **Status & diagnostics** → **Logs**.
+        2. Set the **Default level** to `debug`.
+        3. Trigger the problem again. Do not restart OpenCCU-Loom meanwhile, or the old level applies again.
+        4. On the same page, at **Download**, choose "Last 5000" and click **↓**.
+        5. Drag the saved file into this field. Then set the level back.
 
-        **Recommended:** set DEBUG level, then reproduce the problem, then download.
+        GitHub refuses the file because it ends in `.ndjson` (up to version 0.131.0)? Change the ending to `.log`.
 
+        Please do not shorten, filter or summarize anything, neither by hand nor with an AI tool. The issue is public: check first whether the file contains something you do not want to publish.
 
-        Attach the file as downloaded — not shortened, filtered or summarized (by hand or by an AI tool).
-
-
-        **How to obtain the log:**
-
-        - **Enable DEBUG:** Config UI → **Logs** (`#/logs`) → level dropdown to `debug`
-          (or REST: `curl -X PUT -u <user>:<pass> -H 'Content-Type: application/json' -d '{"level":"debug"}' http://<host>:8119/api/v1/diagnostics/log-level`).
-
-        - **Record a window (recommended):** Config UI → **Diagnostics & Recording** → start "New recording: Debug log",
-          reproduce, stop → download the archive (`.gz`).
-
-        - **Export the last lines:** Config UI → **Logs** → "download last N", or
-          `curl -u <user>:<pass> "http://<host>:8119/api/v1/diagnostics/logs?download=1&format=ndjson&limit=2000" -o openccu-loom.ndjson`.
+        Without the web interface: `curl -u <user>:<pass> "http://<host>:8119/api/v1/diagnostics/logs?download=1&format=ndjson&limit=5000" -o openccu-loom.log`
 
   - type: textarea
     id: rpc_recording
     attributes:
       label: RPC traffic recording (optional, `.json`)
-      placeholder: "For reproducible CCU/wire issues: drop the .json here."
-      description: >-
-        Only for reproducible CCU traffic problems (XML/JSON/BIN-RPC) — very helpful for deterministic replay.
+      placeholder: "Drag the .json recording here."
+      description: |
+        Only needed when we ask for it. It shows what OpenCCU-Loom and the CCU exchange.
 
-
-        **How to obtain it:** Config UI → **Diagnostics & Recording** → start "New recording: RPC traffic"
-        (optionally set duration/anonymise), trigger the problem, stop → download per CCU as **map** or **golden**.
+        1. Open OpenCCU-Loom as an administrator, then in the menu **Status & diagnostics** → **Diagnostics**.
+        2. At **New Recording**, choose the type **RPC Traffic** and click **Start recording**.
+        3. Trigger the problem and click **Stop**.
+        4. Further down at **Recordings**, download the file **Golden** and drag it into this field.
 
   - type: textarea
     id: extra

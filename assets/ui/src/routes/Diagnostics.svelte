@@ -19,6 +19,7 @@
   import Card from "$lib/components/ui/Card.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
   import DataTable from "$lib/components/ui/DataTable.svelte";
+  import OverflowMenu from "$lib/components/ui/OverflowMenu.svelte";
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
   import LoadingState from "$lib/components/ui/LoadingState.svelte";
   import type { DataColumn } from "$lib/components/ui/data-table";
@@ -277,8 +278,9 @@
 
   // Diagnostics dump download. anonymise=true has the daemon replace
   // central names, hosts, interface ids and device serials with tokens
-  // (anonymiseDiagnostics in the REST handlers). The button on this page
-  // asks for the clear text.
+  // (anonymiseDiagnostics in the REST handlers). The button asks for that
+  // variant, because the file usually ends up in a public issue; the clear
+  // text is an entry of its own in the menu beside it.
   async function downloadDiagnostics(anonymise: boolean) {
     try {
       const dump = await api.diagnostics(anonymise);
@@ -691,10 +693,19 @@
         type="button"
         variant="outline"
         size="sm"
-        onclick={() => void downloadDiagnostics(false)}
+        onclick={() => void downloadDiagnostics(true)}
       >
         {t("diagnostics.download_dump")}
       </Button>
+      <OverflowMenu
+        ariaLabel={t("diagnostics.download_more")}
+        items={[
+          {
+            label: t("diagnostics.download_dump_raw"),
+            onSelect: () => void downloadDiagnostics(false),
+          },
+        ]}
+      />
       <Button
         type="button"
         variant="outline"
