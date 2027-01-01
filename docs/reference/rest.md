@@ -106,6 +106,7 @@ Alarm system zones, arming, sensors, outputs, journal, walk-test
 | GET | `/backups` | Locally stored CCU backups | admin |
 | POST | `/backups` | Trigger CCU backup (Rega create_backup_start) | admin |
 | GET | `/backups/storage` | Where locally-stored CCU backups are kept | admin |
+| GET | `/backups/{id}` | How one backup is going, or went | admin |
 | DELETE | `/backups/{id}` | Delete one stored CCU backup | admin |
 | GET | `/backups/{id}/download` | Stream a backup .sbk | admin |
 | POST | `/backups/{id}/restore` | Restore a CCU backup from a previously stored snapshot | admin |

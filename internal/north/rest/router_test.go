@@ -112,6 +112,10 @@ func (f *fakeBackup) Restore(_ context.Context, id string) (string, error) {
 func (f *fakeBackup) TriggerBackupForCentral(context.Context, string) (string, error) {
 	return "job-1", nil
 }
+
+func (f *fakeBackup) BackupRun(context.Context, string) (hmapi.BackupRun, error) {
+	return hmapi.BackupRun{}, nil
+}
 func (f *fakeBackup) Prune(context.Context, string, int) error { return nil }
 func (f *fakeBackup) StorageInfo(context.Context) (hmapi.BackupStorageInfo, error) {
 	return hmapi.BackupStorageInfo{}, nil

@@ -462,6 +462,10 @@ func (fakeBackupService) Restore(context.Context, string) (string, error) { retu
 func (fakeBackupService) TriggerBackupForCentral(context.Context, string) (string, error) {
 	return "", nil
 }
+
+func (fakeBackupService) BackupRun(context.Context, string) (hmapi.BackupRun, error) {
+	return hmapi.BackupRun{}, nil
+}
 func (fakeBackupService) Prune(context.Context, string, int) error { return nil }
 func (fakeBackupService) StorageInfo(context.Context) (hmapi.BackupStorageInfo, error) {
 	return hmapi.BackupStorageInfo{}, nil

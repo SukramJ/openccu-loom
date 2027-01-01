@@ -37,6 +37,9 @@ type stubBackupService struct {
 	streamData string
 	streamErr  error
 
+	run    hmapi.BackupRun
+	runErr error
+
 	storageInfo    hmapi.BackupStorageInfo
 	storageInfoErr error
 
@@ -68,6 +71,11 @@ func (s *stubBackupService) Restore(_ context.Context, _ string) (string, error)
 func (s *stubBackupService) TriggerBackupForCentral(_ context.Context, centralName string) (string, error) {
 	s.forCentralCalls = append(s.forCentralCalls, centralName)
 	return s.triggerID, s.triggerErr
+}
+
+func (s *stubBackupService) BackupRun(_ context.Context, id string) (hmapi.BackupRun, error) {
+	s.run.ID = id
+	return s.run, s.runErr
 }
 
 func (s *stubBackupService) Prune(_ context.Context, _ string, _ int) error { return nil }
@@ -1022,5 +1030,28 @@ func TestUploadBackupStopsAtTheLimitOfStoredUploads(t *testing.T) {
 	h.ServeHTTP(rr, multipartBackupRequest(t, buildValidSbkBytes(t)))
 	if rr.Code != http.StatusCreated {
 		t.Errorf("below the limit: status %d, want 201", rr.Code)
+	}
+}
+
+// TestGetBackup pins the address `POST /backups` names in its Location: the
+// run's state, a 404 for an id nobody knows, and a fault that is not a 404.
+func TestGetBackup(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		svc  *stubBackupService
+		want int
+		body string
+	}{
+		"failed run":  {&stubBackupService{run: hmapi.BackupRun{State: hmapi.BackupRunFailed, Error: "busy"}}, http.StatusOK, `"state":"failed"`},
+		"unknown id":  {&stubBackupService{runErr: fmt.Errorf("backup x: %w", hmerr.ErrBackupNotFound)}, http.StatusNotFound, "not_found"},
+		"list failed": {&stubBackupService{runErr: errors.New("disk")}, http.StatusBadGateway, ""},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/backups/alpha-1", http.NoBody)
+		req = req.WithContext(chiContext(req, map[string]string{"id": "alpha-1"}))
+		w := httptest.NewRecorder()
+		GetBackup(tc.svc).ServeHTTP(w, req)
+		if w.Code != tc.want || !strings.Contains(w.Body.String(), tc.body) {
+			t.Errorf("%s: %d %s, want %d with %q", name, w.Code, w.Body.String(), tc.want, tc.body)
+		}
 	}
 }

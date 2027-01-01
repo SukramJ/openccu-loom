@@ -12,6 +12,7 @@ import { render, cleanup, waitFor, screen } from "@testing-library/svelte";
 const mockListCentralsV2 = vi.fn();
 const mockListBackups = vi.fn();
 const mockTriggerBackup = vi.fn();
+const mockBackupRun = vi.fn();
 const mockBackupStorageInfo = vi.fn();
 const mockDeleteBackup = vi.fn();
 const mockUploadBackup = vi.fn();
@@ -51,6 +52,7 @@ vi.mock("$lib/api/client", () => ({
     listCentralsV2: (...args: unknown[]) => mockListCentralsV2(...args),
     listBackups: (...args: unknown[]) => mockListBackups(...args),
     triggerBackup: (...args: unknown[]) => mockTriggerBackup(...args),
+    backupRun: (...args: unknown[]) => mockBackupRun(...args),
     backupStorageInfo: (...args: unknown[]) => mockBackupStorageInfo(...args),
     uploadBackup: (...args: unknown[]) => mockUploadBackup(...args),
     deleteBackup: (...args: unknown[]) => mockDeleteBackup(...args),
@@ -100,6 +102,7 @@ beforeEach(() => {
   fleet.items = [];
   mockListBackups.mockResolvedValue([]);
   mockTriggerBackup.mockResolvedValue({ id: "backup-001" });
+  mockBackupRun.mockResolvedValue({ state: "succeeded" });
   mockBackupStorageInfo.mockResolvedValue({
     dir: "/media/usb0/backup",
     available: true,
@@ -153,6 +156,48 @@ describe("BackupList — trigger-target central picker", () => {
     await waitFor(() => {
       expect(mockTriggerBackup).toHaveBeenCalledWith("alpha");
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The outcome of a triggered backup
+// ---------------------------------------------------------------------------
+
+describe("BackupList — outcome of a triggered backup", () => {
+  async function triggerWith(run: () => Promise<unknown>) {
+    mockListCentralsV2.mockResolvedValue(ONE_CENTRAL);
+    mockBackupRun.mockImplementation(run);
+    render(BackupList);
+    const button = await screen.findByText("backup.trigger");
+    await waitFor(() => expect(mockListBackups).toHaveBeenCalled());
+    mockListBackups.mockClear();
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  }
+
+  it("says why a run failed", async () => {
+    await triggerWith(async () => ({ state: "failed", error: "CCU busy" }));
+    await waitFor(() =>
+      expect(toastStore.error).toHaveBeenCalledWith(
+        expect.stringMatching(/^backup\.failed .*CCU busy/),
+      ),
+    );
+  });
+
+  it("reloads the list once the archive is there", async () => {
+    await triggerWith(async () => ({ state: "succeeded" }));
+    await waitFor(() => expect(mockListBackups).toHaveBeenCalled());
+    expect(toastStore.success).toHaveBeenCalledWith(
+      expect.stringMatching(/^backup\.finished/),
+    );
+  });
+
+  it("says so when the daemon no longer knows the run", async () => {
+    await triggerWith(async () => {
+      throw new ApiError(404, null, "gone");
+    });
+    await waitFor(() =>
+      expect(toastStore.error).toHaveBeenCalledWith(expect.stringMatching(/^backup\.lost/)),
+    );
   });
 });
 

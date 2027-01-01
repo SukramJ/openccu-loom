@@ -36,6 +36,7 @@ import type {
   SecuritySourceView,
   AuditEntry,
   BackupEntry,
+  BackupRun,
   BackupStorageInfo,
   CentralLinksReport,
   CentralLinksStatus,
@@ -771,6 +772,10 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(centralName ? { central_name: centralName } : {}),
     });
+  },
+  // How the backup a trigger returned the id of is going.
+  backupRun(id: string) {
+    return request<BackupRun>(`/backups/${encodeURIComponent(id)}`);
   },
   listBackups() {
     return request<BackupEntry[]>(`/backups`);

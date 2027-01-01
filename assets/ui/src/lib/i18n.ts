@@ -836,6 +836,13 @@ const EN: Catalog = {
   "backup.col.action": "Action",
   "backup.download": "Download",
   "backup.started": "Backup started (id {id}).",
+  "backup.finished": "Backup {id} finished.",
+  "backup.failed": "Backup {id} failed: {error}",
+  "backup.lost":
+    "Backup {id} is unknown to the daemon. It was deleted, or the daemon restarted while it ran.",
+  "backup.scheduled": "scheduled",
+  "backup.scheduled.help":
+    "Taken by the schedule. Only these backups are deleted automatically.",
   "backup.storage.label": "Storage location",
   "backup.storage.unknown": "not reported",
   "backup.storage.unavailable":
@@ -1917,7 +1924,7 @@ const EN: Catalog = {
   "config.help.backup.schedule":
     "How often each configured CCU is backed up automatically (e.g. 24h). Zero disables scheduled backups; manual backups via the Backups view still work. The first automatic backup runs one interval after start, not immediately.",
   "config.help.backup.keep_last":
-    "Bounds how many scheduled backups are retained per CCU: after each successful backup the oldest beyond this count are deleted. Zero keeps all.",
+    "Bounds how many scheduled backups are retained per CCU: after each successful scheduled backup the oldest scheduled ones beyond this count are deleted. Backups you start yourself stay until you delete them. Zero keeps all.",
   "config.help.alarm.enabled":
     "Master switch for the alarm engine. With no zones configured yet the engine stays inert either way. Takes effect after a daemon restart.",
   "config.help.alarm.default_siren_seconds":
@@ -5325,6 +5332,13 @@ const DE: Catalog = {
   "backup.col.action": "Aktion",
   "backup.download": "Download",
   "backup.started": "Backup angestoßen (ID {id}).",
+  "backup.finished": "Backup {id} ist fertig.",
+  "backup.failed": "Backup {id} ist fehlgeschlagen: {error}",
+  "backup.lost":
+    "Der Daemon kennt das Backup {id} nicht. Es wurde gelöscht, oder der Daemon ist währenddessen neu gestartet.",
+  "backup.scheduled": "geplant",
+  "backup.scheduled.help":
+    "Vom Zeitplan erstellt. Nur diese Backups werden automatisch gelöscht.",
   "backup.storage.label": "Speicherpfad",
   "backup.storage.unknown": "nicht gemeldet",
   "backup.storage.unavailable":
@@ -6433,7 +6447,7 @@ const DE: Catalog = {
   "config.help.backup.schedule":
     "Wie oft jede konfigurierte CCU automatisch gesichert wird (z. B. 24h). Null deaktiviert geplante Backups; manuelle Backups über die Backups-Ansicht funktionieren weiter. Das erste automatische Backup läuft ein Intervall nach dem Start, nicht sofort.",
   "config.help.backup.keep_last":
-    "Begrenzt, wie viele geplante Backups pro CCU aufbewahrt werden: nach jedem erfolgreichen Backup werden die ältesten darüber hinaus gelöscht. Null behält alle.",
+    "Begrenzt, wie viele geplante Backups pro CCU aufbewahrt werden: nach jedem erfolgreichen geplanten Backup werden die ältesten geplanten darüber hinaus gelöscht. Selbst angestoßene Backups bleiben, bis Du sie löschst. Null behält alle.",
   "config.help.alarm.enabled":
     "Hauptschalter für die Alarmanlage. Solange keine Zonen konfiguriert sind, bleibt die Anlage in jedem Fall inaktiv. Wirksam nach einem Neustart des Daemons.",
   "config.help.alarm.default_siren_seconds":
