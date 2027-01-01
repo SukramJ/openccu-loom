@@ -66,10 +66,12 @@ func dialEvents(t *testing.T, f *holdFixture, since *uint64) *harness.WSClient {
 }
 
 // checkRebuildOrder asserts the order of a rebuild's events: the old model
-// leaves, ready turns false, the new model arrives, ready turns true.
+// leaves, ready turns false, the new model arrives, ready turns true. It does
+// not ask for a device.created: a device the bring-up's own listing brought in
+// before the CCU announced it has none.
 func checkRebuildOrder(t *testing.T, frames []rebuildFrame) {
 	t.Helper()
-	var removed, created, notReady, ready int
+	var removed, notReady, ready int
 	for _, f := range frames {
 		switch {
 		case f.name == "device.removed":
@@ -78,7 +80,6 @@ func checkRebuildOrder(t *testing.T, frames []rebuildFrame) {
 				t.Error("device.removed of the old model after the central left ready")
 			}
 		case f.name == "device.created":
-			created++
 			if notReady == 0 {
 				t.Error("device.created of the new model before the central left ready")
 			}
@@ -91,8 +92,8 @@ func checkRebuildOrder(t *testing.T, frames []rebuildFrame) {
 			notReady++
 		}
 	}
-	if removed == 0 || created == 0 || notReady == 0 || ready == 0 {
-		t.Errorf("removed %d, created %d, not ready %d, ready %d: want each at least once", removed, created, notReady, ready)
+	if removed == 0 || notReady == 0 || ready == 0 {
+		t.Errorf("removed %d, not ready %d, ready %d: want each at least once", removed, notReady, ready)
 	}
 }
 
@@ -131,7 +132,7 @@ func TestE2EAModelRebuildIsSignalledOverReadiness(t *testing.T) {
 			}
 			checkRebuildOrder(t, frames)
 
-			// A client that was away during the rebuild reads it from the replay.
+			// A client that was away during the rebuild is told when it resumes.
 			var since uint64
 			for _, fr := range frames {
 				if fr.seq > 0 {
@@ -140,21 +141,18 @@ func TestE2EAModelRebuildIsSignalledOverReadiness(t *testing.T) {
 				}
 			}
 			late := dialEvents(t, f, &since)
-			var replayed []rebuildFrame
 			for {
 				fr, ok := nextRebuildFrame(t, late, 30*time.Second)
 				if !ok {
 					t.Fatal("the resume was not answered")
 				}
-				if fr.name == "replay_lost" {
-					t.Fatal("the resume answered replay_lost, want the rebuild's events")
-				}
 				if fr.name == "replay_done" {
+					t.Fatal("the resume answered replay_done, want replay_lost")
+				}
+				if fr.name == "replay_lost" {
 					break
 				}
-				replayed = append(replayed, fr)
 			}
-			checkRebuildOrder(t, replayed)
 		})
 	}
 }

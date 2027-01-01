@@ -226,3 +226,22 @@ hello frame and `<boot>-<seq>` ids.
   only store and echo an opaque string. The SPA ships the client side
   in the same change; the Python client and Node-RED follow in their
   own repositories.
+
+## Amendment: a missed resync signal is answered on resume
+
+- **Date**: 2027-01-01
+- **Issue**: [#1415](https://github.com/SukramJ/openccu-loom/issues/1415)
+
+`Hub.SignalResync` tells every open connection `replay_lost` when a central's
+model was published as a whole. A client that was away at that moment resumed
+with `replay_done` and took its copy for current, although the replayed events
+hold the removals of the old model and not always the arrivals of the new one.
+
+The signal now takes a sequence number. A resume from below it is answered
+`replay_lost`, with an anchor that is never below the signal.
+
+- **Better than before?** Being connected or not no longer decides whether a
+  client learns that its model is stale.
+- **No new event.** `central.readiness_changed` already leaves `ready` exactly
+  when a central's model is rebuilt, and `replay_lost` already means "reload".
+- **Right split?** The hub decides, and clients keep the one reaction they have.
