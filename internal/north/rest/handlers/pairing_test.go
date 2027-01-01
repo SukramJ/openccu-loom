@@ -41,6 +41,11 @@ func (f *fakePairing) Poll(_ context.Context, id, secret, clientNonce string, wa
 	return pairing.Result{State: pairing.StatePending}, f.err
 }
 
+func (f *fakePairing) Confirm(_ context.Context, id, secret string) error {
+	f.got = "confirm " + id + " " + secret
+	return f.err
+}
+
 func (f *fakePairing) Withdraw(_ context.Context, id, secret string) error {
 	f.got = id + " " + secret
 	return f.err
@@ -75,6 +80,7 @@ func servePairingAs(contentType string, s PairingService, rec audit.Recorder, me
 	r := chi.NewRouter()
 	r.Post("/pairing", StartPairing(s))
 	r.Get("/pairing/{id}", PollPairing(s))
+	r.Post("/pairing/{id}/confirm", ConfirmPairing(s))
 	r.Delete("/pairing/{id}", WithdrawPairing(s))
 	r.Get("/pairing-requests", ListPairingRequests(s))
 	r.Post("/pairing-requests/{id}/approve", ApprovePairing(s, rec))
@@ -105,6 +111,7 @@ func TestPairingRoutesPassTheRequestOn(t *testing.T) {
 		{http.MethodGet, "/pairing/x", "", "Bearer s3", 200, `x "" "" 0s`},
 		{http.MethodGet, "/pairing/x?wait=soon", "", "Pairing s3", 400, ""},
 		{http.MethodGet, "/pairing/x?wait=-1", "", "Pairing s3", 400, ""},
+		{http.MethodPost, "/pairing/x/confirm", "", "Pairing s3", 204, "confirm x s3"},
 		{http.MethodDelete, "/pairing/x", "", "Pairing s3", 204, "x s3"},
 		{http.MethodPost, "/pairing", `{`, "", 400, ""},
 		{http.MethodPost, "/pairing", `{"app":"` + strings.Repeat("a", maxPairingBody) + `"}`, "", 413, ""},
@@ -206,6 +213,7 @@ func TestPairingRefusals(t *testing.T) {
 		{pairing.ErrSecret, 401, problem.TypeUnauthorized},
 		{pairing.ErrNotFound, 404, problem.TypeNotFound},
 		{pairing.ErrNotRevealed, 409, problem.TypeConflict},
+		{pairing.ErrNotDelivered, 409, problem.TypeConflict},
 		{pairing.ErrWrongCode, 409, problem.TypeConflict},
 		{fmt.Errorf("%w: disk", pairing.ErrStrayToken), 500, problem.TypeInternal},
 		{errors.New("disk /var/lib"), 500, problem.TypeInternal},
@@ -229,6 +237,7 @@ func TestPairingSwitchedOff(t *testing.T) {
 	}{
 		{http.MethodPost, "/pairing", 503, problem.TypePairingOff},
 		{http.MethodGet, "/pairing/x", 503, problem.TypePairingOff},
+		{http.MethodPost, "/pairing/x/confirm", 503, problem.TypePairingOff},
 		{http.MethodDelete, "/pairing/x", 503, problem.TypePairingOff},
 		{http.MethodPost, "/pairing-requests/x/approve", 404, problem.TypeNotFound},
 		{http.MethodPost, "/pairing-requests/x/reject", 404, problem.TypeNotFound},

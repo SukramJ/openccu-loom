@@ -926,3 +926,102 @@ func TestTokenSubject(t *testing.T) {
 		}
 	}
 }
+
+// confirming brings a request that announced its confirmation to approval.
+func (r *rig) confirming() Answer {
+	r.t.Helper()
+	q := ask("client")
+	q.Confirm = true
+	a, err := r.Open(r.t.Context(), home, q)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.Confirm(r.t.Context(), a.ID, a.Poll); !errors.Is(err, ErrNotDelivered) {
+		r.t.Errorf("confirm before the approval: %v", err)
+	}
+	if _, err := r.Approve(r.t.Context(), a.ID, r.reveal(a)); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.Confirm(r.t.Context(), a.ID, a.Poll); !errors.Is(err, ErrNotDelivered) {
+		r.t.Errorf("confirm before the token was fetched: %v", err)
+	}
+	return a
+}
+
+func TestAConfirmedTokenStays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		a := r.confirming()
+		for range 2 { // the first answer got lost
+			if res, err := r.poll(a, time.Second); err != nil || res.Token != "token-1" {
+				t.Fatalf("poll = %+v, %v; want the token", res, err)
+			}
+		}
+		if err := r.Confirm(t.Context(), a.ID, "wrong"); !errors.Is(err, ErrSecret) {
+			t.Errorf("confirm with a wrong secret: %v", err)
+		}
+		for range 2 { // so did the first answer to the confirmation
+			if err := r.Confirm(t.Context(), a.ID, a.Poll); err != nil {
+				t.Fatalf("confirm: %v", err)
+			}
+		}
+		r.wantGone(a)
+		time.Sleep(2 * Lifetime)
+		synctest.Wait()
+		r.wantRevoked()
+		if err := r.Confirm(t.Context(), a.ID, a.Poll); !errors.Is(err, ErrNotFound) {
+			t.Errorf("confirm after the end: %v", err)
+		}
+		if len(r.requests) != 0 {
+			t.Errorf("%d requests kept", len(r.requests))
+		}
+	})
+}
+
+func TestATokenNotConfirmedIsRevoked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		a := r.confirming()
+		time.Sleep(Lifetime - time.Second)
+		r.wantState(a, StateApproved) // fetched in the last second
+		time.Sleep(settledFor - time.Nanosecond)
+		synctest.Wait()
+		r.wantRevoked()
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		r.wantRevoked("handle-1")
+		if err := r.Confirm(t.Context(), a.ID, a.Poll); !errors.Is(err, ErrNotFound) {
+			t.Errorf("confirm after the revocation: %v", err)
+		}
+		if !strings.Contains(r.log.String(), "token_not_confirmed") {
+			t.Error("the revocation is not in the log")
+		}
+	})
+}
+
+// TestAProgramThatAnnouncesNothingKeepsItsToken pins the rule for clients
+// from before the confirmation.
+func TestAProgramThatAnnouncesNothingKeepsItsToken(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		a, code := r.revealed(home, "client")
+		if _, err := r.Approve(t.Context(), a.ID, code); err != nil {
+			t.Fatal(err)
+		}
+		r.wantState(a, StateApproved)
+		r.wantGone(a)
+		time.Sleep(2 * Lifetime)
+		synctest.Wait()
+		r.wantRevoked()
+	})
+}
+
+func TestWithdrawingInsteadOfConfirmingRevokes(t *testing.T) {
+	r := newRig(t)
+	a := r.confirming()
+	r.wantState(a, StateApproved)
+	if err := r.Withdraw(t.Context(), a.ID, a.Poll); err != nil {
+		t.Fatal(err)
+	}
+	r.wantRevoked("handle-1")
+}

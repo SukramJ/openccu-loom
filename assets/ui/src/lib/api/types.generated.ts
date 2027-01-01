@@ -111,9 +111,7 @@ export interface paths {
          * @description Authenticated by the request's own poll secret in
          *     `Authorization: Pairing <secret>`. The first poll reveals
          *     `client_nonce` (hex, matching the commitment); `wait` long-polls
-         *     up to 30 s. The `approved` answer carries the token exactly
-         *     once — the request is gone afterwards, and a plain re-poll
-         *     answers 404. Polling faster than the announced interval without
+         *     up to 30 s. The `approved` answer carries the token. Polling faster than the announced interval without
          *     waiting answers 429 `pairing_slow_down`.
          *
          *     One poll per request waits: a later poll makes an earlier one
@@ -122,9 +120,16 @@ export interface paths {
          *     A token not fetched by then is revoked. A request whose nonce is
          *     not revealed within 30 s is `expired`.
          *
-         *     The answer that carries the token is sent once. When the
-         *     connection dies under it, the token stays valid although nobody
-         *     has it: remove it in the tokens panel and ask again.
+         *     For a program that announced `confirm`, every poll answers
+         *     `approved` with the same token until `POST /pairing/{id}/confirm`,
+         *     so a lost answer is fetched again. A token that is not confirmed
+         *     before the request ends, at least one minute after it was first
+         *     fetched, is revoked. After the confirmation a poll answers 404.
+         *
+         *     For any other program the token is sent exactly once and the
+         *     request is gone: a second poll answers 404. When the connection
+         *     dies under the answer, the token stays valid although nobody has
+         *     it: remove it in the tokens panel and ask again.
          */
         get: operations["pollPairing"];
         put?: never;
@@ -132,9 +137,40 @@ export interface paths {
         /**
          * Withdraw the pairing request
          * @description The asking client gives up, authenticated by its poll secret. A
-         *     token approved but not fetched yet is revoked.
+         *     token approved but not fetched yet, or announced to be confirmed
+         *     and not confirmed yet, is revoked.
          */
         delete: operations["withdrawPairing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pairing/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm that the token arrived
+         * @description For a program that announced `confirm` in `POST /pairing`, sent once
+         *     it has stored the token. Authenticated by the request's poll secret
+         *     in `Authorization: Pairing <secret>`; there is no body. Until the
+         *     request ends a repeated call answers 204 too, so a lost answer is
+         *     retried.
+         *
+         *     404 leaves open what became of the token: it was revoked because the
+         *     confirmation came too late, or the daemon restarted, which forgets
+         *     the request and keeps the token. Try the token to find out.
+         */
+        post: operations["confirmPairing"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8450,6 +8486,8 @@ export interface components {
             purpose?: string;
             /** @description Hex SHA-256 of the client's random nonce (≥16 bytes), revealed with the first poll. */
             commit: string;
+            /** @description The program will call `POST /pairing/{id}/confirm` once it has the token; an unconfirmed token is revoked. Send it only to a daemon that lists `pairing.confirm.v1`. An older one refuses it as an unknown field. */
+            confirm?: boolean;
         };
         PairingAnswer: {
             id: string;
@@ -8466,7 +8504,7 @@ export interface components {
         PairingResult: {
             /** @enum {string} */
             state: "pending" | "approved" | "rejected" | "expired";
-            /** @description The minted API token; present exactly once, on the poll that first sees the approval. */
+            /** @description The minted API token. Present on the first poll that sees the approval, and on later ones until it is confirmed when the program announced `confirm`. */
             token?: string;
             subject?: string;
             role?: string;
@@ -8621,6 +8659,8 @@ export interface components {
              *     `auth.bearer.v1`, `auth.pairing.v1`, `auth.occulite_token.v1`,
              *     `auth.occulite_sso.v1`, `auth.ha_ingress.v1`,
              *     `webhook.inbound.v1`,
+             *     `pairing.confirm.v1` (with `auth.pairing.v1`: a program that
+             *     pairs can announce `confirm` and confirm its token),
              *     `admin.persistence.v1`, `measurements.v1`,
              *     `mcp.v1`, `mcp.write.v1`, `system.restart.supervised.v1`,
              *     `addon_self_update`, `alarm.v1` (the `/alarm` surface is
@@ -15715,7 +15755,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The current state; the token exactly once on approval. */
+            /** @description The current state, with the token on approval. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15800,6 +15840,62 @@ export interface operations {
             };
             /** @description Unknown request. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Pairing is switched off (`pairing_off`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirmPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Confirmed. The token stays. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not this request's poll secret. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unknown request, or one that has ended. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No poll was answered with a token yet. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

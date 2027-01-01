@@ -68,14 +68,21 @@ pairings feel identical:
 - A decided request stays readable until its announced expiry, and for at
   least a minute. A token its client never fetched is revoked then, or as
   soon as the client withdraws, with a `token_revoke` entry.
-- The answer that carries the token is sent once. When the connection
-  dies under it, the token stays valid although nobody has it: remove it
-  in the tokens panel and ask again.
+- A program that announces `confirm` in its ask (2027-01-01) can fetch the
+  token again until it confirms it with `POST /pairing/{id}/confirm`. A token
+  it does not confirm is revoked when the request ends, at least a minute
+  after it was first fetched. The daemon lists `pairing.confirm.v1`; an
+  older daemon refuses the announcement as an unknown field.
+- To a program that announces nothing the answer that carries the token is
+  sent once. When the connection dies under it, the token stays valid
+  although nobody has it: remove it in the tokens panel and ask again. Nothing
+  is revoked here, because the daemon cannot tell a lost answer from a program
+  that has its token and does not know the confirmation.
 - A program that lost its poll secret waits until its first request is
   decided or expired before it can ask again.
 - Requests live in memory only. A restart voids unapproved requests,
   which is what an operator expects of an unapproved credential ask. A
-  token that was approved but not fetched before the restart stays in the
+  token that was approved but not fetched or confirmed before the restart stays in the
   store and is removed by hand in the tokens panel.
 - The pending list reaches operators through the admin card (live via
   the `pairing.requests_changed` broadcast) and as a `pairing:pending`

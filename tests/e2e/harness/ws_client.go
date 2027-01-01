@@ -414,6 +414,35 @@ func (w *WSClient) NextEvent(timeout time.Duration, accept func(PushedEvent) boo
 	}
 }
 
+// NextFrame returns the next frame that is not a heartbeat, in wire order:
+// op names a control frame (`replay_lost`, `replay_done`, …) and is "event"
+// for a pushed event, which ev then carries. For a test that asserts the
+// order of events and control frames.
+func (w *WSClient) NextFrame(timeout time.Duration) (op string, ev PushedEvent, err error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		var payload []byte
+		if len(w.pending) > 0 {
+			payload, w.pending = w.pending[0], w.pending[1:]
+		} else if payload, err = w.nextText(deadline); err != nil {
+			return "", PushedEvent{}, err
+		}
+		var head struct {
+			Op string `json:"op"`
+			PushedEvent
+		}
+		if err := json.Unmarshal(payload, &head); err != nil {
+			return "", PushedEvent{}, fmt.Errorf("decode frame: %w", err)
+		}
+		switch {
+		case head.Topic != "":
+			return "event", head.PushedEvent, nil
+		case head.Op != "ping":
+			return head.Op, PushedEvent{}, nil
+		}
+	}
+}
+
 // nextText returns the next text frame's payload, answering pings.
 func (w *WSClient) nextText(deadline time.Time) ([]byte, error) {
 	for {

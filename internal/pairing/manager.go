@@ -99,6 +99,8 @@ var (
 	// ErrWrongCode reports that the typed code did not match. The request
 	// is rejected by then.
 	ErrWrongCode = errors.New("pairing: wrong code, request rejected")
+	// ErrNotDelivered refuses to confirm a token that was not handed out.
+	ErrNotDelivered = errors.New("pairing: no token was handed out yet")
 	// ErrStrayToken reports a token that was minted for a request that
 	// ended meanwhile and could not be revoked. The administrator has to
 	// remove it by hand.
@@ -125,6 +127,11 @@ type Ask struct {
 	Role       string `json:"role"`
 	Purpose    string `json:"purpose,omitempty"`
 	Commit     string `json:"commit"`
+	// Confirm announces that the program will call [Manager.Confirm] once it
+	// has stored the token. Only then can an answer that got lost be fetched
+	// again, and is a token that never arrived taken back: of a program that
+	// says nothing, nobody could tell whether it holds its token.
+	Confirm bool `json:"confirm,omitempty"`
 }
 
 // Answer is what the program gets back. Poll is a secret.
@@ -137,8 +144,8 @@ type Answer struct {
 	Fingerprint string `json:"fingerprint"`
 }
 
-// Result is the answer to a poll. Token is a secret and set on one answer
-// only.
+// Result is the answer to a poll. Token is a secret. It is set on one answer
+// only, or until it is confirmed when the program announced [Ask.Confirm].
 type Result struct {
 	State   State  `json:"state"`
 	Token   string `json:"token,omitempty"`
@@ -221,6 +228,7 @@ type request struct {
 	commit      [sha256.Size]byte
 	nonce       []byte
 	fingerprint []byte
+	confirms    bool // the program announced [Ask.Confirm]
 
 	state State
 	// minting marks a pending request whose approval waits for the token
@@ -229,10 +237,15 @@ type request struct {
 	minting bool
 	overdue bool
 	// token and tokenHandle are set while an approved request waits for
-	// its program.
+	// its program: to fetch the token, and with confirms to confirm it.
 	token       string
 	tokenHandle string
-	lastPlain   time.Time
+	// delivered says that a poll was answered with the token, confirmed that
+	// the program has it. Both only happen with confirms; without it the
+	// request is gone with the first answer.
+	delivered bool
+	confirmed bool
+	lastPlain time.Time
 	// turn counts the polls. Only the latest may wait, so one request
 	// occupies one waiting caller at most and a caller that hangs on a dead
 	// connection cannot take the token from its successor.
@@ -324,12 +337,13 @@ func newRequest(ip netip.Addr, ask Ask) (*request, error) {
 		},
 		// App ids that differ in case only are one program to a reader, so
 		// they share their limits.
-		from:    origin{address: ip.String(), app: strings.ToLower(ask.App)},
-		network: network(ip),
-		commit:  [sha256.Size]byte(commit),
-		nonce:   make([]byte, serverNonce),
-		state:   StatePending,
-		wake:    make(chan struct{}),
+		from:     origin{address: ip.String(), app: strings.ToLower(ask.App)},
+		network:  network(ip),
+		commit:   [sha256.Size]byte(commit),
+		confirms: ask.Confirm,
+		nonce:    make([]byte, serverNonce),
+		state:    StatePending,
+		wake:     make(chan struct{}),
 	}
 	if r.view.Name == "" {
 		r.view.Name = r.view.App
@@ -471,7 +485,7 @@ func (r *request) reveal(clientNonce string) (bool, error) {
 
 // look answers poll number turn from the current state. A non-nil wake
 // says the answer may still change, and when to look again. The token
-// leaves here, together with the request.
+// leaves here, together with the request unless the program confirms.
 func (m *Manager) look(ctx context.Context, r *request, turn uint64) (Result, <-chan struct{}, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -487,14 +501,52 @@ func (m *Manager) look(ctx context.Context, r *request, turn uint64) (Result, <-
 	}
 	switch r.state {
 	case StateApproved:
+		if r.confirmed {
+			return Result{}, nil, ErrNotFound
+		}
 		res := Result{State: StateApproved, Token: r.token, Subject: r.subject, Role: r.view.Role}
-		m.remove(r)
+		switch {
+		case !r.confirms:
+			m.remove(r)
+		case !r.delivered:
+			r.delivered = true
+			// Fetched in the last moment, it still has time to be confirmed.
+			r.timer.Stop()
+			r.timer = time.AfterFunc(max(time.Until(r.view.Expires), settledFor), func() { m.forget(r) })
+		}
 		return res, nil, nil
 	case StateRejected, StateExpired:
 		return Result{State: r.state}, nil, nil
 	case StatePending:
 	}
 	return Result{State: StatePending}, r.wake, nil
+}
+
+// Confirm says that the program of request id has stored its token. From then
+// on the token is not handed out again and stays when the request ends. A
+// second confirmation is as good as the first, because the answer to that one
+// may have been lost.
+func (m *Manager) Confirm(ctx context.Context, id, secret string) error {
+	m.mu.Lock()
+	r, err := m.authenticate(id, secret)
+	switch {
+	case err != nil:
+	case r.confirmed:
+		m.mu.Unlock()
+		return nil
+	case !r.delivered:
+		err = ErrNotDelivered
+	}
+	if err != nil {
+		m.mu.Unlock()
+		return err
+	}
+	r.confirmed = true
+	r.token, r.tokenHandle = "", ""
+	m.mu.Unlock()
+
+	m.cfg.Log.InfoContext(ctx, "pairing.confirmed", r.logAttrs()...)
+	return nil
 }
 
 // Withdraw ends a request on behalf of the program that opened it. A token
@@ -714,9 +766,9 @@ func (m *Manager) expire(r *request, revealed bool) {
 	m.cfg.Log.Info("pairing.expired", r.logAttrs()...)
 }
 
-// forget drops a decided request. A token its program never fetched is
-// revoked: nobody knows it, so it could only confuse whoever finds it. It
-// runs from a timer that outlives the call which started it.
+// forget drops a decided request. A token its program never fetched, or did
+// not confirm as it had announced, is revoked: nobody is known to hold it, so
+// it could only confuse whoever finds it. It runs from a timer that outlives the call which started it.
 //
 //nolint:contextcheck // see above: no caller's context applies
 func (m *Manager) forget(r *request) {
@@ -757,7 +809,14 @@ func (m *Manager) revoke(ctx context.Context, r *request, handle string) error {
 			append(attrs, slog.String("err", err.Error()))...)
 		return fmt.Errorf("%w: %w", ErrStrayToken, err)
 	}
-	m.cfg.Log.WarnContext(ctx, "pairing.token_not_fetched — revoked", attrs...)
+	m.mu.Lock()
+	delivered := r.delivered
+	m.mu.Unlock()
+	if delivered {
+		m.cfg.Log.WarnContext(ctx, "pairing.token_not_confirmed — revoked", attrs...)
+	} else {
+		m.cfg.Log.WarnContext(ctx, "pairing.token_not_fetched — revoked", attrs...)
+	}
 	return nil
 }
 

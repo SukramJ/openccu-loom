@@ -24,9 +24,17 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   menu beside the button.
 - A factory reset of the Matter bridge also closes a commissioning window that is
   still open, and removes a fabric that joins meanwhile.
+- The WebSocket contract says how a client learns that the whole model of a central
+  was rebuilt: `central.readiness_changed` leaves `ready` and returns to it, and
+  every open connection gets `replay_lost` (#1415).
 
 ### Added
 
+- **A program that pairs can confirm that its token arrived.** If it announces
+  this (`confirm` in `POST /pairing`), it can fetch the token again after a lost
+  answer, and a token it does not confirm is revoked. Programs that announce
+  nothing pair as before. New: `POST /api/v1/pairing/{id}/confirm` and the
+  capability `pairing.confirm.v1` (API 21.32.0).
 - **A started backup tells how it ended.** `GET /api/v1/backups/{id}` reports the
   run as `running`, `succeeded` or `failed`, with the reason of a failure
   (API 21.31.0). The backups page waits for the end and shows it; until now a
@@ -34,6 +42,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A client that was briefly disconnected while a central's model was rebuilt is
+  told to reload.** It was told that it was up to date, but got the removals of the
+  old devices and not always the new ones, so devices could stay missing (#1415).
 - **`backup.keep_last` deletes only backups the schedule took.** It also counted
   and deleted backups you had started yourself, contrary to its description.
   Scheduled backups now carry `scheduled` in the list. Backups from before this

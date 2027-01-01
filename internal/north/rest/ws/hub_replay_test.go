@@ -177,3 +177,25 @@ func TestSetReplayCapacity_Shrink_TruncatesExisting(t *testing.T) {
 		t.Fatal("after shrink, since=0 must yield Lost")
 	}
 }
+
+// A client that was away when a resync was signalled is told on its resume;
+// one that adopted the signal's anchor, or any later event, is not told again.
+func TestResume_AMissedResyncIsLost(t *testing.T) {
+	h := NewHub()
+	h.Publish(Event{Topic: "a"})
+	before := h.CurrentSeq()
+	h.SignalResync()
+
+	missed := h.Resume(h.Epoch(), before, nil)
+	if !missed.Lost {
+		t.Fatal("a cursor from before the signal: want lost")
+	}
+	if got := h.Resume("", missed.OldestSeq, nil); got.Lost {
+		t.Errorf("resume from the anchor %d of the lost answer: lost again", missed.OldestSeq)
+	}
+	h.Publish(Event{Topic: "a"})
+	got := h.Resume("", missed.OldestSeq, nil)
+	if got.Lost || len(got.Events) != 1 {
+		t.Errorf("resume from the anchor after one event: lost %v, %d events; want the one event", got.Lost, len(got.Events))
+	}
+}

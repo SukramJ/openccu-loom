@@ -176,7 +176,42 @@ func TestClientPairingRoundTripMintsAUsableToken(t *testing.T) {
 		t.Fatal("OnChange never fired — the live card signal is unwired")
 	}
 
-	// 7. A second ask is withdrawn by its program — the DELETE carries only
+	// 7. A program that announces its confirmation can fetch the token again
+	// until it confirms, through the router and its CSRF guard.
+	commit3 := sha256.Sum256(clientNonce)
+	askBody3, _ := json.Marshal(pairing.Ask{
+		App: "openccu-loom-client", Instance: "ha-3", Role: "viewer", Commit: hex.EncodeToString(commit3[:]), Confirm: true,
+	})
+	rec = do(http.MethodPost, "/api/v1/pairing", "", "", askBody3)
+	var ans3 pairing.Answer
+	if err := json.Unmarshal(rec.Body.Bytes(), &ans3); err != nil || rec.Code != http.StatusAccepted {
+		t.Fatalf("confirming ask: %d %s", rec.Code, rec.Body.String())
+	}
+	path3 := "/api/v1/pairing/" + ans3.ID
+	do(http.MethodGet, path3+"?client_nonce="+hex.EncodeToString(clientNonce), "", ans3.Poll, nil)
+	nonce3, _ := hex.DecodeString(ans3.Nonce)
+	approveBody, _ = json.Marshal(map[string]string{"code": pairingcode.Code(nonce3, clientNonce, fingerprint)})
+	if rec := do(http.MethodPost, "/api/v1/pairing-requests/"+ans3.ID+"/approve", "tok-admin", "", approveBody); rec.Code != http.StatusNoContent {
+		t.Fatalf("approve of the confirming program: %d %s", rec.Code, rec.Body.String())
+	}
+	var res3 pairing.Result
+	for range 2 {
+		rec = do(http.MethodGet, path3+"?wait=5", "", ans3.Poll, nil)
+		if err := json.Unmarshal(rec.Body.Bytes(), &res3); err != nil || res3.Token == "" {
+			t.Fatalf("poll of the confirming program: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	if rec := do(http.MethodPost, path3+"/confirm", "", ans3.Poll, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("confirm: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := do(http.MethodDelete, path3, "", ans3.Poll, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("withdraw after the confirmation: %d", rec.Code)
+	}
+	if rec := do(http.MethodGet, "/api/v1/warnings", res3.Token, "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("confirmed token: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 8. A second ask is withdrawn by its program — the DELETE carries only
 	// the poll secret, no CSRF token, like the ask itself.
 	commit2 := sha256.Sum256(bytes.Repeat([]byte{0x43}, 32))
 	askBody2, _ := json.Marshal(pairing.Ask{
@@ -194,7 +229,7 @@ func TestClientPairingRoundTripMintsAUsableToken(t *testing.T) {
 		t.Fatalf("withdraw: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 8. The exemption is the pairing routes' alone: any other anonymous
+	// 9. The exemption is the pairing routes' alone: any other anonymous
 	// mutation without a CSRF token is still refused.
 	if rec := do(http.MethodPost, "/api/v1/pairing-requests/"+ans2.ID+"/reject", "", "", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("anonymous tokenless POST elsewhere: %d, want 403 from the CSRF guard", rec.Code)

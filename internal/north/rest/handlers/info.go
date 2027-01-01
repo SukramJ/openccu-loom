@@ -18,7 +18,7 @@ import (
 // external clients must reason about — addition of capabilities is
 // a minor bump, removal or rename of an existing capability or
 // payload field is a major bump.
-const APIVersion = "21.31.0"
+const APIVersion = "21.32.0"
 
 // Capability values surfaced through [InfoResponse.Capabilities].
 // External clients gate functionality on the presence of these
@@ -58,6 +58,11 @@ const (
 	// CapabilityPairing says the unauthenticated client-pairing routes
 	// are open (ADR 0076).
 	CapabilityPairing = "auth.pairing.v1"
+	// CapabilityPairingConfirm says a pairing program may announce that it
+	// confirms its token. A daemon without it refuses the announcement as an
+	// unknown field, so a client has to know beforehand. It is no auth.*
+	// token, because each of those names a login path.
+	CapabilityPairingConfirm = "pairing.confirm.v1"
 	// CapabilityOcculiteToken says an openccu-lite box API token that
 	// the box's gate accepted is a daemon identity (ADR 0080);
 	// CapabilityOcculiteSSO says the same of a box-shell session
@@ -321,7 +326,7 @@ func capabilities(d CapabilityDetector) []string {
 		out = append(out, CapabilityBearerAuth)
 	}
 	if d.HasPairing() {
-		out = append(out, CapabilityPairing)
+		out = append(out, CapabilityPairing, CapabilityPairingConfirm)
 	}
 	if d.HasOIDC() {
 		out = append(out, CapabilityOIDC)

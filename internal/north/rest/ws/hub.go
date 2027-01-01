@@ -97,10 +97,17 @@ type Hub struct {
 	// written afterwards, so it is read without a lock.
 	epoch string
 
-	seqMu    sync.Mutex
-	seqNext  uint64
-	replay   []Event
-	replayMx int
+	seqMu   sync.Mutex
+	seqNext uint64
+	// resyncSeq is the sequence number the last [Hub.SignalResync] took; a
+	// resume from below it missed that signal. Guarded by seqMu.
+	resyncSeq uint64
+	// droppedSeq is the newest event the replay buffer no longer holds. The
+	// oldest one it holds does not tell: a resync signal takes a number
+	// without being an event. Guarded by seqMu.
+	droppedSeq uint64
+	replay     []Event
+	replayMx   int
 
 	// tokens, when non-nil, enables the {op:"reauth"} in-band
 	// token-rotation flow on every connected client. See the
@@ -138,8 +145,19 @@ type Hub struct {
 // snapshot". The boot snapshot uses it instead of one broadcast per data
 // point, which would overrun the queue of every "*" subscriber on a large
 // installation.
+//
+// The signal takes a sequence number of its own, so that a client which was
+// away when it went out is answered `replay_lost` when it resumes
+// ([Hub.Resume]): the events it missed do not add up to the new model. The
+// number is taken before the connections are listed, so a client connecting
+// meanwhile learns of the signal one way or the other.
 func (h *Hub) SignalResync() int {
 	h.resyncSignals.Add(1)
+	h.seqMu.Lock()
+	h.seqNext++
+	h.resyncSeq = h.seqNext
+	anchor := h.resyncSeq
+	h.seqMu.Unlock()
 	h.mu.RLock()
 	targets := make([]*client, 0, len(h.clients))
 	for c := range h.clients {
@@ -149,7 +167,6 @@ func (h *Hub) SignalResync() int {
 	}
 	h.mu.RUnlock()
 
-	anchor := h.CurrentSeq()
 	for _, c := range targets {
 		c.sendOp(outboundOp{Op: "replay_lost", OldestSeq: anchor, Epoch: h.epoch})
 	}
@@ -407,6 +424,7 @@ func (h *Hub) SetReplayCapacity(n int) {
 	}
 	h.replayMx = n
 	if len(h.replay) > n {
+		h.droppedSeq = h.replay[len(h.replay)-n-1].Seq
 		h.replay = append([]Event(nil), h.replay[len(h.replay)-n:]...)
 	}
 }
@@ -451,9 +469,12 @@ func (h *Hub) stampAndBuffer(ev Event) Event {
 			// Drop the oldest entry. The slice retains its
 			// capacity; append on the next call reuses the
 			// underlying array.
+			h.droppedSeq = h.replay[0].Seq
 			h.replay = h.replay[1:]
 		}
 		h.replay = append(h.replay, ev)
+	} else {
+		h.droppedSeq = ev.Seq
 	}
 	return ev
 }
@@ -511,7 +532,7 @@ func (h *Hub) Replay(since uint64, match func(topic string) bool) ReplayResult {
 		return ReplayResult{}
 	}
 	oldest := h.replay[0].Seq
-	if since < oldest-1 {
+	if since < h.droppedSeq {
 		// since references an event that has aged out of the
 		// buffer. The client must take a fresh snapshot.
 		return ReplayResult{Lost: true, OldestSeq: oldest}
@@ -536,24 +557,29 @@ func (h *Hub) Replay(since uint64, match func(topic string) bool) ReplayResult {
 // Replay cannot see — a restarted daemon that has already published more
 // events than the old cursor, which puts that cursor inside the new
 // sequence space. An empty epoch comes from a client that predates the
-// field and falls back to Replay alone.
+// field and is not checked for it.
+//
+// A cursor from before the last [Hub.SignalResync] is Lost as well: the
+// signal went out while the caller was away.
 func (h *Hub) Resume(epoch string, since uint64, match func(topic string) bool) ReplayResult {
-	if epoch != "" && epoch != h.epoch {
-		h.seqMu.Lock()
+	h.seqMu.Lock()
+	if (epoch != "" && epoch != h.epoch) || since < h.resyncSeq {
 		defer h.seqMu.Unlock()
 		return ReplayResult{Lost: true, OldestSeq: h.oldestBufferedSeqLocked()}
 	}
+	h.seqMu.Unlock()
 	return h.Replay(since, match)
 }
 
 // oldestBufferedSeqLocked returns the oldest replayable Seq, falling back
 // to the current top when the ring is empty, so a lost client always gets
-// a usable resume anchor. Callers hold h.seqMu.
+// a usable resume anchor. The anchor is never below the last resync signal:
+// resuming from there would be answered lost again. Callers hold h.seqMu.
 func (h *Hub) oldestBufferedSeqLocked() uint64 {
 	if len(h.replay) == 0 {
 		return h.seqNext
 	}
-	return h.replay[0].Seq
+	return max(h.replay[0].Seq, h.resyncSeq)
 }
 
 // ClientCount is the current subscribed connection count.

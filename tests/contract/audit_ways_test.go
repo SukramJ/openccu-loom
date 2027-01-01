@@ -140,6 +140,7 @@ var auditedRESTWays = map[string]auditedWay{
 	"POST /node/pairing/window":                                          {action: audit.ActionMatterShare},
 	"POST /node/pairing/window/close":                                    {action: audit.ActionMatterShare},
 	"POST /pairing":                                                      {exempt: "an attempt that changes nothing until it is approved; the approval, or the central it creates, is recorded"},
+	"POST /pairing/{id}/confirm":                                         {exempt: "changes no token; what follows when it stays out, the revocation, is recorded"},
 	"POST /pairing-requests/{id}/approve":                                {action: audit.ActionPairingApprove},
 	"POST /pairing-requests/{id}/reject":                                 {action: audit.ActionPairingReject},
 	"DELETE /pairing/{id}":                                               {exempt: "an attempt that changes nothing until it is approved; the approval, or the central it creates, is recorded"},
