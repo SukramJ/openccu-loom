@@ -33,10 +33,11 @@ var publicAPIRoutes = map[string]string{
 	// limits plus the login rate limit; poll and withdraw authenticate
 	// with the request's poll secret, and nothing becomes a credential
 	// without the code an administrator types.
-	"POST /api/v1/pairing":        "pairing ask — the client has no credential yet; approval is the typed code",
-	"GET /api/v1/pairing/{id}":    "pairing poll — authenticated by the request's own poll secret",
-	"DELETE /api/v1/pairing/{id}": "pairing withdraw — authenticated by the request's own poll secret",
-	"GET /api/v1/info":            "version + API-version banner the SPA reads before login",
+	"POST /api/v1/pairing":              "pairing ask — the client has no credential yet; approval is the typed code",
+	"GET /api/v1/pairing/{id}":          "pairing poll — authenticated by the request's own poll secret",
+	"POST /api/v1/pairing/{id}/confirm": "pairing confirmation — authenticated by the request's own poll secret",
+	"DELETE /api/v1/pairing/{id}":       "pairing withdraw — authenticated by the request's own poll secret",
+	"GET /api/v1/info":                  "version + API-version banner the SPA reads before login",
 	// The first-run wizard runs before any user exists, so its routes are
 	// mounted outside the auth group and gate themselves: POST /setup
 	// hard-gates on the first-run probe and the FirstRunAllowed switch

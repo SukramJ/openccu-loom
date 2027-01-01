@@ -27,6 +27,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A program that pairs can confirm that its token arrived.** If it announces
+  this (`confirm` in `POST /pairing`), it can fetch the token again after a lost
+  answer, and a token it does not confirm is revoked. Programs that announce
+  nothing pair as before. New: `POST /api/v1/pairing/{id}/confirm` and the
+  capability `pairing.confirm.v1` (API 21.32.0).
 - **A started backup tells how it ended.** `GET /api/v1/backups/{id}` reports the
   run as `running`, `succeeded` or `failed`, with the reason of a failure
   (API 21.31.0). The backups page waits for the end and shows it; until now a

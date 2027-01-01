@@ -827,6 +827,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 		// poll secret and are throttled by the protocol itself.
 		r.Method(http.MethodPost, "/pairing", handlers.RefuseWebPages(limited(handlers.StartPairing(d.Pairing))))
 		r.Get("/pairing/{id}", handlers.PollPairing(d.Pairing))
+		r.Post("/pairing/{id}/confirm", handlers.ConfirmPairing(d.Pairing))
 		r.Delete("/pairing/{id}", handlers.WithdrawPairing(d.Pairing))
 		if d.OIDC != nil {
 			// The start route is pre-auth and mints server-held state on
@@ -1613,27 +1614,34 @@ func timeoutExceptStreaming(d time.Duration) func(http.Handler) http.Handler {
 // clientPairingPath is where the client token pairing (ADR 0076) is mounted.
 const clientPairingPath = "/api/v1/pairing"
 
-// isClientPairingMutation reports the two client-pairing mutations the CSRF
+// isClientPairingMutation reports the client-pairing mutations the CSRF
 // guard lets through: the anonymous ask (POST /pairing) and the program's
-// withdrawal (DELETE /pairing/{id}). A program that pairs is not a browser and
+// confirmation (POST /pairing/{id}/confirm) and withdrawal
+// (DELETE /pairing/{id}). A program that pairs is not a browser and
 // holds no CSRF cookie, so the double-submit check refused it outright.
 //
-// Neither request rides an ambient credential, which is what the guard
+// None of them rides an ambient credential, which is what the guard
 // defends. A page on another site can make a browser send the ask, but cannot
 // read the answer without CORS, so it never learns the poll secret or the
 // code — and nothing becomes a credential until an administrator types that
-// code. The withdrawal authenticates with the poll secret in its own
+// code. The other two authenticate with the poll secret in their own
 // Authorization header, which a browser does not attach cross-site without a
 // preflight. The admin side (/pairing-requests) stays guarded.
 func isClientPairingMutation(r *http.Request) bool {
+	id, ok := strings.CutPrefix(r.URL.Path, clientPairingPath+"/")
 	switch r.Method {
 	case http.MethodPost:
-		return r.URL.Path == clientPairingPath
+		if r.URL.Path == clientPairingPath {
+			return true
+		}
+		var confirm bool
+		id, confirm = strings.CutSuffix(id, "/confirm")
+		ok = ok && confirm
 	case http.MethodDelete:
-		id, ok := strings.CutPrefix(r.URL.Path, clientPairingPath+"/")
-		return ok && id != "" && !strings.Contains(id, "/")
+	default:
+		return false
 	}
-	return false
+	return ok && id != "" && !strings.Contains(id, "/")
 }
 
 // safeIngressPrefix returns the Home Assistant Ingress proxy prefix from the
