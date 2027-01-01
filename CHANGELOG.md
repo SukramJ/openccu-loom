@@ -24,6 +24,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Variables of openccu-lite's Logic add-on are linked to their device.** A
+  variable assigned to a channel, and the counters a device helper keeps (energy,
+  rain, sunshine), now belong to that device in the API, on MQTT and in Home
+  Assistant. Until now the link depended on which interface loaded first, and the
+  assignment made in Logic was ignored. Needs Logic 1.0.0-beta.11 or later for
+  variables whose name does not carry the channel address (#1411).
 - Signing out, and a session that ends, clear what the Matter pages hold, open
   pairing codes included.
 

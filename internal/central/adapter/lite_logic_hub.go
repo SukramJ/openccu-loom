@@ -48,8 +48,14 @@ const (
 	logicFieldRegaID      = "LOGIC_REGA_ID"
 	logicFieldRegaSerial  = "LOGIC_REGA_SERIAL"
 	logicFieldDescription = "LOGIC_DESCRIPTION"
-	logicFlagVisible      = 1
-	logicFlagInternal     = 2
+	// logicFieldChannel is the channel a variable is assigned to, or the
+	// channel of the device helper that keeps it, as
+	// "<interface>.<address>:<channel>"; absent when there is none
+	// (lite-addon-logic v1.0.0-beta.11 and later,
+	// internal/rpciface/devices.go:62-65, internal/model/model.go:601-616).
+	logicFieldChannel = "LOGIC_CHANNEL"
+	logicFlagVisible  = 1
+	logicFlagInternal = 2
 )
 
 // The Logic add-on's datapoints on the value channel
@@ -268,6 +274,9 @@ func (l *logicHub) reloadFrom(ctx context.Context, b backends.Operations) error 
 		reads[d.Address] = &logicRead{desc: d, flags: channelFlags[ch], params: params, values: values, observed: observed}
 	}
 	l.apply(reads)
+	// The radio interfaces load on their own goroutines, so the devices may
+	// be there before these objects: their own pass found nothing to link.
+	assignHubChannels(l.unit, l.logger)
 	// With the sysvar scan off the hub carries no variables; storing that
 	// set would delete the central's records, which the CCU path, where the
 	// scan does not run at all, keeps.
@@ -383,6 +392,13 @@ func logicString(raw json.RawMessage) string {
 	return s
 }
 
+// logicChannel is the channel address in a LOGIC_CHANNEL field, without its
+// interface; empty when the variable has none.
+func logicChannel(raw json.RawMessage) string {
+	_, address, _ := strings.Cut(logicString(raw), ".")
+	return address
+}
+
 // anchor is the central's key anchor (ADR 0096).
 func (l *logicHub) anchor() string { return l.unit.SystemInformation().KeySerial }
 
@@ -444,6 +460,7 @@ func (l *logicHub) applySysvar(h *hub.Hub, addr string, r *logicRead, metaName s
 	})
 	sv.SetWriter(writer)
 	sv.SetInternal(internal)
+	sv.SetExplicitChannel(logicChannel(r.desc.Extra[logicFieldChannel]))
 	if fresh {
 		h.PrimeSysvar(sv)
 	}
@@ -618,6 +635,8 @@ func (l *logicHub) setNames(names map[string]string) {
 			}
 		}
 	}
+	// A name may carry the address of the channel the object belongs to.
+	assignHubChannels(l.unit, l.logger)
 }
 
 // event takes a value event of the add-on's interface.

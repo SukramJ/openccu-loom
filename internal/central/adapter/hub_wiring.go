@@ -1405,8 +1405,9 @@ func upsertSysvar(h *hub.Hub, v *sysvarEntry, writer hub.SysvarWriter, opts hubS
 //
 // Resolution precedence per system variable:
 //
-//  1. The explicit CCU WebUI channel assignment ("Kanalzuordnung",
-//     [hub.Sysvar.ExplicitChannel]) — but only when the address resolves to
+//  1. The explicit channel assignment ([hub.Sysvar.ExplicitChannel]: the
+//     CCU WebUI's "Kanalzuordnung", the Logic add-on's LOGIC_CHANNEL on
+//     openccu-lite) — but only when the address resolves to
 //     a device channel registered on THIS central. An unresolvable explicit
 //     assignment (device filtered out, on another central, or removed) is
 //     logged at debug level and falls through to name matching.
@@ -1424,7 +1425,8 @@ func upsertSysvar(h *hub.Hub, v *sysvarEntry, writer hub.SysvarWriter, opts hubS
 // devices AFTER the hub is scanned (WireHub runs before the per-interface
 // IngestFromBackend), so the link cannot be resolved at construction time; it
 // is re-established here as an idempotent post-pass, invoked after each device
-// ingest and after each periodic sysvar/program refresh. Re-running is cheap
+// ingest, after each periodic sysvar/program refresh, and after each read or
+// rename of the Logic add-on's objects. Re-running is cheap
 // and safe: every data point is (re)set to its current best match or cleared,
 // and the per-entity assignment log fires only when the resolution CHANGED —
 // repeated no-op passes stay silent.
