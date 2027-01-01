@@ -187,8 +187,10 @@ func TestListLogs_Download_NdjsonSetsContentDisposition(t *testing.T) {
 	handlers.ListLogs(svc).ServeHTTP(w, req)
 
 	cd := w.Header().Get("Content-Disposition")
-	if !strings.Contains(cd, "attachment") {
-		t.Errorf("Content-Disposition = %q, want attachment", cd)
+	// GitHub's list of attachable file types has .log but not .ndjson, and
+	// this file exists to be attached to an issue.
+	if want := `attachment; filename="openccu-loom-logs.log"`; cd != want {
+		t.Errorf("Content-Disposition = %q, want %q", cd, want)
 	}
 }
 

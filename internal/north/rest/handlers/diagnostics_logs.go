@@ -96,8 +96,10 @@ func ListLogs(svc LogFeedService) http.HandlerFunc {
 		if r.URL.Query().Get("format") == "ndjson" {
 			w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
 			if download {
+				// Named .log although it is NDJSON: an operator attaches this
+				// file to a GitHub issue, and GitHub takes no .ndjson.
 				w.Header().Set("Content-Disposition",
-					`attachment; filename="openccu-loom-logs.ndjson"`)
+					`attachment; filename="openccu-loom-logs.log"`)
 			}
 			w.WriteHeader(http.StatusOK)
 			enc := json.NewEncoder(w)
