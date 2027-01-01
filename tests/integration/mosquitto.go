@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
 )
 
 // mosquittoServer wraps a Mosquitto instance (dockerised, or a native
@@ -82,19 +84,15 @@ func startMosquittoDocker(t *testing.T) (*mosquittoServer, bool) {
 		return nil, false
 	}
 
-	if err := waitForPort(port, 10*time.Second); err != nil {
+	srv := &mosquittoServer{name: name, port: port}
+	if err := waitForBroker(t.Context(), srv.URL(), 10*time.Second); err != nil {
 		_ = exec.CommandContext(context.Background(), "docker", "rm", "-f", name).Run() //nolint:gosec // cleanup
 		t.Fatalf("mosquitto never accepted: %v", err)
 	}
-	// The broker port is open, but Mosquitto completes its
-	// initialisation only after the listener thread is fully running.
-	// A 500 ms grace period prevents sporadic `connection reset by peer`
-	// errors on the CONNECT.
-	time.Sleep(500 * time.Millisecond)
 	t.Cleanup(func() {
 		_ = exec.CommandContext(context.Background(), "docker", "rm", "-f", name).Run() //nolint:gosec // cleanup
 	})
-	return &mosquittoServer{name: name, port: port}, true
+	return srv, true
 }
 
 // startMosquittoNative runs a native `mosquitto` binary on an ephemeral
@@ -128,30 +126,54 @@ func startMosquittoNative(t *testing.T) (*mosquittoServer, bool) {
 		t.Fatalf("start native mosquitto: %v", err)
 	}
 
-	if err := waitForPort(port, 10*time.Second); err != nil {
+	srv := &mosquittoServer{name: "native-mosquitto", port: port}
+	if err := waitForBroker(t.Context(), srv.URL(), 10*time.Second); err != nil {
 		_ = cmd.Process.Kill()
 		t.Fatalf("native mosquitto never accepted: %v (%s)", err, buf.String())
 	}
-	time.Sleep(300 * time.Millisecond)
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
 		_, _ = cmd.Process.Wait()
 	})
-	return &mosquittoServer{name: "native-mosquitto", port: port}, true
+	return srv, true
 }
 
-func waitForPort(port int, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		dialer := net.Dialer{Timeout: 500 * time.Millisecond}
-		conn, err := dialer.DialContext(context.Background(), "tcp", fmt.Sprintf("127.0.0.1:%d", port))
+// waitForBroker returns once the broker at brokerURL has accepted an MQTT
+// session. An open port is not enough: Docker accepts connections on a
+// published port before the process in the container listens, and drops them.
+func waitForBroker(ctx context.Context, brokerURL string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var lastErr error
+	for {
+		err := probeBroker(ctx, brokerURL)
 		if err == nil {
-			_ = conn.Close()
 			return nil
 		}
-		time.Sleep(100 * time.Millisecond)
+		// The deadline cuts the last attempt short; the error before it says
+		// what the broker did.
+		if lastErr == nil || ctx.Err() == nil {
+			lastErr = err
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("no MQTT session at %s within %s: %w", brokerURL, timeout, lastErr)
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
-	return fmt.Errorf("port %d never opened", port)
+}
+
+// probeBroker opens one MQTT session and closes it again.
+func probeBroker(ctx context.Context, brokerURL string) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	c := mqtt.NewTCPClient(mqtt.TCPConfig{
+		BrokerURL: brokerURL, ClientID: "readiness-probe", KeepAlive: 30 * time.Second, CleanStart: true,
+	})
+	if err := c.Connect(ctx); err != nil {
+		return err
+	}
+	return c.Disconnect(ctx)
 }
 
 // pickFreePort binds a TCP listener on 127.0.0.1:0, reads the assigned
