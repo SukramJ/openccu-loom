@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.30.0
+  version: 21.31.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -5537,7 +5537,11 @@ paths:
             schema:
               $ref: "#/components/schemas/TriggerBackupRequest"
       responses:
-        "202": { description: Job id returned }
+        "202":
+          description: >
+            Started. The body carries the backup's id. The archive does not
+            exist yet; `GET /backups/{id}`, which the `Location` header names,
+            tells how the run ends.
         "400": { $ref: "#/components/responses/BadRequest" }
         "502": { $ref: "#/components/responses/BadGateway" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
@@ -5666,6 +5670,41 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
 
   /backups/{id}:
+    get:
+      operationId: getBackup
+      summary: How one backup is going, or went
+      description: |
+        Answers for the id `POST /backups` returned, and for every stored
+        archive. Poll it while `state` is `running`.
+
+        A run that is going or has failed is known only until the daemon
+        restarts, and only the latest 50 triggered runs are remembered. An
+        archive that was stored is always reported as `succeeded`.
+      tags: [backup]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupRun" }
+        "404":
+          description: >
+            No such backup: never started, deleted, or the daemon restarted
+            while it ran.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
     delete:
       operationId: deleteBackup
       summary: Delete one stored CCU backup
@@ -16528,6 +16567,38 @@ components:
             Absent for archives taken before this field existed, or when the
             CCU had not reported its system information yet — fall back to
             `<id>.sbk`.
+        scheduled:
+          type: boolean
+          description: >-
+            The scheduled job took this backup. `backup.keep_last` counts and
+            deletes only these; every other one stays until somebody deletes
+            it. Absent means false, also for every archive taken before this
+            field existed.
+
+    BackupRunState:
+      type: string
+      enum: [running, succeeded, failed]
+      description: Where a backup run stands.
+
+    BackupRun:
+      type: object
+      required: [id, central, state]
+      description: How one backup is going, or went.
+      properties:
+        id: { type: string }
+        central: { type: string }
+        state: { $ref: "#/components/schemas/BackupRunState" }
+        error:
+          type: string
+          description: Why a failed run failed.
+        started_at:
+          type: string
+          format: date-time
+          description: >-
+            Absent, like `finished_at`, for an archive that is not one of the
+            runs the daemon still remembers.
+        finished_at: { type: string, format: date-time }
+        backup: { $ref: "#/components/schemas/BackupEntry" }
 
     BackupStorageInfo:
       type: object

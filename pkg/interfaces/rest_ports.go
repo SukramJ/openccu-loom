@@ -25,10 +25,14 @@ type BackupService interface {
 	// returns the backup/job id. Used by the REST backup endpoint and the
 	// WS backup command when a request names one central, so a multi-CCU
 	// daemon backs up each CCU independently. The scheduled-backup job uses
-	// the synchronous CreateBackupForCentral plus Prune instead.
+	// the synchronous CreateScheduledBackupForCentral plus Prune instead.
 	TriggerBackupForCentral(ctx context.Context, centralName string) (string, error)
-	// Prune deletes a central's oldest backups, keeping the newest keepLast.
-	// keepLast <= 0 is a no-op (keep all).
+	// BackupRun reports how the backup a trigger returned the id of is going,
+	// or went. An id nothing is known about is [hmerr.ErrBackupNotFound].
+	BackupRun(ctx context.Context, id string) (hmapi.BackupRun, error)
+	// Prune deletes a central's oldest scheduled backups, keeping the newest
+	// keepLast; backups somebody asked for stay. keepLast <= 0 is a no-op
+	// (keep all).
 	Prune(ctx context.Context, centralName string, keepLast int) error
 	// StorageInfo reports where the archives are stored and how much is
 	// there. The directory is not derivable from the configuration — see

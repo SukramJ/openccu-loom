@@ -1,5 +1,5 @@
 {
- "api_version": "21.30.0",
+ "api_version": "21.31.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -62,6 +62,7 @@
   "GET /auth/users": "listUsers",
   "GET /backups": "listBackups",
   "GET /backups/storage": "backupStorageInfo",
+  "GET /backups/{id}": "getBackup",
   "GET /backups/{id}/download": "downloadBackup",
   "GET /centrals": "listCentrals",
   "GET /centrals/discovered": "listDiscoveredCentrals",
@@ -716,8 +717,19 @@
    "central:string",
    "created_at:string",
    "filename:string",
-   "id:string"
+   "id:string",
+   "scheduled:boolean"
   ],
+  "BackupRun": [
+   "backup:$ref:BackupEntry",
+   "central:string",
+   "error:string",
+   "finished_at:string",
+   "id:string",
+   "started_at:string",
+   "state:$ref:BackupRunState"
+  ],
+  "BackupRunState": [],
   "BackupStorageInfo": [
    "available:boolean",
    "bytes:integer",

@@ -32,6 +32,33 @@ type BackupEntry struct {
 	// Empty for an archive taken before this field existed, or when the CCU
 	// had not reported its system information yet; fall back to `<id>.sbk`.
 	Filename string `json:"filename,omitempty"`
+	// Scheduled reports that the scheduled job took the backup. Only these
+	// are deleted by `backup.keep_last`.
+	Scheduled bool `json:"scheduled,omitempty"`
+}
+
+// The states of a [BackupRun].
+const (
+	BackupRunRunning   = "running"
+	BackupRunSucceeded = "succeeded"
+	BackupRunFailed    = "failed"
+)
+
+// BackupRun is how one backup is going, or went. Taking a backup outlives the
+// request that starts it, so the trigger answers with the id only.
+type BackupRun struct {
+	ID      string `json:"id"`
+	Central string `json:"central"`
+	// State is one of the BackupRun constants.
+	State string `json:"state"`
+	// Error says why a failed run failed.
+	Error string `json:"error,omitempty"`
+	// StartedAt and FinishedAt are absent for an archive that is not one of
+	// the runs the daemon still remembers.
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	// Backup is the stored archive of a run that succeeded.
+	Backup *BackupEntry `json:"backup,omitempty"`
 }
 
 // BackupStorageInfo describes where the daemon keeps the CCU archives it

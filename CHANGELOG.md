@@ -25,8 +25,19 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A factory reset of the Matter bridge also closes a commissioning window that is
   still open, and removes a fabric that joins meanwhile.
 
+### Added
+
+- **A started backup tells how it ended.** `GET /api/v1/backups/{id}` reports the
+  run as `running`, `succeeded` or `failed`, with the reason of a failure
+  (API 21.31.0). The backups page waits for the end and shows it; until now a
+  failed backup was only in the log.
+
 ### Fixed
 
+- **`backup.keep_last` deletes only backups the schedule took.** It also counted
+  and deleted backups you had started yourself, contrary to its description.
+  Scheduled backups now carry `scheduled` in the list. Backups from before this
+  version do not say who took them; they all stay until you delete them.
 - **Variables of openccu-lite's Logic add-on are linked to their device.** A
   variable assigned to a channel, and the counters a device helper keeps (energy,
   rain, sunshine), now belong to that device in the API, on MQTT and in Home

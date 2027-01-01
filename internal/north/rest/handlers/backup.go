@@ -86,6 +86,29 @@ func TriggerBackup(svc BackupService) http.HandlerFunc {
 	}
 }
 
+// GetBackup tells how one backup is going, or went: what `POST /backups`
+// answers with its id and a Location for.
+func GetBackup(svc BackupService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if svc == nil {
+			problem.Write(w, http.StatusServiceUnavailable,
+				problem.New(problem.TypeServiceUnready, r, "Backup service unavailable", ""))
+			return
+		}
+		run, err := svc.BackupRun(r.Context(), chi.URLParam(r, "id"))
+		switch {
+		case err == nil:
+			JSON(w, http.StatusOK, run)
+		case errors.Is(err, hmerr.ErrBackupNotFound):
+			problem.Write(w, http.StatusNotFound,
+				problem.New(problem.TypeNotFound, r, "Backup not found",
+					"The daemon knows no such backup. It was never started, it was deleted, or the daemon restarted while it ran."))
+		default:
+			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Backup query failed", err)
+		}
+	}
+}
+
 // ListBackups renders every locally-stored backup.
 func ListBackups(svc BackupService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

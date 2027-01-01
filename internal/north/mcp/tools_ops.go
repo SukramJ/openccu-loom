@@ -93,6 +93,9 @@ type backupSummary struct {
 	// is served as. Empty for an archive taken before this field
 	// existed.
 	Filename string `json:"filename,omitempty"`
+	// Scheduled marks an archive the scheduled job took, the only kind
+	// backup.keep_last deletes.
+	Scheduled bool `json:"scheduled,omitempty"`
 }
 
 type listBackupsOut struct {
@@ -108,7 +111,7 @@ type listBackupsOut struct {
 func registerListBackups(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name:        "list_backups",
-		Description: "List locally-stored CCU backup archives, optionally scoped to one central via central_name. Returns each archive's id, owning central, size, creation time and download filename. Requires an admin identity.",
+		Description: "List locally-stored CCU backup archives, optionally scoped to one central via central_name. Returns each archive's id, owning central, size, creation time, download filename and whether the schedule took it (only those rotate). Requires an admin identity.",
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in listBackupsIn) (*mcpsdk.CallToolResult, listBackupsOut, error) {
 		// REST mounts GET /backups With(admin).
 		if !callerIsAdmin(ctx) {
@@ -133,6 +136,7 @@ func registerListBackups(s *mcpsdk.Server, d Deps) {
 				Bytes:     e.Bytes,
 				CreatedAt: rfc3339OrEmpty(e.CreatedAt),
 				Filename:  e.Filename,
+				Scheduled: e.Scheduled,
 			})
 		}
 		return nil, out, nil

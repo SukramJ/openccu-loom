@@ -43,6 +43,10 @@ type BackupStorage interface {
 	// Delete removes the backup stored under id. A missing backup is not an
 	// error (idempotent). Used by the scheduled-backup rotation (Prune).
 	Delete(ctx context.Context, id string) error
+	// MarkScheduled records that the scheduled job took the backup stored
+	// under id, which List reports as [hmapi.BackupEntry.Scheduled]. The mark
+	// goes with the backup when it is deleted or saved anew.
+	MarkScheduled(ctx context.Context, id string) error
 }
 
 // BackupStorageLocator is the optional capability a [BackupStorage]
@@ -204,6 +208,7 @@ func (s *FilesystemBackupStorage) List(_ context.Context) ([]hmapi.BackupEntry, 
 			Bytes:     info.Size(),
 			CreatedAt: info.ModTime().UTC(),
 			Filename:  s.readName(id),
+			Scheduled: s.isScheduled(id),
 		})
 	}
 	return out, nil
@@ -285,6 +290,7 @@ func (s *FilesystemBackupStorage) Save(_ context.Context, id, filename string, d
 	// `<id>.sbk`, while a name without an archive would be a listing entry
 	// with nothing behind it.
 	s.writeName(id, filename)
+	s.unmarkScheduled(id)
 	// Best-effort: make the rename itself durable. A directory that cannot be
 	// synced (or a platform that does not support it) is not a reason to fail
 	// a save whose payload is already on disk.
@@ -381,7 +387,53 @@ func (s *FilesystemBackupStorage) Delete(_ context.Context, id string) error {
 	// The name sidecar goes with the archive it describes. Left behind, the
 	// next id to collide with it would inherit the deleted archive's name.
 	s.writeName(id, "")
+	s.unmarkScheduled(id)
 	return nil
+}
+
+// backupScheduledSuffix marks an archive the scheduled job took. A file of its
+// own beside the archive, like the name, because the id is parsed.
+//
+// An archive without the mark is kept by the rotation. That covers those from
+// before the mark existed: nothing says who asked for them, and deleting one
+// cannot be undone.
+const backupScheduledSuffix = ".scheduled"
+
+// scheduledPathForID resolves id to its mark; see
+// [FilesystemBackupStorage.namePathForID] for why it is derived.
+func (s *FilesystemBackupStorage) scheduledPathForID(id string) (string, error) {
+	archive, err := s.pathForID(id)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(archive, sbk.Extension) + backupScheduledSuffix, nil
+}
+
+// MarkScheduled implements [BackupStorage].
+func (s *FilesystemBackupStorage) MarkScheduled(_ context.Context, id string) error {
+	path, err := s.scheduledPathForID(id)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		return fmt.Errorf("backup: mark %s: %w", path, err)
+	}
+	return nil
+}
+
+func (s *FilesystemBackupStorage) isScheduled(id string) bool {
+	path, err := s.scheduledPathForID(id)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(path)
+	return err == nil
+}
+
+func (s *FilesystemBackupStorage) unmarkScheduled(id string) {
+	if path, err := s.scheduledPathForID(id); err == nil {
+		_ = os.Remove(path)
+	}
 }
 
 // Location implements [BackupStorageLocator].

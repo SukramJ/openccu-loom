@@ -48,6 +48,8 @@ func (m *memBackupStorage) Save(context.Context, string, string, []byte) error {
 	return errors.New("not implemented")
 }
 
+func (*memBackupStorage) MarkScheduled(context.Context, string) error { return nil }
+
 func (m *memBackupStorage) Delete(context.Context, string) error { return nil }
 
 // countingRestorer records that the archive reached the CCU.

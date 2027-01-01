@@ -5009,7 +5009,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * How one backup is going, or went
+         * @description Answers for the id `POST /backups` returned, and for every stored
+         *     archive. Poll it while `state` is `running`.
+         *
+         *     A run that is going or has failed is known only until the daemon
+         *     restarts, and only the latest 50 triggered runs are remembered. An
+         *     archive that was stored is always reported as `succeeded`.
+         */
+        get: operations["getBackup"];
         put?: never;
         post?: never;
         /**
@@ -12977,6 +12986,29 @@ export interface components {
             created_at: string;
             /** @description The archive's name in the CCU's own convention, `<hostname>-<CCU firmware version>-<YYYY-MM-DD-HHMM>.sbk`, recorded when the archive was taken. This is what the download is served as; show or store this rather than rebuilding a name, because the id is a storage key and carries no firmware version. Absent for archives taken before this field existed, or when the CCU had not reported its system information yet — fall back to `<id>.sbk`. */
             filename?: string;
+            /** @description The scheduled job took this backup. `backup.keep_last` counts and deletes only these; every other one stays until somebody deletes it. Absent means false, also for every archive taken before this field existed. */
+            scheduled?: boolean;
+        };
+        /**
+         * @description Where a backup run stands.
+         * @enum {string}
+         */
+        BackupRunState: "running" | "succeeded" | "failed";
+        /** @description How one backup is going, or went. */
+        BackupRun: {
+            id: string;
+            central: string;
+            state: components["schemas"]["BackupRunState"];
+            /** @description Why a failed run failed. */
+            error?: string;
+            /**
+             * Format: date-time
+             * @description Absent, like `finished_at`, for an archive that is not one of the runs the daemon still remembers.
+             */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            backup?: components["schemas"]["BackupEntry"];
         };
         /** @description Where the daemon keeps the CCU archives it downloads, and what is currently there. The directory is not derivable by a client: it comes from `backup.dir`, which is empty in the common case (the daemon then falls back to `<data_dir>/backups`), and on a CCU add-on install the service script sets it from the CCU's own backup target, which varies per installation. */
         BackupStorageInfo: {
@@ -22847,7 +22879,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Job id returned */
+            /** @description Started. The body carries the backup's id. The archive does not exist yet; `GET /backups/{id}`, which the `Location` header names, tells how the run ends. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -22933,6 +22965,39 @@ export interface operations {
             };
             429: components["responses"]["UploadRunning"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRun"];
+                };
+            };
+            /** @description No such backup: never started, deleted, or the daemon restarted while it ran. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

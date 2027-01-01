@@ -53,6 +53,7 @@ func makeAlphaEntries(n int) []hmapi.BackupEntry {
 		entries[i] = hmapi.BackupEntry{
 			ID:        id,
 			CreatedAt: ts,
+			Scheduled: true,
 		}
 	}
 	return entries
@@ -467,6 +468,9 @@ func TestScheduledCreateThenPruneKeepsExactlyKeepLast(t *testing.T) {
 		if err := storage.Save(ctx, id, "", []byte("old")); err != nil {
 			t.Fatalf("seed save: %v", err)
 		}
+		if err := storage.MarkScheduled(ctx, id); err != nil {
+			t.Fatalf("seed mark: %v", err)
+		}
 		mt := base.Add(time.Duration(i) * time.Hour)
 		if err := os.Chtimes(filepath.Join(dir, id+".sbk"), mt, mt); err != nil {
 			t.Fatalf("chtimes: %v", err)
@@ -474,7 +478,7 @@ func TestScheduledCreateThenPruneKeepsExactlyKeepLast(t *testing.T) {
 	}
 
 	// The scheduled job body: create (awaited) then prune.
-	newID, err := a.CreateBackupForCentral(ctx, "alpha")
+	newID, err := a.CreateScheduledBackupForCentral(ctx, "alpha")
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -532,6 +536,8 @@ func (s *createObservingStorage) Save(context.Context, string, string, []byte) e
 	s.saves.Add(1)
 	return nil
 }
+
+func (s *createObservingStorage) MarkScheduled(context.Context, string) error { return nil }
 
 func (s *createObservingStorage) Delete(_ context.Context, id string) error {
 	s.deletedIDsLock.Lock()
@@ -617,12 +623,15 @@ func TestConcurrentCreateAndPruneKeepsACompleteBackup(t *testing.T) {
 	if err := storage.Save(ctx, seeded, "", []byte("older complete backup")); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
+	if err := storage.MarkScheduled(ctx, seeded); err != nil {
+		t.Fatalf("seed mark: %v", err)
+	}
 
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		if _, err := a.CreateBackupForCentral(ctx, "alpha"); err != nil {
+		if _, err := a.CreateScheduledBackupForCentral(ctx, "alpha"); err != nil {
 			t.Errorf("create: %v", err)
 		}
 	}()

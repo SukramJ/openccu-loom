@@ -724,7 +724,9 @@ config editor marks them accordingly.
 Fields: see [`backup` in the configuration reference](../reference/configuration.md#backup). Defaults not shown in the reference: `backup.dir` `<data_dir>/backups`; `backup.schedule` `0` (disabled); `backup.keep_last` `0` (keep all). Environment override: `backup.dir` is overridden by `OPENCCU_LOOM_BACKUP_DIR`.
 
 `keep_last` prunes the oldest scheduled backups per central beyond the
-given count after each successful run.
+given count after each successful run. Backups somebody started, those taken
+before a firmware update and uploaded ones are neither counted nor deleted.
+The same goes for every backup from before the daemon recorded who took it.
 
 `dir` decides where the downloaded `.sbk` archives are kept. The default
 is wrong in exactly one situation: as CCU add-on software the data

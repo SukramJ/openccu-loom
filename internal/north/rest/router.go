@@ -1378,6 +1378,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				// the trigger: what is imported here can later overwrite a
 				// CCU's entire configuration.
 				pr.With(admin).Post("/backups/upload", handlers.UploadBackup(d.BackupUpload, d.AuditRecorder))
+				// How a triggered backup is going. The trigger answers before
+				// the archive exists and names this address.
+				pr.With(admin).Get("/backups/{id}", handlers.GetBackup(d.Backup))
 				pr.With(admin).Get("/backups/{id}/download", handlers.DownloadBackup(d.Backup))
 				// Deleting a stored archive. Admin-gated and audited: it is
 				// unrecoverable, and the archive may be the only copy of a

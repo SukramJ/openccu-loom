@@ -46,7 +46,7 @@ and API tokens, navigation profiles) are not part of this list.
 | Key | Type | Default | Class | Restart | Description |
 |---|---|---|---|---|---|
 | `backup.dir` | `string` |  | expert | yes | Where downloaded CCU archives are stored. Empty means &lt;data directory&gt;/backups. On a CCU add-on install the data directory sits inside the tree the CCU backs up itself, so pointing this at external storage keeps the CCU's own backups from growing with every archive. Takes effect after a daemon restart. |
-| `backup.keep_last` | `int` |  | expert | yes | Bounds how many scheduled backups are retained per CCU: after each successful backup the oldest beyond this count are deleted. Zero keeps all. |
+| `backup.keep_last` | `int` |  | expert | yes | Bounds how many scheduled backups are retained per CCU: after each successful scheduled backup the oldest scheduled ones beyond this count are deleted. Backups you start yourself stay until you delete them. Zero keeps all. |
 | `backup.schedule` | `time.Duration` |  | expert | yes | How often each configured CCU is backed up automatically (e.g. 24h). Zero disables scheduled backups; manual backups via the Backups view still work. The first automatic backup runs one interval after start, not immediately. |
 
 ## `callback` {#callback}

@@ -115,6 +115,10 @@ var (
 	// worse than refusing.
 	ErrRestoreTargetAmbiguous = errors.New("restore target is ambiguous")
 
+	// ErrBackupNotFound reports that the daemon knows neither a stored backup
+	// nor a run under an id.
+	ErrBackupNotFound = errors.New("backup not found")
+
 	// ErrRestoreUnsupported reports that no restore path is configured,
 	// so nothing was sent to the CCU. Callers must not report it as an
 	// upstream failure: that blames the CCU for a request it never saw.
