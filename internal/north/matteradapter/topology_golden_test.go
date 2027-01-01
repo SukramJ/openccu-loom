@@ -23,6 +23,7 @@ import (
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/groups"
 	matterstore "thingfabric.dev/go-fabric/store"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	_ "github.com/SukramJ/openccu-loom/internal/model/custom/builtins"
@@ -34,6 +35,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // updateTopologyGolden rewrites the fixture from the current output:
@@ -326,7 +328,7 @@ func goldenContactSensor(t *testing.T) *device.Device {
 // recorded ServerLists are the ones a commissioner reads in production.
 func goldenConfig(t *testing.T) matteradapter.Config {
 	t.Helper()
-	return matteradapter.Config{IncludeMeasurements: true}
+	return matteradapter.Config{IncludeMeasurements: true, Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}
 }
 
 // goldenEndpointConfig is the endpoint assembly the golden fleet is
@@ -347,6 +349,7 @@ func goldenEndpointConfig(t *testing.T) endpoint.Config {
 		t.Fatalf("groups.NewManager: %v", err)
 	}
 	return endpoint.Config{
+		Version:   interfaces.MatterProfile(),
 		VendorID:  0x1234,
 		ProductID: 0x5678,
 		Groups:    mgr,

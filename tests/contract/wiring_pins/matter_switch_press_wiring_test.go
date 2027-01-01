@@ -15,6 +15,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/mdns"
+	"thingfabric.dev/go-fabric/surface"
 
 	loomendpoint "github.com/SukramJ/openccu-loom/internal/store/matterendpoint"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // Matter §1.13 GenericSwitch, the identifiers the assertion below reads
@@ -88,8 +90,9 @@ func TestAPhysicalPressReachesTheMatterEventLog(t *testing.T) {
 			Devices:     []*device.Device{dev},
 		}}
 	}
-	assembler := matteradapter.New(matteradapter.Config{}, nil)
+	assembler := matteradapter.New(matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, nil)
 	inner, err := matterendpoint.New(identity, matterendpoint.Config{
+		Version:   interfaces.MatterProfile(),
 		VendorID:  0x1234,
 		ProductID: 0x5678,
 	}, nil)
@@ -111,7 +114,8 @@ func TestAPhysicalPressReachesTheMatterEventLog(t *testing.T) {
 		snapshotter,
 		mdns.NewNoop(),
 		matterbridge.Config{
-			Listen: ":0",
+			Version: interfaces.MatterProfile(),
+			Listen:  ":0",
 		},
 		nil,
 	)

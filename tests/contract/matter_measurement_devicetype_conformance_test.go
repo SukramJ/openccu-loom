@@ -10,7 +10,6 @@ import (
 
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
-	"thingfabric.dev/go-fabric/schema"
 
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
@@ -141,7 +140,7 @@ func TestMeasurementClassProjectsOntoAConformantDeviceType(t *testing.T) {
 		}
 
 		checked++
-		allowed, known := schema.DeviceTypeAllowsServerCluster(deviceType, clusterID)
+		allowed, known := interfaces.MatterProfile().DeviceTypeAllowsServerCluster(deviceType, clusterID)
 		if !known {
 			t.Errorf("measurement class %d names device type 0x%04X, which the matter.js HEAD "+
 				"schema snapshot does not know — either the id is wrong or the pinned snapshot is "+
@@ -180,8 +179,8 @@ func TestHostRiddenMeasurementClassesHaveAHost(t *testing.T) {
 			continue
 		}
 		hosts := 0
-		for deviceType := range schema.DeviceTypes() {
-			clusters, _ := schema.DeviceTypeServerClusters(deviceType)
+		for deviceType := range interfaces.MatterProfile().DeviceTypes() {
+			clusters, _ := interfaces.MatterProfile().DeviceTypeServerClusters(deviceType)
 			for _, id := range clusters {
 				if id == clusterID {
 					hosts++
@@ -224,7 +223,7 @@ func TestMeasurementClassEnumerationIsComplete(t *testing.T) {
 
 // clusterName renders a cluster id for a failure message.
 func clusterName(id datatype.ClusterID) string {
-	if name, ok := schema.ClusterName(id); ok {
+	if name, ok := interfaces.MatterProfile().ClusterName(id); ok {
 		return name
 	}
 	return "unknown cluster"
@@ -232,7 +231,7 @@ func clusterName(id datatype.ClusterID) string {
 
 // deviceTypeName renders a device-type id for a failure message.
 func deviceTypeName(id datatype.DeviceTypeID) string {
-	if name, ok := schema.DeviceTypeName(id); ok {
+	if name, ok := interfaces.MatterProfile().DeviceTypeName(id); ok {
 		return name
 	}
 	return "unknown device type"
@@ -242,7 +241,7 @@ func deviceTypeName(id datatype.DeviceTypeID) string {
 // failure message, so the reader sees the alternative without opening the
 // generated table.
 func serverClusterList(deviceType datatype.DeviceTypeID) string {
-	ids, ok := schema.DeviceTypeServerClusters(deviceType)
+	ids, ok := interfaces.MatterProfile().DeviceTypeServerClusters(deviceType)
 	if !ok || len(ids) == 0 {
 		return "(none)"
 	}

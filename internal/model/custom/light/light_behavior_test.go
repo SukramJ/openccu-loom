@@ -22,6 +22,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -1326,8 +1327,8 @@ func TestLightOnOffServerRead(t *testing.T) {
 
 	// ClusterRevision.
 	v, ok = s.MatterRead(context.Background(), spec.AttrClusterRevision)
-	if !ok || v != onoffdef.Revision {
-		t.Errorf("MatterRead(ClusterRevision) = (%v, %v), want (%d, true)", v, ok, onoffdef.Revision)
+	if !ok || v != onoffdef.Definition(interfaces.MatterProfile()).Revision {
+		t.Errorf("MatterRead(ClusterRevision) = (%v, %v), want (%d, true)", v, ok, onoffdef.Definition(interfaces.MatterProfile()).Revision)
 	}
 
 	// Unknown attribute → (nil, false).

@@ -15,6 +15,7 @@ import (
 
 	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -32,7 +33,7 @@ func requesterCtx() context.Context {
 // matterServers returns the cluster servers of the device the lock
 // projects.
 func matterServers(l *Lock) []contract.ClusterServer {
-	d, err := l.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey(l.Address), Name: "lock"}})
+	d, err := l.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: fabricdevice.StringKey(l.Address), Name: "lock"}})
 	if err != nil || d == nil {
 		panic(fmt.Sprintf("MatterDevice = (%v, %v), want a device", d, err))
 	}

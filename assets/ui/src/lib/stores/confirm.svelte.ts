@@ -20,6 +20,8 @@ export type ConfirmOptions = {
   cancelLabel?: string;
   destructive?: boolean;
   checkbox?: ConfirmCheckbox;
+  // Aborts when whoever asked is gone; the dialog then closes as cancelled.
+  signal?: AbortSignal;
 };
 
 type Pending = {
@@ -34,6 +36,7 @@ const state = $state<{ pending: Pending | null; checkboxChecked: boolean }>({
 
 export const confirmStore = {
   ask(options: ConfirmOptions): Promise<boolean> {
+    if (options.signal?.aborted) return Promise.resolve(false);
     return new Promise((resolve) => {
       // If something was pending, treat the new ask as a replace
       // (resolve the old one as cancelled). Better than queueing two
@@ -43,6 +46,14 @@ export const confirmStore = {
       }
       state.checkboxChecked = options.checkbox?.checked ?? false;
       state.pending = { options, resolve };
+      options.signal?.addEventListener(
+        "abort",
+        () => {
+          // Only this question: a later one may have replaced it.
+          if (state.pending?.resolve === resolve) this.resolve(false);
+        },
+        { once: true },
+      );
     });
   },
   // Read accessor for the dialog component.

@@ -15,6 +15,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -71,7 +72,7 @@ func matterSwitch(t *testing.T) (*Switch, matterOnOffServer, *matterWriter) {
 // matterDeviceOf returns the device s projects.
 func matterDeviceOf(t *testing.T, s *Switch) *fabricdevice.Device {
 	t.Helper()
-	d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey(s.Address()), Name: "switch"}})
+	d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: fabricdevice.StringKey(s.Address()), Name: "switch"}})
 	if err != nil {
 		t.Fatalf("MatterDevice: %v", err)
 	}
@@ -133,7 +134,7 @@ func TestMatterDeviceShadowsTheEmbeddedGenericSwitch(t *testing.T) {
 	t.Parallel()
 	s := newTestSwitch(t, "VCU0000001:1", "", &stubWriter{})
 	var src interfaces.MatterDeviceSource = s
-	d, err := src.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("k"), Name: "switch"}})
+	d, err := src.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: fabricdevice.StringKey("k"), Name: "switch"}})
 	if err != nil || d == nil {
 		t.Fatalf("MatterDevice through the interface = (%v, %v), want a device", d, err)
 	}
@@ -190,8 +191,8 @@ func TestMatterFeatureMapAdvertisesLighting(t *testing.T) {
 	if v, ok := srv.MatterRead(context.Background(), 0xFFFC); !ok || v != uint32(onoffspec.FeatureLighting) {
 		t.Errorf("FeatureMap = (%v, %v), want (0x%02X, true)", v, ok, onoffspec.FeatureLighting)
 	}
-	if v, ok := srv.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffspec.Revision {
-		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoffspec.Revision)
+	if v, ok := srv.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffspec.Definition(interfaces.MatterProfile()).Revision {
+		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoffspec.Definition(interfaces.MatterProfile()).Revision)
 	}
 }
 
@@ -200,10 +201,10 @@ func TestMatterFeatureMapAdvertisesLighting(t *testing.T) {
 func TestMatterAdvertisedListsAreTheLightingSet(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
-	if got, want := srv.MatterDescribe().Attributes, onoff.LightingAttributes(); !sameIDs(got, want) {
+	if got, want := srv.MatterDescribe().Attributes, onoff.LightingAttributes(interfaces.MatterProfile()); !sameIDs(got, want) {
 		t.Errorf("MatterAttributes() = %#x, want the LT set %#x", got, want)
 	}
-	if got, want := srv.MatterDescribe().AcceptedCommands, onoff.LightingCommands(); !sameIDs(got, want) {
+	if got, want := srv.MatterDescribe().AcceptedCommands, onoff.LightingCommands(interfaces.MatterProfile()); !sameIDs(got, want) {
 		t.Errorf("MatterAcceptedCommands() = %#x, want the LT set %#x", got, want)
 	}
 	if len(srv.MatterDescribe().GeneratedCommands) != 0 {

@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/datatype"
-	"thingfabric.dev/go-fabric/schema"
 
 	"github.com/SukramJ/openccu-loom/internal/ccudata"
 	"github.com/SukramJ/openccu-loom/internal/central"
@@ -24,6 +23,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/store/visibility"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // A bridged endpoint advertises one primary device type and a set of server
@@ -73,10 +73,10 @@ var bridgeMountedClusters = map[datatype.ClusterID]string{
 // device type is deviceType may serve clusterID, taking the BridgedNode
 // secondary type into account.
 func endpointAllowsServerCluster(deviceType datatype.DeviceTypeID, clusterID datatype.ClusterID) bool {
-	if allowed, _ := schema.DeviceTypeAllowsServerCluster(deviceType, clusterID); allowed {
+	if allowed, _ := interfaces.MatterProfile().DeviceTypeAllowsServerCluster(deviceType, clusterID); allowed {
 		return true
 	}
-	allowed, _ := schema.DeviceTypeAllowsServerCluster(matterDeviceTypeBridgedNode, clusterID)
+	allowed, _ := interfaces.MatterProfile().DeviceTypeAllowsServerCluster(matterDeviceTypeBridgedNode, clusterID)
 	return allowed
 }
 
@@ -134,7 +134,7 @@ func TestBridgedEndpointClustersConformToTheirDeviceType(t *testing.T) {
 					dev.Model, ch.Number, cdp)
 				continue
 			}
-			if _, known := schema.DeviceTypeServerClusters(deviceType); !known {
+			if _, known := interfaces.MatterProfile().DeviceTypeServerClusters(deviceType); !known {
 				t.Errorf("%s channel %d (%T) declares device type 0x%04X, absent from the matter.js "+
 					"HEAD schema snapshot — wrong id, or the pinned snapshot is stale "+
 					"(`make sync-matter-schema`)", dev.Model, ch.Number, cdp, deviceType)
@@ -260,14 +260,14 @@ func conformanceKey(deviceType datatype.DeviceTypeID, clusterID datatype.Cluster
 }
 
 func clusterNameOrUnknown(id datatype.ClusterID) string {
-	if name, ok := schema.ClusterName(id); ok {
+	if name, ok := interfaces.MatterProfile().ClusterName(id); ok {
 		return name
 	}
 	return "unknown cluster"
 }
 
 func deviceTypeNameOrUnknown(id datatype.DeviceTypeID) string {
-	if name, ok := schema.DeviceTypeName(id); ok {
+	if name, ok := interfaces.MatterProfile().DeviceTypeName(id); ok {
 		return name
 	}
 	return "unknown device type"
@@ -276,7 +276,7 @@ func deviceTypeNameOrUnknown(id datatype.DeviceTypeID) string {
 // serverClustersOf renders a device type's permitted server clusters so a
 // failure names the alternative without the reader opening the generated table.
 func serverClustersOf(deviceType datatype.DeviceTypeID) string {
-	ids, ok := schema.DeviceTypeServerClusters(deviceType)
+	ids, ok := interfaces.MatterProfile().DeviceTypeServerClusters(deviceType)
 	if !ok || len(ids) == 0 {
 		return "(none)"
 	}

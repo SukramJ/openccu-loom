@@ -18,6 +18,8 @@ import (
 	"thingfabric.dev/go-fabric/cluster/alarm"
 
 	matterparity "thingfabric.dev/go-fabric/parity"
+
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestParityMatterJS_SirenClusterRevisions pins every cluster revision
@@ -282,8 +284,8 @@ func TestParityMatterJS_SirenClusterRevisions(t *testing.T) {
 		name         string
 		codeRevision uint16
 	}{
-		{onoffdef.ClusterID, "OnOff", onoffdef.Revision},
-		{smokecoalarmdef.ClusterID, "SmokeCoAlarm", alarm.Revision()},
+		{onoffdef.ClusterID, "OnOff", onoffdef.Definition(interfaces.MatterProfile()).Revision},
+		{smokecoalarmdef.ClusterID, "SmokeCoAlarm", smokecoalarmdef.Definition(interfaces.MatterProfile()).Revision},
 	}
 
 	for _, c := range cases {

@@ -28,6 +28,8 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/mrp"
+
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // openedExchange names an exchange as Matter does: by its id and by the side
@@ -189,7 +191,8 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 		snapshotter,
 		mdns.NewNoop(),
 		bridge.Config{
-			Listen: "127.0.0.1:0",
+			Version: interfaces.MatterProfile(),
+			Listen:  "127.0.0.1:0",
 		},
 		logger,
 	)
@@ -278,7 +281,7 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 	if drivesEngineTicks(s) {
 		engineClock = clocktest.New(time.Now())
 	}
-	subCfg := subscription.Config{}
+	subCfg := subscription.Config{Version: interfaces.MatterProfile()}
 	if engineClock != nil {
 		subCfg.Clock = engineClock
 	}
@@ -398,7 +401,7 @@ func (h *scenarioHarness) establishSubscription(idx int, spec scenarioSubSpec) {
 		AttributeRequests:  paths,
 	}
 	enc := tlv.NewEncoder()
-	req.MarshalTLV(enc)
+	req.MarshalTLV(enc, interfaces.MatterProfile().InteractionModelRevision())
 	reqBody, err := enc.Bytes()
 	if err != nil {
 		h.t.Fatalf("%s: encode SubscribeRequest: %v", ctx, err)
@@ -1129,7 +1132,7 @@ func (h *scenarioHarness) sendStatusResponse(ctx string, st scenarioStep) {
 // scenario step and the chunk drain.
 func (h *scenarioHarness) sendStatusResponseOn(spec scenarioSubSpec, exchangeID datatype.ExchangeID, status contract.Status, peerOpenedExchange bool) {
 	h.t.Helper()
-	body, err := bridge.EncodeStatusResponse(im.StatusResponse{Status: status})
+	body, err := bridge.EncodeStatusResponse(interfaces.MatterProfile().InteractionModelRevision(), im.StatusResponse{Status: status})
 	if err != nil {
 		h.t.Errorf("scenario: EncodeStatusResponse: %v", err)
 		return
@@ -1393,7 +1396,7 @@ func (h *scenarioHarness) sendReadRequest(ctx string, st scenarioStep) {
 		FabricFiltered:    st.FabricFiltered,
 	}
 	enc := tlv.NewEncoder()
-	req.MarshalTLV(enc)
+	req.MarshalTLV(enc, interfaces.MatterProfile().InteractionModelRevision())
 	body, err := enc.Bytes()
 	if err != nil {
 		h.t.Errorf("%s: encode ReadRequest: %v", ctx, err)
@@ -1431,7 +1434,7 @@ func (h *scenarioHarness) sendSubscribeRequest(ctx string, st scenarioStep) {
 		AttributeRequests:  h.pathsOf(spec, st.Wildcard),
 	}
 	enc := tlv.NewEncoder()
-	req.MarshalTLV(enc)
+	req.MarshalTLV(enc, interfaces.MatterProfile().InteractionModelRevision())
 	body, err := enc.Bytes()
 	if err != nil {
 		h.t.Errorf("%s: encode SubscribeRequest: %v", ctx, err)

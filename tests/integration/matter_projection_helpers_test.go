@@ -12,6 +12,7 @@ import (
 
 	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
@@ -25,7 +26,7 @@ func matterProjectionOf(t *testing.T, cdp any, witness string) (deviceType datat
 	t.Helper()
 	switch src := cdp.(type) {
 	case interfaces.MatterDeviceSource:
-		d, err := src.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey(witness), Name: witness}})
+		d, err := src.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: fabricdevice.StringKey(witness), Name: witness}})
 		if err != nil {
 			t.Errorf("%s (%T): the device kit refused the source's device: %v", witness, cdp, err)
 			return src.MatterDeviceType(), nil, true

@@ -127,13 +127,13 @@ func buildWith(t *testing.T, c *Climate, build interfaces.MatterBuildOptions) *t
 	return srv
 }
 
-var schedulesOn = interfaces.MatterBuildOptions{ThermostatHoldAndRunningState: true, ThermostatSchedules: true}
+var schedulesOn = interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}, ThermostatHoldAndRunningState: true, ThermostatSchedules: true}
 
 // TestMatterHoldAndRunningStateAloneServeNoSchedules pins the split: the
 // hold flag serves the hold and the running state and leaves MSCH off.
 func TestMatterHoldAndRunningStateAloneServeNoSchedules(t *testing.T) {
 	r, _, _ := scheduleRig(t, &climateLoader{sched: twoProgramSchedule()}, true)
-	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{ThermostatHoldAndRunningState: true})
+	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}, ThermostatHoldAndRunningState: true})
 	for _, attr := range []datatype.AttributeID{thermostatspec.AttrTemperatureSetpointHold, thermostatspec.AttrThermostatRunningState} {
 		if !slices.Contains(srv.MatterDescribe().Attributes, attr) {
 			t.Errorf("attribute 0x%04X not served with the hold flag", attr)
@@ -151,7 +151,7 @@ func TestMatterHoldAndRunningStateAloneServeNoSchedules(t *testing.T) {
 // flag serves MSCH and neither the hold nor the running state.
 func TestMatterSchedulesAloneServeNoHold(t *testing.T) {
 	r, _, _ := scheduleRig(t, &climateLoader{sched: twoProgramSchedule()}, true)
-	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{ThermostatSchedules: true})
+	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}, ThermostatSchedules: true})
 	if fm := readFeatureMap(t, srv); fm&uint32(thermostatspec.FeatureMatterScheduleConfiguration) == 0 {
 		t.Errorf("FeatureMap 0x%X lacks MSCH with the schedules flag", fm)
 	}
@@ -168,7 +168,7 @@ func TestMatterSchedulesAloneServeNoHold(t *testing.T) {
 // schedules flag is the only gate.
 func TestMatterSchedulesComposeWithoutAnExtension(t *testing.T) {
 	r, _, _ := scheduleRig(t, &climateLoader{sched: twoProgramSchedule()}, true)
-	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{ThermostatSchedules: true, Surface: surface.Policies{}})
+	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{ThermostatSchedules: true, Surface: surface.Policies{Version: interfaces.MatterVersion}})
 	if fm := readFeatureMap(t, srv); fm&uint32(thermostatspec.FeatureMatterScheduleConfiguration) == 0 {
 		t.Errorf("FeatureMap 0x%X lacks MSCH under policies without an extension", fm)
 	}
@@ -179,7 +179,7 @@ func TestMatterSchedulesComposeWithoutAnExtension(t *testing.T) {
 // state, nor MSCH, whatever the channel carries.
 func TestMatterThermostatSchedulesOffServesNoneOfIt(t *testing.T) {
 	r, _, _ := scheduleRig(t, &climateLoader{sched: twoProgramSchedule()}, true)
-	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{})
+	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}})
 	for _, attr := range []datatype.AttributeID{thermostatspec.AttrTemperatureSetpointHold, thermostatspec.AttrThermostatRunningState, thermostatspec.AttrSchedules, thermostatspec.AttrActiveScheduleHandle} {
 		if slices.Contains(srv.MatterDescribe().Attributes, attr) {
 			t.Errorf("attribute 0x%04X served without the opt-in", attr)
@@ -377,7 +377,7 @@ func TestMatterSetActiveScheduleRequestSwitchesTheProgram(t *testing.T) {
 func TestMatterCommitWritesOnlyTheChangedProgram(t *testing.T) {
 	r, _, _ := scheduleRig(t, &climateLoader{sched: twoProgramSchedule()}, true)
 	pw := &profileWriter{}
-	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{ThermostatSchedules: true, ClimateSchedules: pw})
+	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}, ThermostatSchedules: true, ClimateSchedules: pw})
 	list := srv.Schedules()
 	hot := int16(2300)
 	list[1].Transitions = append(list[1].Transitions, thermostatspec.ScheduleTransitionStruct{

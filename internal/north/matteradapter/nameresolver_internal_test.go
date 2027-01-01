@@ -13,6 +13,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	matterendpoint "github.com/SukramJ/openccu-loom/internal/store/matterendpoint"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // ─── node label ──────────────────────────────────────────────────────
@@ -46,7 +47,7 @@ func keyFor(dev *device.Device, ch *device.Channel, param string) matterendpoint
 // authority for the base label, then compose + cap.
 func nodeLabelFor(dev *device.Device, ch *device.Channel, paramSuffix, channelWord string) string {
 	r := newModelNameResolver([]*device.Device{dev}, nil, channelWord)
-	return endpoint.ComposeNodeLabel(r.EndpointLabel(keyFor(dev, ch, "")), paramSuffix)
+	return endpoint.ComposeNodeLabel(interfaces.MatterProfile(), r.EndpointLabel(keyFor(dev, ch, "")), paramSuffix)
 }
 
 func TestNodeLabel_DeviceNameOnly(t *testing.T) {

@@ -6,6 +6,8 @@ package matteradapter_test
 import (
 	"testing"
 
+	"thingfabric.dev/go-fabric/surface"
+
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -56,7 +58,7 @@ func TestCollectCandidates_SkipsPanickingDevice(t *testing.T) {
 				t.Fatalf("CollectCandidates panicked on a broken device instead of skipping it: %v", r)
 			}
 		}()
-		got = matteradapter.New(matteradapter.Config{Build: interfaces.MatterBuildOptions{}}, nil).CollectCandidates(t.Context(), "central", []*device.Device{broken, healthy})
+		got = matteradapter.New(matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, nil).CollectCandidates(t.Context(), "central", []*device.Device{broken, healthy})
 	}()
 
 	if len(got) != 1 {

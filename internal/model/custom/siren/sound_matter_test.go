@@ -129,8 +129,8 @@ func TestSoundPlayerOnOffFeatureMapIsEmpty(t *testing.T) {
 	if fm, ok := on.MatterRead(context.Background(), 0xFFFC); !ok || fm != uint32(0) {
 		t.Fatalf("OnOff FeatureMap = (%v, %v), want (0, true)", fm, ok)
 	}
-	if v, ok := on.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffdef.Revision {
-		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoffdef.Revision)
+	if v, ok := on.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffdef.Definition(interfaces.MatterProfile()).Revision {
+		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoffdef.Definition(interfaces.MatterProfile()).Revision)
 	}
 	if got := on.MatterDescribe().Attributes; !slices.Equal(got, []datatype.AttributeID{onoffdef.AttrOnOff}) {
 		t.Errorf("MatterAttributes() = %#x, want [0x0000] only", got)

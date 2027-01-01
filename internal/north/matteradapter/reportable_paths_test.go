@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // stubFloatMeasNotifier is a minimal [contract.FloatMeasurementSource]
@@ -167,7 +168,7 @@ func TestReportablePaths_AirQualityEndpoint_CoversBothDerivedClusters(t *testing
 // path and must not be wired via the measurement push path.
 func TestReportablePaths_RootEndpoint_ReturnsNil(t *testing.T) {
 	t.Parallel()
-	ep := &endpoint.Endpoint{ID: 0}
+	ep := &endpoint.Endpoint{Version: interfaces.MatterProfile(), ID: 0}
 	if got := endpoint.ReportablePaths(ep); got != nil {
 		t.Errorf("ReportablePaths(root) = %v, want nil", got)
 	}
@@ -177,7 +178,7 @@ func TestReportablePaths_RootEndpoint_ReturnsNil(t *testing.T) {
 // aggregator endpoint (ID 1) also returns nil.
 func TestReportablePaths_Aggregator_ReturnsNil(t *testing.T) {
 	t.Parallel()
-	ep := &endpoint.Endpoint{ID: 1}
+	ep := &endpoint.Endpoint{Version: interfaces.MatterProfile(), ID: 1}
 	if got := endpoint.ReportablePaths(ep); got != nil {
 		t.Errorf("ReportablePaths(aggregator) = %v, want nil", got)
 	}
@@ -198,7 +199,7 @@ func TestReportablePaths_NoClusterServers_ReturnsNil(t *testing.T) {
 	t.Parallel()
 	// ID ≥ 2 to avoid the root/aggregator early-return branches inside
 	// ClusterServers.
-	ep := &endpoint.Endpoint{ID: 5}
+	ep := &endpoint.Endpoint{ID: 5, Version: interfaces.MatterProfile()}
 	if got := endpoint.ReportablePaths(ep); got != nil {
 		t.Errorf("ReportablePaths(no source/measurement) = %v, want nil", got)
 	}

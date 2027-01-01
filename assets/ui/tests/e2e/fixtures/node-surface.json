@@ -227,6 +227,8 @@
     "apple-home",
     "home-assistant"
   ],
+  "version": "1.6",
+  "version_state": "complete",
   "withheld": [
     {
       "cluster": "0x00000000",

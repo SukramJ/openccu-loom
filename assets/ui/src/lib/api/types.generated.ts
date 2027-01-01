@@ -6460,7 +6460,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Remove every fabric. The body must name the action. */
+        /**
+         * Remove every fabric. The body must name the action.
+         * @description An open commissioning window other than the node's own, one an
+         *     administrator or the pairing page opened, is closed with the
+         *     fabrics: its code no longer pairs the node. A fabric that joins
+         *     meanwhile is removed too. 500 when one stays.
+         */
         post: operations["factoryReset"];
         delete?: never;
         options?: never;
@@ -14230,9 +14236,9 @@ export interface components {
             /** @description Whether the node family is served for the node: false without a node (`state` disabled), true while it is pending or running. */
             enabled: boolean;
             state?: components["schemas"]["NodeState"];
-            /** @description Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, and when the host names no reason. */
+            /** @description Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, when the host names no reason, and for a request without admin rights. */
             pending_reason?: string;
-            /** @description (0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one. */
+            /** @description (0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one, and for a request without admin rights, which the report routes refuse. */
             pending_report?: string;
             /**
              * Format: date-time
@@ -14950,6 +14956,10 @@ export interface components {
             policies: string;
             /** @description The selected controller profiles, sorted. */
             profiles: string[];
+            /** @description The Matter version the node is built at, "1.6"; empty when its policies name none. Absent from a daemon older than API 21.30.0. */
+            version?: string;
+            /** @description Whether go-fabric serves that version completely or as a preview; null without a version. Absent from a daemon older than API 21.30.0. */
+            version_state?: components["schemas"]["SurfaceVersionState"] | null;
             /** @description The elements the level policy withheld an endpoint for. */
             withheld: components["schemas"]["SurfaceElement"][];
         };
@@ -14962,7 +14972,7 @@ export interface components {
         /** @description Why a policy judged an element as it did (go-fabric surface.Reason, surface/reason.go wireReason); {} for a silent keep. A reader branches on `code`; the page renders the text. */
         SurfaceReason: {
             code?: components["schemas"]["SurfaceReasonCode"];
-            /** @description What the code names: a host policy's own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason's detail ("mandatory-at-pin"). */
+            /** @description What the code names: a host policy's own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), the Matter version ("absent-at-version"), why the module does not serve the feature ("withheld-at-version"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason's detail ("mandatory-at-pin"). */
             detail?: string;
             overruled?: components["schemas"]["SurfaceReasonOverruled"];
         };
@@ -14982,10 +14992,15 @@ export interface components {
          */
         SurfaceLevelOriginKind: "pin" | "explicit" | "profile";
         /**
+         * @description How much of a Matter version go-fabric promises. Named here, inline in go-fabric-ui's contract, so generated clients keep a stable name.
+         * @enum {string}
+         */
+        SurfaceVersionState: "complete" | "preview";
+        /**
          * @description The code of a surface reason; absent for no reason. Named here, inline in go-fabric-ui's contract, so generated clients keep a stable name.
          * @enum {string}
          */
-        SurfaceReasonCode: "custom" | "extension-not-enabled" | "absent-at-level" | "withheld" | "feature-set-invalid" | "surface-change-signal" | "server-internal" | "profile-remove" | "profile-warn" | "mandatory-at-pin";
+        SurfaceReasonCode: "custom" | "extension-not-enabled" | "absent-at-level" | "withheld" | "feature-set-invalid" | "surface-change-signal" | "server-internal" | "profile-remove" | "profile-warn" | "mandatory-at-pin" | "absent-at-version" | "withheld-at-version";
         /**
          * @description For "mandatory-at-pin" only: the code of the removing policy's reason, whose detail is `detail`. Named here, inline in go-fabric-ui's contract.
          * @enum {string}
@@ -15196,6 +15211,8 @@ export interface components {
             value?: unknown;
             /** @description The IM status the attribute was answered with; absent on success. The node family sets it, without a `value`, for an attribute its read path failed (0.5.0). */
             status?: number;
+            /** @description The value is or holds a key, passcode or credential by the model: not to be shown. Absent otherwise. The controller family sets it. */
+            secret?: boolean;
         };
         ClusterElement: {
             id: number;

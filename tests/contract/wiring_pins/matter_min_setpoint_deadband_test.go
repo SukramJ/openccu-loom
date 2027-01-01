@@ -10,6 +10,8 @@ import (
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 
 	"thingfabric.dev/go-fabric/cluster/thermo"
+
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestPin_ThermostatServer_MinSetpointDeadBand_Default pins that a freshly
@@ -21,7 +23,7 @@ func TestPin_ThermostatServer_MinSetpointDeadBand_Default(t *testing.T) {
 	// The default configuration carries the setpoint limits the server
 	// checks since go-fabric validates them in thermo.New (an all-zero
 	// configuration cannot hold the AUTO deadband between its limits).
-	cfg := thermo.DefaultThermostatConfig()
+	cfg := thermo.DefaultThermostatConfig(interfaces.MatterProfile())
 	cfg.Features = thermostatspec.FeatureHeating | thermostatspec.FeatureCooling | thermostatspec.FeatureAutoMode
 	srv, err := thermo.NewThermostat(cfg)
 	if err != nil {

@@ -1,14 +1,14 @@
 # Dead-Code Summary
 
-Generated: a3057cf15
-HEAD: a3057cf15
+Generated: 4a47cfa1f
+HEAD: 4a47cfa1f
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6334 |
-| Reachable | 4296 |
+| Total Exported | 6336 |
+| Reachable | 4298 |
 | Whitelisted | 1985 |
 | **Unreachable** | **53** |
 

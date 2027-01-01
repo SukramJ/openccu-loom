@@ -17,6 +17,7 @@ import (
 	onoffspec "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -41,7 +42,7 @@ func matterServers(t *testing.T, src any) []interfaces.MatterClusterServer {
 	t.Helper()
 	switch s := src.(type) {
 	case interfaces.MatterDeviceSource:
-		d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("siren-test"), Name: "siren"}})
+		d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: fabricdevice.StringKey("siren-test"), Name: "siren"}})
 		if err != nil || d == nil {
 			t.Fatalf("MatterDevice = (%v, %v), want a device", d, err)
 		}

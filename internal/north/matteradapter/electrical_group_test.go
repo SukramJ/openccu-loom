@@ -13,6 +13,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/calculated"
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -23,6 +24,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // meteringPlugFloat adds a read-only float VALUES data point, the shape the
@@ -93,7 +95,7 @@ func buildMeteringPlug(t *testing.T) *device.Device {
 // assembleTopology runs the real assembler over dev.
 func assembleTopology(t *testing.T, dev *device.Device) *endpoint.Topology {
 	t.Helper()
-	a := matteradapter.New(matteradapter.Config{}, slog.New(slog.DiscardHandler))
+	a := matteradapter.New(matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, slog.New(slog.DiscardHandler))
 	top, err := assembleDevicesWith(context.Background(), a, newFakeStore(), testEndpointConfig(), []matteradapter.DeviceSnapshot{
 		{CentralName: "c", Devices: []*device.Device{dev}},
 	})
@@ -300,7 +302,7 @@ func TestCalculatedBatteryLevelRidesOnADeviceEndpointRatherThanItsOwn(t *testing
 	dev := buildMeteringPlug(t)
 	// Measurements on: with them off the calculated level is withheld before
 	// the battery question is ever asked, and the test would pass blind.
-	a := matteradapter.New(matteradapter.Config{IncludeMeasurements: true}, slog.New(slog.DiscardHandler))
+	a := matteradapter.New(matteradapter.Config{IncludeMeasurements: true, Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, slog.New(slog.DiscardHandler))
 	assemble := func() *endpoint.Topology {
 		top, err := assembleDevicesWith(context.Background(), a, newFakeStore(), testEndpointConfig(), []matteradapter.DeviceSnapshot{
 			{CentralName: "c", Devices: []*device.Device{dev}},

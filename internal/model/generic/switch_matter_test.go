@@ -14,6 +14,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -48,7 +49,7 @@ type matterOnOffServer interface {
 // matterSwitchDevice returns the device a switch projects.
 func matterSwitchDevice(t *testing.T, s *Switch) *fabricdevice.Device {
 	t.Helper()
-	d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("switch"), Name: "switch"}})
+	d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: fabricdevice.StringKey("switch"), Name: "switch"}})
 	if err != nil {
 		t.Fatalf("MatterDevice: %v", err)
 	}
@@ -156,8 +157,8 @@ func TestSwitchMatter_FeatureMapAdvertisesLighting(t *testing.T) {
 	if !ok || v != uint32(onoffspec.FeatureLighting) {
 		t.Errorf("FeatureMap: want (0x%02X, true), got (%v, %v)", onoffspec.FeatureLighting, v, ok)
 	}
-	if v, ok := srv.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffspec.Revision {
-		t.Errorf("ClusterRevision: want (%v, true), got (%v, %v)", onoffspec.Revision, v, ok)
+	if v, ok := srv.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffspec.Definition(interfaces.MatterProfile()).Revision {
+		t.Errorf("ClusterRevision: want (%v, true), got (%v, %v)", onoffspec.Definition(interfaces.MatterProfile()).Revision, v, ok)
 	}
 }
 
@@ -310,10 +311,10 @@ func TestSwitchMatter_UnknownCommandIsRejected(t *testing.T) {
 func TestSwitchMatter_AdvertisedListsAreTheLightingSet(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
-	if got, want := srv.MatterDescribe().Attributes, onoff.LightingAttributes(); !equalIDs(got, want) {
+	if got, want := srv.MatterDescribe().Attributes, onoff.LightingAttributes(interfaces.MatterProfile()); !equalIDs(got, want) {
 		t.Errorf("MatterAttributes() = %#x, want the LT set %#x", got, want)
 	}
-	if got, want := srv.MatterDescribe().AcceptedCommands, onoff.LightingCommands(); !equalIDs(got, want) {
+	if got, want := srv.MatterDescribe().AcceptedCommands, onoff.LightingCommands(interfaces.MatterProfile()); !equalIDs(got, want) {
 		t.Errorf("MatterAcceptedCommands() = %#x, want the LT set %#x", got, want)
 	}
 	if len(srv.MatterDescribe().GeneratedCommands) != 0 {

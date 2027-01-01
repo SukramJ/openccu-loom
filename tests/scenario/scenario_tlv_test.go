@@ -12,6 +12,8 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/tlv"
+
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // tlvTopLevelContextTags walks the IM body's outer anonymous struct
@@ -240,7 +242,7 @@ func encodeScenarioInvokeMoveToLevel(endpoint datatype.EndpointNumber, level uin
 	_ = enc.EndContainer()
 	_ = enc.EndContainer()
 	_ = enc.EndContainer()
-	enc.PutUint(tlv.ContextTag(0xFF), uint64(im.MatterInteractionModelRevision))
+	enc.PutUint(tlv.ContextTag(0xFF), uint64(interfaces.MatterProfile().InteractionModelRevision()))
 	_ = enc.EndContainer()
 	return enc.Bytes()
 }
@@ -367,7 +369,7 @@ func encodeScenarioWriteRequest(path im.ConcreteAttributePath, value bool) ([]by
 	enc.PutBool(tlv.ContextTag(2), value)
 	_ = enc.EndContainer()
 	_ = enc.EndContainer()
-	enc.PutUint(tlv.ContextTag(0xFF), uint64(im.MatterInteractionModelRevision))
+	enc.PutUint(tlv.ContextTag(0xFF), uint64(interfaces.MatterProfile().InteractionModelRevision()))
 	_ = enc.EndContainer()
 	return enc.Bytes()
 }

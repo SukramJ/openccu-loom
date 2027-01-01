@@ -55,7 +55,7 @@ const matterSelectDeviceType = fabricdevice.ModeSelectID
 // modes that CurrentMode can still name but ChangeToMode would reject as
 // unsupported, so a parameter with more entries than that opts out of
 // Matter entirely rather than being half-projected.
-var matterSelectMaxModes = int(msdef.Definition.Attribute(msdef.AttrSupportedModes).Constraint.Max.Int)
+var matterSelectMaxModes = int(msdef.Definition(interfaces.MatterProfile()).Attribute(msdef.AttrSupportedModes).Constraint.Max.Int)
 
 // matterModeLabelMaxBytes is the ModeOptionStruct Label constraint
 // "max 64" (mode-select-cluster.element.ts:63), read from the generated
@@ -69,8 +69,9 @@ var matterModeLabelMaxBytes = modeOptionFieldMax("Label")
 // definition without them is a defect in the generator, not a runtime
 // condition, and is caught at package initialisation.
 func modeOptionFieldMax(name string) int {
-	for i := range msdef.ModeOptionStructDef.Fields {
-		if f := &msdef.ModeOptionStructDef.Fields[i]; f.Name == name && f.Constraint.Max != nil {
+	fields := msdef.ModeOptionStructDef(interfaces.MatterProfile()).Fields
+	for i := range fields {
+		if f := &fields[i]; f.Name == name && f.Constraint.Max != nil {
 			return int(f.Constraint.Max.Int)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/health"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // Wire identities of the two events a controller reads out-of-band right
@@ -104,7 +105,7 @@ func TestMatterBootEventsAreReadableAfterWiring(t *testing.T) {
 		// The commissioning channel (PASE) reads every event without an
 		// ACL; these two events are not fabric-sensitive, so the read is
 		// the log's own content.
-		auth := im.EventReadAuthorizer{Subject: contract.Subject{AuthMode: datatype.AuthModePASE}}
+		auth := im.EventReadAuthorizer{Version: interfaces.MatterProfile(), Subject: contract.Subject{AuthMode: datatype.AuthModePASE}}
 		_, reports := im.NewEventReports(context.Background(), auth, bridge.EventLog(), []im.ConcreteEventPath{path}, nil)
 		if len(reports) == 0 {
 			t.Errorf("%s: read-event returned no report after boot — a controller reads an empty EventReportIBs list here", tc.name)
@@ -127,7 +128,7 @@ func TestMatterBootEventsAreReadableAfterWiring(t *testing.T) {
 func TestMatterBootEventsSurviveAnInterfaceFlap(t *testing.T) {
 	t.Parallel()
 
-	log := im.NewEventLog()
+	log := im.NewEventLog(interfaces.MatterProfile())
 	_, _ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityCritical, Endpoint: 0, Cluster: basicInformationClusterID, EventID: basicInformationStartUpEvent})
 	_, _ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityCritical, Endpoint: 0, Cluster: generalDiagnosticsClusterID, EventID: generalDiagnosticsBootReasonE})
 
@@ -151,7 +152,7 @@ func TestMatterBootEventsSurviveAnInterfaceFlap(t *testing.T) {
 			HasCluster: true, Cluster: tc.cluster,
 			HasEvent: true, Event: tc.event,
 		}
-		auth := im.EventReadAuthorizer{Subject: contract.Subject{AuthMode: datatype.AuthModePASE}}
+		auth := im.EventReadAuthorizer{Version: interfaces.MatterProfile(), Subject: contract.Subject{AuthMode: datatype.AuthModePASE}}
 		if _, reports := im.NewEventReports(context.Background(), auth, log, []im.ConcreteEventPath{path}, nil); len(reports) == 0 {
 			t.Errorf("%s: evicted by ReachableChanged traffic", tc.name)
 		}

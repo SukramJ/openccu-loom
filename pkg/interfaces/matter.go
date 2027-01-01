@@ -11,7 +11,6 @@ import (
 	contract "thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
-	"thingfabric.dev/go-fabric/schema"
 	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
@@ -309,7 +308,7 @@ type MatterEligibilitySource = contract.EligibilitySource
 // on.
 //
 // [matterDeviceTypeLabels] answers first, then the generated schema
-// ([schema.DeviceTypeName]), so every type a measurement class advertises
+// (DeviceTypeName of [MatterProfile]), so every type a measurement class advertises
 // has a name here (TestMatterDeviceTypeNameCoversEveryAdvertisedType).
 func MatterDeviceTypeName(id datatype.DeviceTypeID) string {
 	if id == 0 {
@@ -318,7 +317,7 @@ func MatterDeviceTypeName(id datatype.DeviceTypeID) string {
 	if label, ok := matterDeviceTypeLabels[id]; ok {
 		return label
 	}
-	if name, ok := schema.DeviceTypeName(id); ok {
+	if name, ok := MatterProfile().DeviceTypeName(id); ok {
 		return name
 	}
 	return fmt.Sprintf("0x%04X", id)
@@ -326,7 +325,7 @@ func MatterDeviceTypeName(id datatype.DeviceTypeID) string {
 
 // matterDeviceTypeLabels are the operator-facing names that differ from the
 // Matter device type's own name (in the comment). go-fabric keeps one name,
-// schema.DeviceTypeName, and leaves a host's labels to the host.
+// the one of the version profile, and leaves a host's labels to the host.
 var matterDeviceTypeLabels = map[datatype.DeviceTypeID]string{
 	0x000A: "Door Lock",               // DoorLock
 	0x000F: "Generic Switch",          // GenericSwitch

@@ -11,11 +11,13 @@ import (
 	"thingfabric.dev/go-fabric-ui/fabricui"
 	"thingfabric.dev/go-fabric/datatype"
 	matterstore "thingfabric.dev/go-fabric/store"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestMatterStatusAdapter_NilBridge_Returns_Disabled verifies that when
@@ -94,7 +96,7 @@ func TestMatterCandidates_NilReceiver_ReturnsNil(t *testing.T) {
 func TestMatterCandidates_NilFields_ReturnsNil(t *testing.T) {
 	t.Parallel()
 	reg := buildTestRegistry(t, "ccu-one")
-	asm := matteradapter.New(matteradapter.Config{}, nil)
+	asm := matteradapter.New(matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, nil)
 
 	cases := map[string]*matterCandidateProviderAdapter{
 		"both nil":      {},
@@ -115,7 +117,7 @@ func TestMatterCandidates_NilFields_ReturnsNil(t *testing.T) {
 func TestMatterCandidates_EmptyRegistry_ReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	reg := buildTestRegistry(t, "ccu-one", "ccu-two")
-	a := &matterCandidateProviderAdapter{reg: reg, asm: matteradapter.New(matteradapter.Config{}, nil)}
+	a := &matterCandidateProviderAdapter{reg: reg, asm: matteradapter.New(matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}, nil)}
 
 	got := a.MatterCandidates(context.Background())
 	if len(got) != 0 {

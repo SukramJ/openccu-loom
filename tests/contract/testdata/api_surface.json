@@ -1,5 +1,5 @@
 {
- "api_version": "21.29.0",
+ "api_version": "21.30.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -1021,6 +1021,7 @@
    "id:integer",
    "id_hex:string",
    "name:string",
+   "secret:boolean",
    "status:integer",
    "value:unknown"
   ],
@@ -2948,6 +2949,8 @@
    "level_origin:$ref:SurfaceLevelOrigin",
    "policies:string",
    "profiles:array\u003cstring\u003e",
+   "version:string",
+   "version_state:anyOf",
    "withheld:array\u003c$ref:SurfaceElement\u003e"
   ],
   "SurfaceState": [
@@ -2957,6 +2960,7 @@
    "revisions:array\u003cinteger\u003e"
   ],
   "SurfaceStateList": [],
+  "SurfaceVersionState": [],
   "SurfacesRequest": [
    "embedded:boolean",
    "embedded_scope:string",

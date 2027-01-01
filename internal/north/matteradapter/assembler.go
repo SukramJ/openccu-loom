@@ -549,7 +549,7 @@ func stateString(attr datatype.AttributeID, value string) string {
 // BridgedDeviceBasicInformation definition's type and constraint, the check
 // the assembly runs on what the host states.
 var bridgedBasicInformationChecks = sync.OnceValues(func() (*specserver.Elements, error) {
-	return specserver.NewElements(bdbidef.Definition, specserver.Selection{})
+	return specserver.NewElements(bdbidef.Definition(interfaces.MatterProfile()), specserver.Selection{})
 })
 
 func (a *Assembler) channelSpecs(ctx context.Context, centralName string, names NameResolver, dev *device.Device, ch *device.Channel, sink DecisionSink) ([]Endpoint, error) { //nolint:gocognit,gocyclo,funlen // single-purpose channel assembly with many device-type/cluster branches
@@ -766,7 +766,7 @@ func (a *Assembler) channelSpecs(ctx context.Context, centralName string, names 
 				// parameters (a generic Switch serves STATE alone), so the
 				// projection is probed before the allowlist and the spec —
 				// with its persisted-label read — is described after it.
-				if src.projects(ctx, a.deviceRequest(genericKey(centralName, dev, ch, key), endpoint.ComposeNodeLabel(names.EndpointLabel(genericKey(centralName, dev, ch, key)), ""), dev)) {
+				if src.projects(ctx, a.deviceRequest(genericKey(centralName, dev, ch, key), endpoint.ComposeNodeLabel(interfaces.MatterProfile(), names.EndpointLabel(genericKey(centralName, dev, ch, key)), ""), dev)) {
 					allowed, err := allow(matterendpoint.DPKindGeneric, key)
 					if err != nil {
 						return nil, err
@@ -906,7 +906,7 @@ func (a *Assembler) makeElectricalGroupSpec(
 		dev:          dev,
 		ch:           ch,
 		deviceType:   measurementDeviceType(contract.MeasurementElectrical),
-		friendlyName: endpoint.ComposeNodeLabel(names.EndpointLabel(sourceKey), names.ParameterLabel(sourceKey)),
+		friendlyName: endpoint.ComposeNodeLabel(interfaces.MatterProfile(), names.EndpointLabel(sourceKey), names.ParameterLabel(sourceKey)),
 		measurement:  group,
 	})
 }
@@ -965,7 +965,7 @@ func (a *Assembler) makeButtonGroupSpec(
 		deviceType: measurementDeviceType(contract.MeasurementMomentarySwitch),
 		// The endpoint stands for the whole physical button (the
 		// channel), not one PRESS_* parameter — no parameter suffix.
-		friendlyName: endpoint.ComposeNodeLabel(names.EndpointLabel(sourceKey), ""),
+		friendlyName: endpoint.ComposeNodeLabel(interfaces.MatterProfile(), names.EndpointLabel(sourceKey), ""),
 		measurement:  group,
 	})
 }
@@ -1150,7 +1150,7 @@ func (a *Assembler) makeSpec(
 		dev:          dev,
 		ch:           ch,
 		deviceType:   src.deviceType(),
-		friendlyName: endpoint.ComposeNodeLabel(names.EndpointLabel(sourceKey), customPostfixLabel(names, sourceKey, src)),
+		friendlyName: endpoint.ComposeNodeLabel(interfaces.MatterProfile(), names.EndpointLabel(sourceKey), customPostfixLabel(names, sourceKey, src)),
 	}
 	if src.device != nil {
 		return a.declaredDeviceSpec(ctx, in, src.device)
@@ -1230,7 +1230,7 @@ func (a *Assembler) makeMeasurementSpec(
 		dev:          dev,
 		ch:           ch,
 		deviceType:   measurementDeviceType(meas.MatterMeasurementClass()),
-		friendlyName: endpoint.ComposeNodeLabel(names.EndpointLabel(sourceKey), names.ParameterLabel(sourceKey)),
+		friendlyName: endpoint.ComposeNodeLabel(interfaces.MatterProfile(), names.EndpointLabel(sourceKey), names.ParameterLabel(sourceKey)),
 		measurement:  meas,
 	})
 }
@@ -1269,7 +1269,7 @@ type specInput struct {
 // [fabricdevice.New], no surface report and no
 // [fabricdevice.Device.SetReachable].
 func (a *Assembler) deviceSpec(ctx context.Context, in specInput) (Endpoint, bool) {
-	t, ok := fabricdevice.Lookup(in.deviceType)
+	t, ok := fabricdevice.Lookup(interfaces.MatterProfile(), in.deviceType)
 	if !ok {
 		a.recordFinding(in, FindingDeviceRefused, fmt.Errorf("%w: 0x%04X", errDeviceTypeNotInLayer, in.deviceType))
 		return Endpoint{}, false

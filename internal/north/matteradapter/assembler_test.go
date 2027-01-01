@@ -12,6 +12,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
@@ -20,6 +21,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // ─── stub types ──────────────────────────────────────────────────────
@@ -57,7 +59,7 @@ func (s *stubMeasurementSource) MatterFloatValue(context.Context) (float64, bool
 // ─── helpers ─────────────────────────────────────────────────────────
 
 func validConfig() matteradapter.Config {
-	return matteradapter.Config{}
+	return matteradapter.Config{Build: interfaces.MatterBuildOptions{Surface: surface.Policies{Version: interfaces.MatterVersion}}}
 }
 
 // newDevice builds a minimal *device.Device with the given address and name.
@@ -946,11 +948,11 @@ func TestTopology_Bridged_ExcludesRoot(t *testing.T) {
 
 func TestEndpoint_IsRoot(t *testing.T) {
 	t.Parallel()
-	root := &endpoint.Endpoint{ID: 0}
+	root := &endpoint.Endpoint{Version: interfaces.MatterProfile(), ID: 0}
 	if !root.IsRoot() {
 		t.Error("Endpoint{ID:0}.IsRoot() should be true")
 	}
-	bridged := &endpoint.Endpoint{ID: 1}
+	bridged := &endpoint.Endpoint{Version: interfaces.MatterProfile(), ID: 1}
 	if bridged.IsRoot() {
 		t.Error("Endpoint{ID:1}.IsRoot() should be false")
 	}

@@ -28,6 +28,7 @@ import (
 
 	windowcoveringspec "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/internal/model/custom/cover"
@@ -128,7 +129,7 @@ func coverMotionBrollDevice(t *testing.T) (cov *cover.Cover, transmitter, receiv
 // cover's Matter server serves (global bits 0-1, lift bits 2-3).
 func coverOperationalStatus(t *testing.T, cov *cover.Cover) uint8 {
 	t.Helper()
-	d, err := cov.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("cover"), Name: "cover"}})
+	d, err := cov.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{Surface: surface.Policies{Version: interfaces.MatterVersion}, StableKey: fabricdevice.StringKey("cover"), Name: "cover"}})
 	if err != nil || d == nil {
 		t.Fatalf("MatterDevice = (%v, %v), want a device", d, err)
 	}
