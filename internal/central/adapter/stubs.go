@@ -110,6 +110,9 @@ type BackupAdapter struct {
 	// can keep ids strictly increasing. See that method for why.
 	mintMu     sync.Mutex
 	lastMinted map[string]time.Time
+
+	// runs remembers how the triggered backups went.
+	runs backupRuns
 }
 
 // NewBackupAdapter wires the live adapter.
@@ -192,6 +195,7 @@ func (a *BackupAdapter) TriggerBackup(ctx context.Context) (string, error) {
 			continue
 		}
 		id := a.mintBackupID(u.Name())
+		a.runs.start(id, u.Name())
 		// The backup deliberately outlives the request context: the handler
 		// returns 202 immediately, which cancels the request ctx, so runBackup
 		// must use its own background context with [backupRunTimeout].
@@ -222,14 +226,14 @@ func (a *BackupAdapter) TriggerBackupForCentral(ctx context.Context, centralName
 		}
 	}
 	id := a.mintBackupID(u.Name())
+	a.runs.start(id, u.Name())
 	go a.runBackup(context.WithoutCancel(ctx), u, id) //nolint:gosec,contextcheck // G118: detached on purpose; runBackup uses its own backupRunTimeout context so the trigger context cannot cancel the backup
 	return id, nil
 }
 
 // CreateBackupForCentral is the synchronous sibling of
 // [BackupAdapter.TriggerBackupForCentral]: it creates and durably saves the
-// backup for the named central before returning, so a caller (the scheduled
-// job) can prune only after the new backup exists. It serializes on the
+// backup for the named central before returning. It serializes on the
 // per-central lock, so a concurrent manual trigger or a second scheduled run
 // for the same central waits rather than racing the rotation.
 func (a *BackupAdapter) CreateBackupForCentral(ctx context.Context, centralName string) (string, error) {
@@ -247,9 +251,27 @@ func (a *BackupAdapter) CreateBackupForCentral(ctx context.Context, centralName 
 	return id, nil
 }
 
+// CreateScheduledBackupForCentral is [BackupAdapter.CreateBackupForCentral]
+// for the scheduled job, which prunes once the new backup exists. It marks
+// the archive as one the rotation may delete; [BackupAdapter.Prune] leaves
+// every other one alone.
+func (a *BackupAdapter) CreateScheduledBackupForCentral(ctx context.Context, centralName string) (string, error) {
+	id, err := a.CreateBackupForCentral(ctx, centralName)
+	if err != nil || a.storage == nil {
+		return id, err
+	}
+	if err := a.storage.MarkScheduled(ctx, id); err != nil {
+		// The archive is there and stays; it only does not rotate.
+		return id, fmt.Errorf("backup: mark %s as scheduled: %w", id, err)
+	}
+	return id, nil
+}
+
 // Prune implements [interfaces.BackupService]. It keeps the newest keepLast
-// backups for the named central and deletes the rest. keepLast <= 0 (or no
-// storage) is a no-op.
+// scheduled backups for the named central and deletes the older ones. A
+// backup somebody asked for, one taken before a firmware update and an
+// uploaded one are neither counted nor deleted. keepLast <= 0 (or no storage)
+// is a no-op.
 //
 // It takes the same per-central lock [BackupAdapter.createAndSave] holds:
 // rotation reasons about the complete set of archives, and a create that is
@@ -271,7 +293,7 @@ func (a *BackupAdapter) Prune(ctx context.Context, centralName string, keepLast 
 	safe := backupSafeName(centralName)
 	mine := make([]hmapi.BackupEntry, 0, len(entries))
 	for _, e := range entries {
-		if backupBelongsTo(e.ID, safe) {
+		if e.Scheduled && backupBelongsTo(e.ID, safe) {
 			mine = append(mine, e)
 		}
 	}
@@ -290,8 +312,8 @@ func (a *BackupAdapter) Prune(ctx context.Context, centralName string, keepLast 
 
 // runBackup executes the create-and-download flow on a detached context and
 // persists the resulting archive. It is the asynchronous tail of
-// [BackupAdapter.TriggerBackup]; failures are logged, not surfaced to the
-// original HTTP caller (which has already received its 202 + id).
+// [BackupAdapter.TriggerBackup]. The original HTTP caller has already received
+// its 202 + id, so the outcome goes to the log and to [BackupAdapter.BackupRun].
 //
 // requested is the detached context of the request that asked for it; the
 // backup is recorded with its caller once the archive exists.
@@ -299,7 +321,14 @@ func (a *BackupAdapter) runBackup(requested context.Context, u *central.Unit, id
 	ctx, cancel := context.WithTimeout(context.Background(), backupRunTimeout)
 	defer cancel()
 
-	if err := a.createAndSave(ctx, u, id); err != nil { //nolint:contextcheck // the backup runs under its own deadline and none of the values of the request
+	err := a.createAndSave(ctx, u, id) //nolint:contextcheck // the backup runs under its own deadline and none of the values of the request
+	if err == nil && a.storage == nil {
+		// createAndSave has warned; for the caller the archive is lost.
+		a.runs.finish(id, errStorageNotConfigured)
+	} else {
+		a.runs.finish(id, err)
+	}
+	if err != nil {
 		a.log().Error("backup.create.failed",
 			slog.String("central", u.Name()),
 			slog.String("id", id),

@@ -3,7 +3,7 @@
 <script lang="ts">
   import { centralStore } from "$lib/stores/centrals.svelte";
   import FeatureGate from "$lib/components/ui/FeatureGate.svelte";
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "$lib/api/client";
   import type { CentralRow } from "$lib/api/client";
   import type { BackupEntry, BackupStorageInfo } from "$lib/api/types";
@@ -171,6 +171,40 @@
     }
   }
 
+  // The trigger answers before the archive exists, so the page asks until the
+  // run has ended and says how. A failed query is asked again: the daemon may
+  // be unreachable for a moment, and only a 404 means it knows no such run.
+  const followEveryMs = 2000;
+  let left = false;
+  onDestroy(() => {
+    left = true;
+  });
+
+  async function follow(id: string) {
+    while (!left) {
+      try {
+        const run = await api.backupRun(id);
+        if (left) return;
+        if (run.state === "failed") {
+          toastStore.error(t("backup.failed", { id, error: run.error ?? "" }));
+          return;
+        }
+        if (run.state === "succeeded") {
+          toastStore.success(t("backup.finished", { id }));
+          await load();
+          return;
+        }
+      } catch (err) {
+        if (left) return;
+        if (err instanceof ApiError && err.status === 404) {
+          toastStore.error(t("backup.lost", { id }));
+          return;
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, followEveryMs));
+    }
+  }
+
   async function trigger() {
     triggering = true;
     try {
@@ -178,7 +212,7 @@
         centrals.length > 1 ? triggerCentral : undefined,
       );
       toastStore.success(t("backup.started", { id }));
-      await load();
+      void follow(id);
     } catch (err) {
       toastStore.error(
         err instanceof ApiError
@@ -413,6 +447,11 @@
           {#snippet cell(entry, col)}
             {#if col.key === "created"}
               <span class="font-medium">{formatDate(entry.created_at)}</span>
+              {#if entry.scheduled}
+                <Badge variant="muted" class="ml-2" title={t("backup.scheduled.help")}>
+                  {t("backup.scheduled")}
+                </Badge>
+              {/if}
               {#if isEncrypted(entry)}
                 <Badge variant="warning" class="ml-2" title={t("backup.encrypted.help")}>
                   {t("backup.encrypted")}

@@ -216,7 +216,7 @@ func registerFirmwareJobsFor(u *central.Unit, valueWriter *clientpkg.ValueWriter
 // storage-wired backupAdapter exists (post StartAll); the scheduler launches a
 // post-Start, non-RunOnStart job on its interval, so the first backup fires
 // one interval in — never at boot. Each central backs up its own CCU and (when
-// KeepLast > 0) prunes its own oldest backups.
+// KeepLast > 0) prunes its own oldest scheduled backups.
 // It rides the registry observer so a CCU adopted at runtime gets the same job
 // the boot-time centrals get: `backup.schedule` applies daemon-wide, and an
 // adopted CCU that silently produced no backup was only discoverable by
@@ -248,7 +248,7 @@ func registerScheduledBackupJobFor(u *central.Unit, cfg *config.Config, backupAd
 	run := func(ctx context.Context) error {
 		// Create synchronously, so the new backup is durably saved BEFORE
 		// pruning; otherwise Prune would leave KeepLast+1.
-		if _, err := backupAdapter.CreateBackupForCentral(ctx, name); err != nil {
+		if _, err := backupAdapter.CreateScheduledBackupForCentral(ctx, name); err != nil {
 			return err
 		}
 		if keepLast > 0 {

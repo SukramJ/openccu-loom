@@ -82,6 +82,9 @@ func (s *stubBackupStorage) Open(_ context.Context, id string) (io.ReadCloser, e
 	return io.NopCloser(strings.NewReader(body)), nil
 }
 
+// MarkScheduled implements [BackupStorage].
+func (s *stubBackupStorage) MarkScheduled(context.Context, string) error { return nil }
+
 // Delete implements [BackupStorage]. Records the id in s.deleted, drops it
 // from s.entries, and returns s.deleteErr (nil by default).
 func (s *stubBackupStorage) Delete(_ context.Context, id string) error {
@@ -1747,7 +1750,9 @@ func (*locationlessStorage) Open(context.Context, string) (io.ReadCloser, error)
 	return nil, errors.New("not implemented")
 }
 func (*locationlessStorage) Save(context.Context, string, string, []byte) error { return nil }
-func (*locationlessStorage) Delete(context.Context, string) error               { return nil }
+func (*locationlessStorage) MarkScheduled(context.Context, string) error        { return nil }
+
+func (*locationlessStorage) Delete(context.Context, string) error { return nil }
 
 // TestBackupAdapterDeleteRemovesTheArchiveAndItsName pins the whole delete
 // path down to the filesystem: the archive is gone from the listing, its
