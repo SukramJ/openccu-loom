@@ -982,6 +982,13 @@ func (p *DevicePipeline) finishIngest(
 	// Recompute the cached names now that every channel of the interface
 	// carries its data points — see [DevicePipeline.restampDataPointNames].
 	p.restampDataPointNames(interfaceID)
+	// Restore cached wire values before any entity is composed on top of the
+	// data points. A restore fires no update callback, because a cached value
+	// is not a report of the device. An entity that keeps its own copy of a
+	// value (a thermostat's mode, a cover's direction) reads the current value
+	// once when it subscribes; restored later, the value would never reach it,
+	// and a thermostat would report "off" until the device reports its mode.
+	p.restoreValuesFromCache(ctx, interfaceID, logger)
 	// Materialise custom data points for every device that belongs to
 	// this interface. The materializer walks the registered profiles
 	// (DefaultRegistry, populated via the [builtins] blank import) and
@@ -1058,14 +1065,9 @@ func (p *DevicePipeline) finishIngest(
 	// channels and install a Default-type ProfileDataPoint + per-channel
 	// ScheduleChannelSwitches.
 	p.attachNonClimateWeekProfiles(interfaceID)
-	// Restore cached wire values onto the data points before the live
-	// Reseed below overwrites them. The order is intentional: cache
-	// fills the gap while fetch_all_device_data is in flight, then
-	// every value the CCU returns supersedes the cached one with the
-	// live source. Values the CCU does not return (sleeping battery
-	// devices, etc.) keep their cached source so the UI never shows
-	// an empty surface on cold boot.
-	p.restoreValuesFromCache(ctx, interfaceID, logger)
+	// The seed supersedes the restored values with live ones. Values the
+	// CCU does not return (sleeping battery devices, etc.) keep their cached
+	// source so the UI never shows an empty surface on cold boot.
 	if seeder != nil {
 		if err := p.Reseed(ctx, iface, seeder, SeedFull, logger); err != nil {
 			// Seeding is best-effort: without it points have no value
@@ -2385,9 +2387,10 @@ type valueCacheRestorer interface {
 // the current paramset description are silently dropped (the GC pass
 // will remove the dead row on its next run).
 //
-// Runs strictly between hydrateDataPoints and [DevicePipeline.Reseed] so the
-// pipeline order is: paramset description → data points exist →
-// cached values applied → live values overwrite.
+// Runs strictly between hydrateDataPoints and the composition of the custom,
+// calculated and combined data points, so the pipeline order is: paramset
+// description → data points exist → cached values applied → entities read
+// them → live values overwrite ([DevicePipeline.Reseed]).
 func (p *DevicePipeline) restoreValuesFromCache(
 	ctx context.Context, interfaceID string, logger *slog.Logger,
 ) {

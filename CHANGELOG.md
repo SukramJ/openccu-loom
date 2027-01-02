@@ -42,6 +42,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Thermostats no longer show "off" after a restart of OpenCCU-Loom.** If the CCU
+  did not deliver the operating mode at start, a thermostat or heating group was
+  reported as "off" until it was operated, although its temperatures were right.
+  It now starts with the last known mode (#1419).
 - **A client that was briefly disconnected while a central's model was rebuilt is
   told to reload.** It was told that it was up to date, but got the removals of the
   old devices and not always the new ones, so devices could stay missing (#1415).
